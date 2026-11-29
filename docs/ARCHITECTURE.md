@@ -38,15 +38,9 @@ Rules that keep it simple:
 
 ## Native engine
 
-`skoopub.exe` is a Cargo workspace: `crates/skoopub-cli` is the only binary, the
-feature crates (`doctor`, `sharex`, `scoop`, `tailscale`, `firefox`) are internal
-libraries over `core` and `windows`. It is built and shipped alongside the
-installer, not instead of it. v0.1.x proves the pipeline: `cargo test --workspace
---locked`, `.github/workflows/release.yml` on a `v*` tag, the exe plus its
-`.sha256` as release assets, and `skoopub.ps1` which downloads, verifies and runs
-it. The workspace has no external dependencies. `doctor` reads only; `sharex`
-writes ShareX's `HotkeysConfig.json` (and only that file); `scoop` and `tailscale`
-read package and process state; `firefox` reads sessions and repoints shell
-classes — so nothing in `install.ps1` depends on the binary and it stays safe to
-run by hand. Crate boundaries and dependency direction: `crates/AGENTS.md`.
-`docs/ROADMAP.md` owns the order and the acceptance criteria.
+`skoopub.exe` is the Cargo workspace under `crates/`: `skoopub-cli` is the only
+binary, the feature crates are internal libraries over `core` and `windows`, and
+nothing has external dependencies. Crate contracts live in `crates/AGENTS.md`,
+the layer map in the root `ARCHITECTURE.md`. `skoopub.ps1` downloads the `v*`
+release, verifies its SHA-256 and runs it; nothing in `install.ps1` depends on
+the binary. `docs/ROADMAP.md` owns the order and the acceptance criteria.
