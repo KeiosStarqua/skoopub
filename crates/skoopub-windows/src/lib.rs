@@ -2,7 +2,9 @@
 //! whether the Tailscale service owns one of them, HTTPS fetches (WinHTTP),
 //! detached background jobs and a local timestamp for backups.
 //!
-//! Every `unsafe` block in the workspace lives in this crate.
+//! Every `unsafe` block in the workspace lives in this crate. The Win32 calls
+//! are `cfg(windows)`; on other hosts the same API returns empty/`None`/`Err`
+//! so the workspace stays testable on a dev machine that is not Windows.
 
 use std::ffi::c_void;
 
@@ -25,6 +27,7 @@ const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
 /// A theme file is ~15 KB; anything this large is not a theme.
 const HTTP_BODY_LIMIT: usize = 4 * 1024 * 1024;
 
+#[cfg(windows)]
 #[repr(C)]
 struct ProcessEntry32W {
     dw_size: u32,
@@ -39,6 +42,7 @@ struct ProcessEntry32W {
     exe_file: [u16; 260],
 }
 
+#[cfg(windows)]
 #[repr(C)]
 struct ServiceStatusProcess {
     service_type: u32,
@@ -52,6 +56,7 @@ struct ServiceStatusProcess {
     service_flags: u32,
 }
 
+#[cfg(windows)]
 #[repr(C)]
 struct QueryServiceConfigW {
     service_type: u32,
@@ -65,6 +70,7 @@ struct QueryServiceConfigW {
     display_name: *mut u16,
 }
 
+#[cfg(windows)]
 #[repr(C)]
 struct SystemTime {
     year: u16,
@@ -77,6 +83,7 @@ struct SystemTime {
     milliseconds: u16,
 }
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetLocalTime(time: *mut SystemTime);
@@ -94,6 +101,7 @@ extern "system" {
     fn CloseHandle(handle: Handle) -> i32;
 }
 
+#[cfg(windows)]
 #[link(name = "advapi32")]
 extern "system" {
     fn OpenSCManagerW(machine: *const u16, database: *const u16, access: u32) -> Handle;
@@ -109,6 +117,7 @@ extern "system" {
     fn CloseServiceHandle(handle: Handle) -> i32;
 }
 
+#[cfg(windows)]
 #[link(name = "winhttp")]
 extern "system" {
     fn WinHttpOpen(
@@ -153,8 +162,10 @@ extern "system" {
 }
 
 /// A WinHTTP handle that closes itself, so every early return below still frees it.
+#[cfg(windows)]
 struct Owned(Handle);
 
+#[cfg(windows)]
 impl Drop for Owned {
     fn drop(&mut self) {
         unsafe { WinHttpCloseHandle(self.0) };
@@ -173,10 +184,12 @@ pub struct Service {
     pub binary: String,
 }
 
+#[cfg(windows)]
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
+#[cfg(windows)]
 fn wide_at(ptr: *const u16) -> String {
     if ptr.is_null() {
         return String::new();
@@ -188,6 +201,7 @@ fn wide_at(ptr: *const u16) -> String {
     String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(ptr, len) })
 }
 
+#[cfg(windows)]
 fn image_path(pid: u32) -> String {
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() {
@@ -205,11 +219,18 @@ fn image_path(pid: u32) -> String {
 }
 
 /// Every live process whose image is `tailscaled.exe`.
+#[cfg(windows)]
 pub fn tailscaled_processes() -> Vec<Process> {
     processes_named("tailscaled.exe")
 }
 
+#[cfg(not(windows))]
+pub fn tailscaled_processes() -> Vec<Process> {
+    Vec::new()
+}
+
 /// Every live process whose image file name matches `image`, case-insensitively.
+#[cfg(windows)]
 pub fn processes_named(image: &str) -> Vec<Process> {
     let mut found = Vec::new();
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
@@ -238,8 +259,14 @@ pub fn processes_named(image: &str) -> Vec<Process> {
     found
 }
 
+#[cfg(not(windows))]
+pub fn processes_named(_image: &str) -> Vec<Process> {
+    Vec::new()
+}
+
 /// `yyyyMMdd-HHmmss` in local time, for the `.bak.<stamp>` files the installer
 /// has always written next to a replaced config.
+#[cfg(windows)]
 pub fn local_stamp() -> String {
     let mut now: SystemTime = unsafe { std::mem::zeroed() };
     unsafe { GetLocalTime(&mut now) };
@@ -249,8 +276,39 @@ pub fn local_stamp() -> String {
     )
 }
 
+#[cfg(not(windows))]
+pub fn local_stamp() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let total = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let days = (total / 86_400) as i64;
+    let secs = total % 86_400;
+    // civil_from_days (Howard Hinnant), UTC on non-Windows hosts.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    if month <= 2 {
+        year += 1;
+    }
+    format!(
+        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
+        secs / 3600,
+        (secs % 3600) / 60,
+        secs % 60
+    )
+}
+
 /// Start a child that outlives this process and owns no console, so a long
 /// download can finish after the installer window is gone.
+#[cfg(windows)]
 pub fn spawn_detached(command: &mut std::process::Command) -> Result<u32, String> {
     use std::os::windows::process::CommandExt;
     command.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
@@ -260,7 +318,16 @@ pub fn spawn_detached(command: &mut std::process::Command) -> Result<u32, String
         .map_err(|err| err.to_string())
 }
 
+#[cfg(not(windows))]
+pub fn spawn_detached(command: &mut std::process::Command) -> Result<u32, String> {
+    command
+        .spawn()
+        .map(|child| child.id())
+        .map_err(|err| err.to_string())
+}
+
 /// `host` and `path` of an `https://` URL; only port 443 is fetched.
+#[cfg(windows)]
 fn split_https(url: &str) -> Option<(&str, &str)> {
     let rest = url.strip_prefix("https://")?;
     match rest.find('/') {
@@ -277,6 +344,7 @@ fn split_https(url: &str) -> Option<(&str, &str)> {
 
 /// GET an `https://` URL. WinHTTP is the platform client; the binary takes no
 /// dependencies, so there is no HTTP crate to call instead.
+#[cfg(windows)]
 pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
     let (host, path) =
         split_https(url).ok_or_else(|| format!("only https:// URLs are fetched: {url}"))?;
@@ -362,6 +430,12 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
     }
 }
 
+#[cfg(not(windows))]
+pub fn http_get(_url: &str) -> Result<Vec<u8>, String> {
+    Err("http_get is only available on Windows".to_string())
+}
+
+#[cfg(windows)]
 pub fn query_service(name: &str) -> Option<Service> {
     let scm = unsafe { OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT) };
     if scm.is_null() {
@@ -420,6 +494,12 @@ pub fn query_service(name: &str) -> Option<Service> {
     })
 }
 
+#[cfg(not(windows))]
+pub fn query_service(_name: &str) -> Option<Service> {
+    None
+}
+
+#[cfg(windows)]
 pub fn terminate(pid: u32) -> bool {
     let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
     if handle.is_null() {
@@ -428,4 +508,9 @@ pub fn terminate(pid: u32) -> bool {
     let ok = unsafe { TerminateProcess(handle, 1) } != 0;
     unsafe { CloseHandle(handle) };
     ok
+}
+
+#[cfg(not(windows))]
+pub fn terminate(_pid: u32) -> bool {
+    false
 }

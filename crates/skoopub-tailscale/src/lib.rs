@@ -178,7 +178,9 @@ mod tests {
         assert_eq!(keeper_index(&daemons, Some(20), Some(active)), Some(1));
     }
 
+    // Windows path semantics: `B:\...` is not a path separator on other hosts.
     #[test]
+    #[cfg(windows)]
     fn keeper_falls_back_to_the_active_root_then_to_the_first_daemon() {
         let daemons = vec![
             daemon(
