@@ -111,6 +111,8 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 |---|---|
 | Native system check | `.\skoopub.ps1 doctor` |
 | ShareX hotkeys on a keyboard without PrtSc | `.\skoopub.ps1 sharex --no-printscreen` |
+| Installed apps | `.\skoopub.ps1 scoop installed` |
+| Duplicate `tailscaled` check | `.\skoopub.ps1 tailscale --dry-run` |
 | Verify the checkout | `powershell -File .\tests\check-install.ps1` |
 | Wheel diagnostics | `.\apps\mouse\mouse.ps1 diagnose -Seconds 30` |
 | Read-only driver report | `.\apps\mouse\mouse.ps1 driver` |
@@ -228,6 +230,8 @@ PowerShell installer keeps working with no Rust toolchain and no exe present.
 | Executable distribution (`skoopub.ps1`, SHA-256) | Implemented |
 | `doctor` system check | Implemented |
 | ShareX hotkeys without a PrtSc key | Implemented |
+| Installed-app state without `scoop list` | Implemented |
+| One `tailscaled` after a storage move | Implemented |
 | Storage detection | Proposed |
 | Package orchestration | Proposed |
 | Configuration management | Proposed |
