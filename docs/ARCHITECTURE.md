@@ -40,7 +40,7 @@ Rules that keep it simple:
 
 `skoopub.exe` (Rust, single crate at the repo root) is built and shipped
 alongside the installer, not instead of it. v0.1.0 only proves the pipeline:
-`cargo test --locked`, `.github/workflows/release.yml` on a `skoopub-v*` tag, the
+`cargo test --locked`, `.github/workflows/release.yml` on a `v*` tag, the
 exe plus its `.sha256` as release assets, and `skoopub.ps1` which downloads,
 verifies and runs it. The exe has no dependencies and one read-only command
 (`doctor`), so it is safe to run anywhere. `docs/ROADMAP.md` owns the order and

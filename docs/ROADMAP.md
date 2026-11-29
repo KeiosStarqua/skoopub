@@ -14,12 +14,12 @@ Rust installed.
 | Piece | Where |
 |---|---|
 | crate | `Cargo.toml`, `src/main.rs` (single crate; split into a workspace only when it grows) |
-| release build | `.github/workflows/release.yml` on `skoopub-v*` tags (or manual dispatch) |
+| release build | `.github/workflows/release.yml` on `v*` tags (or manual dispatch) |
 | assets | `skoopub-x86_64-pc-windows-msvc.exe` + `.sha256` |
 | bootstrapper | `skoopub.ps1` — downloads, verifies the checksum, runs, forwards the exit code |
 
-Tag `mouse-v*` is already taken by `apps/mouse/`; `skoopub-v*` keeps the two
-release streams apart.
+Releases use plain `v*` tags. `apps/mouse/` keeps its own `mouse-v*` stream, so
+the two never collide.
 
 ## Order
 

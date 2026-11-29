@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     The native engine ships as one executable. This bootstrapper fetches it from
-    the latest `skoopub-v*` GitHub release, verifies the published SHA-256 and
+    the latest `v*` GitHub release, verifies the published SHA-256 and
     runs it with the arguments you pass. It installs nothing itself, so the
     PowerShell installer (install.ps1) keeps working untouched.
 
@@ -80,7 +80,7 @@ try {
     # serves the asset as application/octet-stream), so decode it explicitly.
     if ($sum -is [byte[]]) { $sum = [System.Text.Encoding]::ASCII.GetString($sum) }
     } catch {
-        throw "no skoopub release found at $base - publish a 'skoopub-v*' tag first ($($_.Exception.Message))"
+        throw "no skoopub release found at $base - publish a 'v*' tag first ($($_.Exception.Message))"
     }
     $expected = ($sum -split '\s+')[0]
     if ($expected -notmatch '^[0-9a-fA-F]{64}$') {
