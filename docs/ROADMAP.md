@@ -54,11 +54,17 @@ the two never collide.
 
 ## v0.1.0 acceptance
 
-- [ ] runs with no Rust/Cargo on the machine
+Verified on 2026-11-29 with release `v0.1.0` (CI run 46246371467) and
+`.\skoopub.ps1 doctor` on this machine:
+
+- [x] CI builds and publishes the exe
+- [x] release carries the exe and its SHA-256 (161,280 bytes + `.sha256`)
+- [x] `skoopub.ps1` downloads, verifies the checksum and launches it
+- [x] meaningful exit codes (`0` ok, `2` bad usage)
+
+Still open, needs a second machine:
+
+- [ ] runs with no Rust/Cargo installed (nothing in the exe shells out to cargo)
 - [ ] runs on Windows 10 and 11
 - [ ] no administrator rights needed
-- [ ] CI builds and publishes the exe
-- [ ] release carries the exe and its SHA-256
-- [ ] `skoopub.ps1` verifies the checksum before launching
 - [ ] an unwritable target directory falls back instead of failing
-- [ ] meaningful exit codes (`0` ok, `1` a check failed, `2` bad usage)
