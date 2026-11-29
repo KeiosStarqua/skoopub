@@ -1,19 +1,20 @@
-//! `skoopub gh`: is an account stored for the GitHub CLI, answered offline.
+//! `skoopub gh`: is an account stored for the GitHub CLI, and wire it into git.
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use skoopub_core::{field, find_program, path_dirs};
+use skoopub_core::{field, find_program, path_dirs, scoop_roots};
 
 const DEFAULT_HOST: &str = "github.com";
 
 const GH_HELP: &str = "\
-skoopub gh - is gh logged in, answered from its own config (no network)
+skoopub gh - gh login state, and git wired to it
 
 Usage:
   skoopub gh status [--hostname <host>] [--quiet]
+  skoopub gh setup [--skip-login] [--force-login]
   skoopub gh --help
 
 status reads the account gh stored for <host> (default github.com) instead of
@@ -23,11 +24,19 @@ as \"not logged in\" - the installer then asks for a login that already exists.
 Config lookup: GH_CONFIG_DIR, then %AppData%\\GitHub CLI (XDG_CONFIG_HOME/gh or
 ~/.config/gh elsewhere). When hosts.yml names no user, `gh auth token` decides.
 
-Exit codes: 0 an account is stored, 1 none (run `gh auth login`), 2 bad usage.";
+setup is the whole `git push` fix: turn on refreshable tokens, log in with
+`gh auth login` only when no account is stored, run `gh auth setup-git` and
+check that credential.https://github.com.helper is wired. --skip-login stops
+before the interactive login (the installer passes it when there is no console),
+--force-login logs in again on top of a stored account.
+
+Exit codes: 0 ok / an account is stored, 1 not logged in or a step failed,
+2 bad usage.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("status") => status(&args[1..]),
+        Some("setup") => setup(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{GH_HELP}");
             Ok(ExitCode::SUCCESS)
@@ -80,6 +89,133 @@ fn status(args: &[String]) -> Result<ExitCode, String> {
     })
 }
 
+/// The whole `git push` fix, in the order the installer used to run it.
+fn setup(args: &[String]) -> Result<ExitCode, String> {
+    let mut skip_login = false;
+    let mut force_login = false;
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                println!("{GH_HELP}");
+                return Ok(ExitCode::SUCCESS);
+            }
+            "--skip-login" => skip_login = true,
+            "--force-login" => force_login = true,
+            other => {
+                return Err(format!(
+                    "unknown argument `{other}` for `skoopub gh setup` (try `skoopub gh --help`)"
+                ))
+            }
+        }
+    }
+    if skip_login && force_login {
+        return Err("`--skip-login` and `--force-login` cannot be combined".into());
+    }
+
+    let host = DEFAULT_HOST;
+    let gh = find_gh().ok_or("gh not found on PATH or in a Scoop root (run `scoop install gh`)")?;
+    // Best effort, like before: gh refreshes these tokens on its own and an
+    // older gh may not know the key.
+    let _ = Command::new(&gh)
+        .args(["config", "set", "expiring_credentials", "enabled"])
+        .status();
+
+    println!("gh");
+    field("gh", &gh.display().to_string());
+    field("host", host);
+
+    let account = stored_account(host).or_else(|| token_from(&gh, host));
+    if force_login || account.is_none() {
+        if skip_login {
+            field("account", "not logged in");
+            println!("result: skipped the login (run `gh auth login`, then re-run this script)");
+            return Ok(ExitCode::SUCCESS);
+        }
+        println!("logging in: gh auth login (follow the prompts)");
+        let status = Command::new(&gh)
+            .args([
+                "auth",
+                "login",
+                "--hostname",
+                host,
+                "--git-protocol",
+                "https",
+                "--skip-ssh-key",
+                "-c",
+            ])
+            .status()
+            .map_err(|err| format!("could not start {}: {err}", gh.display()))?;
+        if !status.success() {
+            return Err(format!(
+                "gh auth login failed (exit {})",
+                status.code().unwrap_or(-1)
+            ));
+        }
+    }
+
+    let account = stored_account(host)
+        .or_else(|| token_from(&gh, host))
+        .unwrap_or_else(|| "(token)".to_string());
+    field("account", &account);
+
+    let status = Command::new(&gh)
+        .args(["auth", "setup-git"])
+        .status()
+        .map_err(|err| format!("could not start {}: {err}", gh.display()))?;
+    if !status.success() {
+        return Err(format!(
+            "gh auth setup-git failed (exit {})",
+            status.code().unwrap_or(-1)
+        ));
+    }
+
+    let helper = git_helper();
+    if !helper_is_wired(&helper) {
+        return Err(format!("git credential helper was not configured: {helper}"));
+    }
+    field("git", &helper);
+    println!("result: ok");
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `gh` may be a Scoop shim or a real install; look where the installer puts it.
+fn find_gh() -> Option<PathBuf> {
+    let mut dirs = path_dirs();
+    for root in scoop_roots() {
+        dirs.push(root.join("shims"));
+        dirs.push(root.join("apps").join("gh").join("current").join("bin"));
+    }
+    find_program("gh", &dirs)
+}
+
+fn git_helper() -> String {
+    let Some(git) = find_program("git", &path_dirs()) else {
+        return String::new();
+    };
+    let Ok(output) = Command::new(git)
+        .args([
+            "config",
+            "--global",
+            "--get",
+            "credential.https://github.com.helper",
+        ])
+        .output()
+    else {
+        return String::new();
+    };
+    if !output.status.success() {
+        return String::new();
+    }
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+/// `gh auth setup-git` writes `... auth git-credential`; anything else (a store
+/// such as manager-core) means git is still asking for a username.
+fn helper_is_wired(helper: &str) -> bool {
+    let words: Vec<&str> = helper.split_whitespace().collect();
+    matches!(words.as_slice(), [.., "auth", "git-credential"])
+}
+
 /// `GH_CONFIG_DIR` wins, then the platform default gh itself uses.
 fn config_path() -> Option<PathBuf> {
     if let Some(dir) = env::var_os("GH_CONFIG_DIR") {
@@ -130,7 +266,10 @@ fn account_from_hosts(text: &str, host: &str) -> Option<String> {
 /// A hosts.yml without `user:` still proves the login if gh can hand out a
 /// token. Offline in practice: gh only calls GitHub to refresh near-expiry.
 fn token_account(host: &str) -> Option<String> {
-    let gh = find_program("gh", &path_dirs())?;
+    token_from(&find_gh()?, host)
+}
+
+fn token_from(gh: &Path, host: &str) -> Option<String> {
     let output = Command::new(gh)
         .args(["auth", "token", "--hostname", host])
         .output()
@@ -189,5 +328,23 @@ github.com:
     fn a_bad_usage_is_reported() {
         assert!(run(&["status".into(), "--hostname".into()]).is_err());
         assert!(run(&["statuss".into()]).is_err());
+        assert!(run(&["setup".into(), "--nope".into()]).is_err());
+        assert!(run(&[
+            "setup".into(),
+            "--skip-login".into(),
+            "--force-login".into()
+        ])
+        .is_err());
+    }
+
+    #[test]
+    fn a_helper_is_wired_only_when_it_ends_in_gh_auth() {
+        assert!(helper_is_wired(
+            "!'C:\\Program Files\\GitHub CLI\\gh.exe' auth git-credential"
+        ));
+        assert!(helper_is_wired("gh auth git-credential"));
+        assert!(!helper_is_wired("manager-core"));
+        assert!(!helper_is_wired(""));
+        assert!(!helper_is_wired("auth git-credential-manager"));
     }
 }

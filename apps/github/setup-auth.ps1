@@ -3,6 +3,10 @@
 # Being logged in to `gh` is not enough: git needs gh registered as a credential
 # helper (`gh auth setup-git`). This script does both, and is safe to re-run.
 #
+# The flow is `skoopub gh setup` (crates/skoopub-gh). This script locates gh
+# (installing it with Scoop when missing) and delegates; the same steps stay
+# inline below for a machine that has no skoopub.exe yet.
+#
 # The login check is local (`skoopub gh status`, else `gh auth token`) because
 # `gh auth status` tests the token against GitHub: a network hiccup or a token
 # due for its hourly refresh exits 1 and makes the installer ask for a login
@@ -66,6 +70,23 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     $env:Path = "$(Split-Path $scoopCmd -Parent);$env:Path"
 }
 Write-Ok "gh found: $((Get-Command gh).Source)"
+
+# --- 2. Hand the flow to the native command when it is there ----------------
+$skoopubExe = @(
+    (Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    (Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe')
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+
+if ($skoopubExe) {
+    $setupArgs = @('gh', 'setup')
+    if ($SkipLogin -or -not [Environment]::UserInteractive) { $setupArgs += '--skip-login' }
+    if ($ForceLogin) { $setupArgs += '--force-login' }
+    & $skoopubExe @setupArgs
+    if ($LASTEXITCODE -ne 0) { throw "skoopub gh setup failed with exit code $LASTEXITCODE." }
+    return
+}
+
+# --- 2b. Fallback without the exe: the same steps inline --------------------
 
 # --- 2. Log in when there is no account, then let gh do the interactive part --
 # Prefer expiring credentials: gh refreshes them automatically, so a leaked
