@@ -35,3 +35,13 @@ Rules that keep it simple:
 - `docs/CLI_REFERENCE.md` documents the options; `INSTALL_ORDER.md` the order.
 - Re-runs must work: installed Scoop apps are skipped and every step checks
   before it writes.
+
+## Native engine
+
+`skoopub.exe` (Rust, single crate at the repo root) is built and shipped
+alongside the installer, not instead of it. v0.1.0 only proves the pipeline:
+`cargo test --locked`, `.github/workflows/release.yml` on a `skoopub-v*` tag, the
+exe plus its `.sha256` as release assets, and `skoopub.ps1` which downloads,
+verifies and runs it. The exe has no dependencies and one read-only command
+(`doctor`), so it is safe to run anywhere. `docs/ROADMAP.md` owns the order and
+the acceptance criteria; nothing in `install.ps1` depends on the binary.

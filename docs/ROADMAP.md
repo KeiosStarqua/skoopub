@@ -1,0 +1,64 @@
+# Roadmap: native `skoopub.exe`
+
+The PowerShell installer stays the product until the binary reaches parity.
+`skoopub.exe` is built and shipped alongside it, one command at a time; nothing
+in `install.ps1` depends on it. **Rule: no PowerShell behaviour is deleted before
+the Rust command that replaces it has been verified on a real machine.**
+
+## Distribution first
+
+`v0.1.0` is the distribution pipeline, not installation logic: prove that a
+release can be built, downloaded, verified and run on a public Windows PC with no
+Rust installed.
+
+| Piece | Where |
+|---|---|
+| crate | `Cargo.toml`, `src/main.rs` (single crate; split into a workspace only when it grows) |
+| release build | `.github/workflows/release.yml` on `skoopub-v*` tags (or manual dispatch) |
+| assets | `skoopub-x86_64-pc-windows-msvc.exe` + `.sha256` |
+| bootstrapper | `skoopub.ps1` — downloads, verifies the checksum, runs, forwards the exit code |
+
+Tag `mouse-v*` is already taken by `apps/mouse/`; `skoopub-v*` keeps the two
+release streams apart.
+
+## Order
+
+| Priority | Module | Verified by |
+|---|---|---|
+| P0 | CLI (`doctor`) | exe runs without Rust; exit codes |
+| P0 | GitHub Actions | tag produces a release with the exe + checksum |
+| P0 | `skoopub.ps1` | downloads, verifies, launches; unwritable target falls back |
+| P1 | system detection | Windows version, architecture, privileges |
+| P1 | storage manager | disk discovery, real write probe, automatic selection |
+| P1 | logging | console + file with fallback |
+| P2 | process manager | run external commands, capture errors |
+| P2 | Scoop provider | detect, install, invoke |
+| P3 | task engine | dependency resolution, parallel execution |
+| P3 | state manager | checkpoints, retry, resume |
+| P4 | app configuration | port `apps/*/configure.ps1` |
+| P4 | backup/restore | port `core/cleanup-before-shutdown.ps1` / `restore-backup.ps1` |
+
+## Release history
+
+- **v0.1.0** — executable distribution: `skoopub doctor` (OS/arch, tools on PATH,
+  TEMP writability), release workflow, checksum, `skoopub.ps1` bootstrapper.
+- **v0.2.0** — system diagnostics: Windows build, admin state, free space.
+- **v0.3.0** — storage engine: disk scoring and writable-directory fallback
+  (same rules as `core/storage/select.ps1`).
+- **v0.4.0** — package provider: Scoop detection/installation/invocation.
+- **v0.5.0** — execution engine: DAG scheduler with resource locks.
+- **v0.6.0** — recovery: persistent state, checkpoints, resume.
+- **v0.7.0** — feature migration of the remaining PowerShell steps.
+- **v1.0.0** — native skoopub with parity; the Windows PowerShell installer can
+  then be retired.
+
+## v0.1.0 acceptance
+
+- [ ] runs with no Rust/Cargo on the machine
+- [ ] runs on Windows 10 and 11
+- [ ] no administrator rights needed
+- [ ] CI builds and publishes the exe
+- [ ] release carries the exe and its SHA-256
+- [ ] `skoopub.ps1` verifies the checksum before launching
+- [ ] an unwritable target directory falls back instead of failing
+- [ ] meaningful exit codes (`0` ok, `1` a check failed, `2` bad usage)

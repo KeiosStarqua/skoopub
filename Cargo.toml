@@ -1,0 +1,16 @@
+[package]
+name = "skoopub"
+version = "0.1.0"
+edition = "2021"
+description = "Native provisioning engine for skoopub (v0.1.0: distribution pipeline + doctor)"
+publish = false
+
+[[bin]]
+name = "skoopub"
+path = "src/main.rs"
+
+# The exe is downloaded by skoopub.ps1, so keep it small.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

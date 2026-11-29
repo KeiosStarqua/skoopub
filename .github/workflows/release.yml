@@ -1,0 +1,51 @@
+name: Release skoopub.exe
+
+on:
+  push:
+    tags:
+      - 'skoopub-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create (e.g. skoopub-v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package the executable and its checksum
+        shell: pwsh
+        run: |
+          $asset = 'skoopub-x86_64-pc-windows-msvc.exe'
+          Copy-Item 'target/release/skoopub.exe' $asset
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $asset" | Out-File -Encoding ascii "$asset.sha256"
+          Get-Content "$asset.sha256"
+
+      - name: Publish GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: |
+            skoopub-x86_64-pc-windows-msvc.exe
+            skoopub-x86_64-pc-windows-msvc.exe.sha256
+          generate_release_notes: true
