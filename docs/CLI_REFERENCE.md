@@ -45,7 +45,7 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   advertised once.
   Once connected it restores everything from acer-ubuntu in one pass
   (Vicinae, Pear Desktop, Firefox, Atuin, OpenCode credentials, SSH key and
-  repo list) before the `gh auth login` prompt; if the OpenCode or Firefox
+  repo list) before GitHub auth; if the OpenCode or Firefox
   restore fails, setup stops before GitHub auth and any repo clone unless
   `-SkipFirefoxRestore` was passed. The CLI may be missing or unable to reach
   the daemon on Windows, which is reported without failing.
@@ -87,7 +87,8 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   files are backed up); Zed installs its declared extensions on next start.
 - Copies the repo-managed Rio config into %LOCALAPPDATA%\rio\config.toml,
   setting the font size (Rio's zoom) to 16; Rio hot-reloads it on change.
-- Offers to run `gh auth login` (only when needed) and runs `gh auth setup-git`
+- Runs `gh auth login` itself (no Y/n confirmation) when no account is stored,
+  and runs `gh auth setup-git`
   before cloning any repo into ~/repos, so private checkouts can authenticate
   and `git push` uses the GitHub CLI token instead of prompting for a username.
   "Needed" is decided locally (`skoopub gh status` when the exe is on PATH, else
@@ -222,7 +223,7 @@ Re-import Scoop apps that are already installed instead of skipping them on
 a re-run (also $env:SKOOP_FORCE_INSTALL=1 for piped runs). Alias: -Force.
 
 ### -SkipGhLogin
-Skip the interactive `gh auth login` prompt; only wire up an existing gh login.
+Skip `gh auth login` entirely; only wire up an existing gh login.
 
 ### -HerdrPeer
 Switch: use the interactive gum picker to choose the Herdr machine

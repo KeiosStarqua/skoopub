@@ -6,8 +6,8 @@
 # Use -ForceUniKey to replace an already installed UniKey with the Scoop build.
 # Configures UniKey (Unicode + VNI, Vietnamese on, no startup dialog, autostart)
 # via apps\unikey\configure.ps1; -Export / -Restore back up its settings.
-# Signs in to Tailscale and offers `gh auth login` before cloning skoopub into
-# ~/repos; use -SkipGhLogin to avoid the interactive prompt.
+# Signs in to Tailscale and runs `gh auth login` only when no GitHub account is
+# stored before cloning skoopub into ~/repos; -SkipGhLogin skips that login.
 # Sets the global git author identity to Keios <git@taquangkhoi.com>.
 # Also applies the repo-managed Zed config from apps\zed via configure.ps1.
 # Also applies the repo-managed Rio config (font size / zoom 16) via apps\rio\configure.ps1.

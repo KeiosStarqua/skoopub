@@ -67,7 +67,7 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 }
 Write-Ok "gh found: $((Get-Command gh).Source)"
 
-# --- 2. Ask to log in, then let gh do the interactive part -------------------
+# --- 2. Log in when there is no account, then let gh do the interactive part --
 # Prefer expiring credentials: gh refreshes them automatically, so a leaked
 # token dies on its own. This is also set as a config so a manual `gh auth login`
 # gets the same treatment. git 2.46+ (what Scoop installs) marks the token
@@ -83,12 +83,8 @@ if (-not $ForceLogin -and (Test-GhAuth)) {
     Write-Host 'Run "gh auth login" yourself, then re-run this script.' -ForegroundColor Yellow
     return
 } else {
-    Write-Host 'GitHub CLI is not logged in to github.com yet.'
-    $answer = Read-Host 'Run "gh auth login" now? [Y/n]'
-    if ($answer -match '^(n|no)$') {
-        Write-Host 'Skipped login. Run "gh auth login" then ".\apps/github/setup-auth.ps1" when ready.' -ForegroundColor Yellow
-        return
-    }
+    # No confirmation prompt: a stored account is the only thing that skips this,
+    # so asking Y/n would only add a click before the same gh prompts.
     Write-Step 'Running gh auth login (follow the prompts)'
     # HTTPS matches this repo's remote; skip the unused SSH key prompt. -c copies
     # the one-time device code to the clipboard, so the browser flow only needs a

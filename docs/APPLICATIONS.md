@@ -30,7 +30,7 @@ The authoritative package list is [`manifests/scoop.json`](../manifests/scoop.js
 |---|---|---|
 | Zed | `apps/zed/configure.ps1` | `settings.json`, `keymap.json`, `tasks.json`; extensions declared in settings |
 | Git | `apps/git/setup-identity.ps1` | Global author identity; `-Local`, `-Name`, `-Email` |
-| GitHub CLI | `apps/github/setup-auth.ps1` | `gh auth login` + `gh auth setup-git` |
+| GitHub CLI | `apps/github/setup-auth.ps1` | `gh auth login` when no account is stored + `gh auth setup-git` |
 | Firefox | `apps/firefox/policies.template.json` | Extensions, bookmarks toolbar, homepage, password-save off; version pinned in `manifests/scoop.json` |
 | marimo | `apps/marimo/configure.ps1` | Merges `[display] theme = "dark"` into `~/.marimo.toml` |
 | kbots | seeded by Scoop | Does not start the daemon: run `kbots daemon start` |
