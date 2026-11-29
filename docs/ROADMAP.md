@@ -88,7 +88,14 @@ the two never collide.
   changed. The workspace rules are now the 1920x1080 layout: Terminal only on 1,
   Firefox on 2, Pear Desktop on 3. The Rio/Firefox pin watcher and the taskbar
   auto-hide stay in the PowerShell scripts.
-- **v0.2.6** - system diagnostics: Windows build, admin state, free space.
+- **v0.2.6** — CLI framework: `skoopub-cli` uses `clap` for the top-level command
+  list, `--help`/`--version`, unknown-command suggestions and the exit-2
+  bad-usage code (default features trimmed to std/help/usage/error-context/
+  suggestions). Each command crate still parses its own flags and prints its own
+  `--help`; the leftover arguments are forwarded untouched, so the crates can
+  migrate to clap one at a time. `clap` is the workspace's only external
+  dependency.
+- **v0.2.7** - system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.

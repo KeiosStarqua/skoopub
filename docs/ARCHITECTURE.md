@@ -39,8 +39,9 @@ Rules that keep it simple:
 ## Native engine
 
 `skoopub.exe` is the Cargo workspace under `crates/`: `skoopub-cli` is the only
-binary, the feature crates are internal libraries over `core` and `windows`, and
-nothing has external dependencies. Crate contracts live in `crates/AGENTS.md`,
+binary, the feature crates are internal libraries over `core` and `windows`,
+and `clap` (top-level help and dispatch) is the only external dependency.
+Crate contracts live in `crates/AGENTS.md`,
 the layer map in the root `ARCHITECTURE.md`. `skoopub.ps1` downloads the `v*`
 release, verifies its SHA-256 and runs it; nothing in `install.ps1` depends on
 the binary. `docs/ROADMAP.md` owns the order and the acceptance criteria.

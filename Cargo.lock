@@ -3,9 +3,42 @@
 version = 4
 
 [[package]]
-name = "skoopub-cli"
-version = "0.2.5"
+name = "anstyle"
+version = "1.0.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
+
+[[package]]
+name = "clap"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
 dependencies = [
+ "clap_builder",
+]
+
+[[package]]
+name = "clap_builder"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
+dependencies = [
+ "anstyle",
+ "clap_lex",
+ "strsim",
+]
+
+[[package]]
+name = "clap_lex"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
+
+[[package]]
+name = "skoopub-cli"
+version = "0.2.6"
+dependencies = [
+ "clap",
  "skoopub-core",
  "skoopub-doctor",
  "skoopub-firefox",
@@ -19,36 +52,36 @@ dependencies = [
 
 [[package]]
 name = "skoopub-core"
-version = "0.2.5"
+version = "0.2.6"
 
 [[package]]
 name = "skoopub-doctor"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-engine"
-version = "0.2.5"
+version = "0.2.6"
 
 [[package]]
 name = "skoopub-firefox"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-gh"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-komorebi"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -56,25 +89,25 @@ dependencies = [
 
 [[package]]
 name = "skoopub-scoop"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-sharex"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-storage"
-version = "0.2.5"
+version = "0.2.6"
 
 [[package]]
 name = "skoopub-tailscale"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -82,12 +115,18 @@ dependencies = [
 
 [[package]]
 name = "skoopub-windows"
-version = "0.2.5"
+version = "0.2.6"
 
 [[package]]
 name = "skoopub-yasb"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
 ]
+
+[[package]]
+name = "strsim"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"

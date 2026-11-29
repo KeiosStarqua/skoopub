@@ -10,6 +10,7 @@ name = "skoopub"
 path = "src/main.rs"
 
 [dependencies]
+clap = { workspace = true }
 skoopub-core = { workspace = true }
 skoopub-doctor = { workspace = true }
 skoopub-firefox = { workspace = true }

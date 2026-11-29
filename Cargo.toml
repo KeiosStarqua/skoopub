@@ -7,7 +7,7 @@ members = ["crates/*"]
 exclude = ["apps/mouse"]
 
 [workspace.package]
-version = "0.2.5"
+version = "0.2.6"
 edition = "2021"
 
 [workspace.dependencies]
@@ -21,6 +21,9 @@ skoopub-doctor = { path = "crates/skoopub-doctor" }
 skoopub-gh = { path = "crates/skoopub-gh" }
 skoopub-yasb = { path = "crates/skoopub-yasb" }
 skoopub-komorebi = { path = "crates/skoopub-komorebi" }
+# The only external dependency: top-level command list, help, version and the
+# bad-usage exit code. The feature crates stay dependency-free.
+clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 
 # The exe is downloaded by skoopub.ps1, so keep it small.
 [profile.release]

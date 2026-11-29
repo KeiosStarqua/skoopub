@@ -1,27 +1,53 @@
-//! `skoopub.exe`: argument parsing and dispatch only. Every command lives in
-//! its own crate; nothing here knows how a command works.
+//! `skoopub.exe`: the command list, help, version and dispatch. clap owns the
+//! top level; every command lives in its own crate and parses its own flags.
 
-use std::env;
 use std::process::ExitCode;
 
+use clap::{Arg, Command};
 use skoopub_core::VERSION;
 
-const HELP: &str = "\
-skoopub - Windows provisioning engine
+/// Every command and its one-line help text, in the order they are listed.
+/// `doctor` is separate because it takes no arguments.
+const COMMANDS: [(&str, &str); 7] = [
+    ("firefox", "back up and restore the open tabs and tab groups"),
+    ("gh", "is gh logged in, from its own config (no network)"),
+    ("komorebi", "deploy the tiling config and arrange the open windows"),
+    ("scoop", "installed apps, without parsing `scoop list`"),
+    ("sharex", "ShareX hotkeys for a keyboard without PrtSc"),
+    ("tailscale", "keep exactly one tailscaled running"),
+    (
+        "yasb",
+        "deploy the status bar theme (wallpapers clone in background)",
+    ),
+];
 
-Usage:
-  skoopub doctor      read-only system check
-  skoopub firefox     back up and restore the open tabs and tab groups
-  skoopub gh          is gh logged in, from its own config (no network)
-  skoopub komorebi    deploy the tiling config and arrange the open windows
-  skoopub scoop       installed apps, without parsing `scoop list`
-  skoopub sharex      ShareX hotkeys for a keyboard without PrtSc
-  skoopub tailscale   keep exactly one tailscaled running
-  skoopub yasb        deploy the status bar theme (wallpapers clone in background)
-  skoopub --version   print the version
-  skoopub --help      print this text
-
-Exit codes: 0 ok, 1 a check failed, 2 bad usage.";
+fn cli() -> Command {
+    let mut top = Command::new("skoopub")
+        .version(VERSION)
+        .about("Windows provisioning engine")
+        .subcommand(Command::new("doctor").about("read-only system check"))
+        .subcommand(
+            Command::new("version")
+                .about("print the version")
+                .hide(true),
+        );
+    for (name, about) in COMMANDS {
+        top = top.subcommand(
+            Command::new(name)
+                .about(about)
+                // Each crate owns its flags and its `--help` text, so the
+                // leftover arguments are forwarded untouched.
+                .disable_help_flag(true)
+                .arg(
+                    Arg::new("args")
+                        .num_args(0..)
+                        .allow_hyphen_values(true)
+                        .hide(true),
+                ),
+        );
+    }
+    top
+}
 
 fn main() -> ExitCode {
     match run() {
@@ -34,24 +60,34 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
-    let args: Vec<String> = env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("doctor") => Ok(skoopub_doctor::run()),
-        Some("scoop") => skoopub_scoop::run(&args[1..]),
-        Some("sharex") => skoopub_sharex::run(&args[1..]),
-        Some("tailscale") => skoopub_tailscale::run(&args[1..]),
-        Some("firefox") => skoopub_firefox::run(&args[1..]),
-        Some("gh") => skoopub_gh::run(&args[1..]),
-        Some("komorebi") => skoopub_komorebi::run(&args[1..]),
-        Some("yasb") => skoopub_yasb::run(&args[1..]),
-        Some("-V" | "--version" | "version") => {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        println!("{}", cli().render_help());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let matches = cli().get_matches_from(
+        std::iter::once("skoopub").chain(args.iter().map(String::as_str)),
+    );
+    let Some((name, sub)) = matches.subcommand() else {
+        return Ok(ExitCode::SUCCESS);
+    };
+    let rest: Vec<String> = sub
+        .get_many::<String>("args")
+        .map(|values| values.cloned().collect())
+        .unwrap_or_default();
+    match name {
+        "doctor" => Ok(skoopub_doctor::run()),
+        "scoop" => skoopub_scoop::run(&rest),
+        "sharex" => skoopub_sharex::run(&rest),
+        "tailscale" => skoopub_tailscale::run(&rest),
+        "firefox" => skoopub_firefox::run(&rest),
+        "gh" => skoopub_gh::run(&rest),
+        "yasb" => skoopub_yasb::run(&rest),
+        "komorebi" => skoopub_komorebi::run(&rest),
+        "version" => {
             println!("skoopub {VERSION}");
             Ok(ExitCode::SUCCESS)
         }
-        Some("-h" | "--help" | "help") | None => {
-            println!("{HELP}");
-            Ok(ExitCode::SUCCESS)
-        }
-        Some(other) => Err(format!("unknown command `{other}` (try `skoopub --help`)")),
+        _ => unreachable!("clap validates the command name"),
     }
 }

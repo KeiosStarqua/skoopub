@@ -3,14 +3,16 @@
 ## Purpose
 
 The Rust workspace behind `skoopub.exe`. One binary ships (`skoopub`), every other
-crate is an internal library. No external dependencies: the binary has to build in
+crate is an internal library. The only external dependency is `clap`, owned by
+`skoopub-cli` (top-level command list, help, version, bad-usage exit code); the
+feature crates stay dependency-free. The binary has to build in
 CI and run on a public Windows PC with no Rust installed.
 
 ## Ownership
 
 Parent owns the workspace manifest, version, release profile and tag rules.
 
-- `skoopub-cli` - `main.rs`, the help text, argument dispatch. The only `[[bin]]`.
+- `skoopub-cli` - `main.rs`, clap owns the command list, help, version and dispatch; each command crate keeps its own flags and `--help` text. The only `[[bin]]`.
 - `skoopub-core` - Scoop root discovery, `find_program`, `field`, `VERSION`.
 - `skoopub-windows` - process/service inspection, WinHTTP `http_get`, `spawn_detached`, `local_stamp`; the only crate with `unsafe`.
 - `skoopub-doctor` - `doctor`: OS, tools on PATH, TEMP write probe.
@@ -35,7 +37,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 
 ## Work Guidance
 
-- Add a command: new `crates/skoopub-<feature>` (Cargo.toml + `lib.rs` with `run`), a dependency plus one dispatch arm in `skoopub-cli`, a unit test, and a workspace version bump.
+- **Add a command:** define it in `skoopub-cli`'s clap `COMMANDS` table plus a dispatch arm, then give it a crate (`run(args)`) that parses its own flags; add a dependency and a unit test, and bump the workspace version.
 - Move code between crates without behaviour changes; splitting a crate into files is fine, splitting into crates requires a real boundary.
 - Keep `cargo test --workspace` green and rebuild `target/release/skoopub.exe` before tagging.
 
