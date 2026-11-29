@@ -53,7 +53,9 @@ Installs Tailscale, then the callback does everything that needs the network:
 
 1. Install OpenCode, Firefox and Pear Desktop from their `manifests/scoop.json`
    entries (their restores need the CLI / the browser profile / the app's
-   signed-in userData; skipped with `-EssentialsOnly`).
+   signed-in userData; skipped with `-EssentialsOnly`), then write the Firefox
+   policy, because the restore relaunches Firefox and only that start installs
+   the policy extensions (Bitwarden, mymind, IDCAC).
 2. Start the Tailscale daemon.
 3. `apps/tailscale/configure.ps1 -SignIn`: `tailscale up --qr` in a new Rio window
    (reusing one already showing the QR; a console fallback forces UTF-8), wait

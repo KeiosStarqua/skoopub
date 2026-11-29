@@ -246,6 +246,10 @@ function Invoke-TailscaleSetup
         Install-OpenCodeBeforeRestore -ScoopExe $scoop -ManifestPath $manifest -Force:$ForceInstall
         Install-FirefoxBeforeRestore -ScoopExe $scoop -ManifestPath $manifest -Force:$ForceInstall
         Install-PearDesktopBeforeRestore -ScoopExe $scoop -ManifestPath $manifest -Force:$ForceInstall
+        # Firefox reads distribution/policies.json at startup, and the restore
+        # below relaunches it, so the policy extensions must be declared before
+        # that start or they are never installed.
+        Install-FirefoxPolicies $firefoxPolicies
     }
     Start-TailscaleDaemon
     if (-not (Test-Path $tailscaleConfig))
