@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use skoopub_core::{find_program, path_dirs, scoop_roots};
+use skoopub_core::{field, find_program, path_dirs, scoop_roots};
 
 const SCOOP_HELP: &str = "\
 skoopub scoop - Scoop state without parsing `scoop list` (locale-independent)
@@ -13,6 +13,9 @@ Usage:
   skoopub scoop installed            one installed app name per line
   skoopub scoop broken               apps Scoop calls \"isn't installed correctly\"
   skoopub scoop repair [--dry-run]   install those apps again
+  skoopub scoop detect               the active Scoop root and shim
+  skoopub scoop install <app> [--dry-run]   install one app (name or name@version)
+  skoopub scoop invoke <app> [args...]      run an installed app from its Scoop root
   skoopub scoop --help
 
 An app counts as installed when Scoop's `current` link exists, or when a shim
@@ -41,6 +44,21 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::from(1))
         }
         Some("repair") => repair(&args[1..]),
+        Some("detect") if args.len() == 1 => {
+            match detect() {
+                Some(provider) => {
+                    field("root", &provider.root.display().to_string());
+                    field("shim", &provider.shim.display().to_string());
+                    Ok(ExitCode::SUCCESS)
+                }
+                None => {
+                    println!("Scoop not found in the Scoop roots or on PATH");
+                    Ok(ExitCode::from(1))
+                }
+            }
+        }
+        Some("install") if args.len() >= 2 => install(&args[1..]),
+        Some("invoke") if args.len() >= 2 => invoke(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{SCOOP_HELP}");
             Ok(ExitCode::SUCCESS)
@@ -198,6 +216,97 @@ fn version_dir_has_content(app_dir: &Path) -> bool {
     })
 }
 
+/// The Scoop installation the rest of the engine talks to: a root and the
+/// `.cmd` shim that must be started through `cmd /c`.
+pub struct Provider {
+    pub root: PathBuf,
+    pub shim: PathBuf,
+}
+
+pub fn detect() -> Option<Provider> {
+    for root in scoop_roots() {
+        let shim = root.join("shims").join("scoop.cmd");
+        if shim.is_file() {
+            return Some(Provider { root, shim });
+        }
+    }
+    scoop_exe().map(|shim| Provider {
+        root: shim
+            .parent()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .unwrap_or_default(),
+        shim,
+    })
+}
+
+/// `name` or `name@version`, the same form `scoop import` uses.
+fn parse_app_spec(spec: &str) -> (&str, Option<&str>) {
+    match spec.split_once('@') {
+        Some((name, version)) if !name.is_empty() && !version.is_empty() => {
+            (name, Some(version))
+        }
+        _ => (spec, None),
+    }
+}
+
+fn install(args: &[String]) -> Result<ExitCode, String> {
+    let dry_run = args.iter().any(|arg| arg == "--dry-run");
+    if let Some(bad) = args
+        .iter()
+        .skip(1)
+        .find(|arg| arg.as_str() != "--dry-run")
+    {
+        return Err(format!(
+            "unknown argument `{bad}` for `skoopub scoop install` (try `skoopub scoop --help`)"
+        ));
+    }
+    let (name, version) = parse_app_spec(&args[0]);
+    let spec = match version {
+        Some(version) => format!("{name}@{version}"),
+        None => name.to_string(),
+    };
+    if dry_run {
+        println!("would install {spec}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let provider = detect().ok_or("scoop.cmd not found in the Scoop roots or on PATH")?;
+    println!("installing {spec}");
+    // The shim is a .cmd, so it needs cmd /c. A failed install is reported.
+    let status = Command::new("cmd")
+        .arg("/c")
+        .arg(format!("\"{}\" install {}", provider.shim.display(), spec))
+        .status()
+        .map_err(|err| format!("could not start {}: {err}", provider.shim.display()))?;
+    if status.success() {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        println!("{spec}: scoop install failed");
+        Ok(ExitCode::from(1))
+    }
+}
+
+fn invoke(args: &[String]) -> Result<ExitCode, String> {
+    let provider = detect().ok_or("Scoop not found in the Scoop roots or on PATH")?;
+    let app_dir = provider.root.join("apps").join(&args[0]);
+    let dirs = vec![
+        app_dir.join("current").join("bin"),
+        app_dir.join("current"),
+        provider.root.join("shims"),
+    ];
+    let program = find_program(&args[0], &dirs)
+        .ok_or_else(|| format!("{} is not installed in {}", args[0], provider.root.display()))?;
+    let status = Command::new(&program)
+        .args(&args[1..])
+        .status()
+        .map_err(|err| format!("could not start {}: {err}", program.display()))?;
+    Ok(if status.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(status.code().unwrap_or(1) as u8)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,6 +316,14 @@ mod tests {
         let dir = env::temp_dir().join(format!("skoopub-test-{}-{tag}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn app_spec_splits_an_optional_version() {
+        assert_eq!(parse_app_spec("firefox"), ("firefox", None));
+        assert_eq!(parse_app_spec("firefox@161.0"), ("firefox", Some("161.0")));
+        assert_eq!(parse_app_spec("@1.0"), ("@1.0", None));
+        assert_eq!(parse_app_spec("firefox@"), ("firefox@", None));
     }
 
     #[test]
