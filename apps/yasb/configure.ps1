@@ -129,7 +129,7 @@ try {
 }
 
 $patch = {
-    param([string]$Text)
+    param([string]$Text, [switch]$Theme)
     # Keep no machine-specific paths and let Scoop own the version.
     $text = $Text -replace '(?m)^(\s*image_path:\s*).*$', '$1"$env:YASB_WALLPAPER_DIR" # Set in ~/.config/yasb/.env (see .env.example)'
     $text = $text -replace '(?m)^(\s*path:\s*)[''"]?[A-Za-z]:\\.*[Ww]allpaper.*$', '$1"$env:YASB_WALLPAPER_DIR"'
@@ -143,8 +143,11 @@ $patch = {
     # and the Windows system glyphs; neither alone covers every theme label.
     $text = $text -replace '(?m)^(\s*--icons-font(?:-fallback)?:\s*).*$', '$1"JetBrainsMono NFP", "Segoe Fluent Icons";'
     $text = $text -replace '(?m)^(\s*font-family:\s*)"Segoe Fluent Icons".*$', '$1"Segoe Fluent Icons", "JetBrainsMono NFP";'
-    $text = Add-WallpapersWidget $text
-    $text = Add-WallpapersToBar $text
+    # YAML only: injecting widgets into styles.css left invalid CSS in the file.
+    if ($Theme) {
+        $text = Add-WallpapersWidget $text
+        $text = Add-WallpapersToBar $text
+    }
     return $text
 }
 
@@ -173,7 +176,7 @@ function Set-DeployedFile {
 foreach ($file in @('config.yaml', 'styles.css')) {
     try {
         $raw = (Invoke-WebRequest -Uri "$themeBase/$file" -UseBasicParsing -TimeoutSec 45).Content
-        $content = & $patch $raw
+        $content = & $patch $raw -Theme:($file -eq 'config.yaml')
         if ($file -eq 'config.yaml' -and $content -notmatch '(?m)^update_check:') {
             $content = "update_check: false`r`n" + $content
         }

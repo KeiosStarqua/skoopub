@@ -94,7 +94,8 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   "Needed" is decided locally (`skoopub gh status` when the exe is on PATH, else
   `gh auth token`): `gh auth status` tests the token over the network, so a
   hiccup or a token due for its hourly refresh used to ask for a login that
-  already existed.
+  already existed. The whole step is `skoopub gh setup` when the exe is
+  available; the script runs the same commands inline otherwise.
 - Sets the global git author identity to Keios <git@taquangkhoi.com> via
   apps/git/setup-identity.ps1, so commits are attributed correctly on every repo.
 - Registers `vicinae-server.exe` in the per-user Startup folder and starts it
@@ -117,7 +118,10 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   and points YASB_WALLPAPER_DIR at its images folder. A wallpapers widget is
   added to the bar with Ctrl+Alt+W / Alt+E to open the gallery (Left/Right +
   Enter to apply) and right-click for a random wallpaper; opt out with
-  -NoWallpapers / SKOOP_NO_WALLPAPERS=1.
+  -NoWallpapers / SKOOP_NO_WALLPAPERS=1. The native `skoopub yasb deploy` does
+  the same deploy without a checkout and starts the clone as a detached
+  background job (`skoopub yasb wallpapers`, log in
+  %LOCALAPPDATA%\skoop\wallpapers\clone.log); install.ps1 does not call it yet.
 - Clears wallpaper-change policies (NoChangingWallPaper, NoDispBackgroundPage
   and a forced Wallpaper/WallpaperStyle value) for the current user and, when
   elevated, machine-wide, then sets a desktop wallpaper from the cloned

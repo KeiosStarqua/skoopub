@@ -12,13 +12,14 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 
 - `skoopub-cli` - `main.rs`, the help text, argument dispatch. The only `[[bin]]`.
 - `skoopub-core` - Scoop root discovery, `find_program`, `field`, `VERSION`.
-- `skoopub-windows` - process/service inspection; the only crate with `unsafe`.
+- `skoopub-windows` - process/service inspection, WinHTTP `http_get`, `spawn_detached`, `local_stamp`; the only crate with `unsafe`.
 - `skoopub-doctor` - `doctor`: OS, tools on PATH, TEMP write probe.
 - `skoopub-sharex` - `sharex --no-printscreen`; owns `apps/sharex/hotkeys.template.json` via `include_str!`.
 - `skoopub-scoop` - `scoop installed|broken|repair`.
 - `skoopub-tailscale` - `tailscale`: keep exactly one `tailscaled`.
 - `skoopub-firefox` - `firefox status|backup|restore|repair`: `profiles`, `sessions`, `lz4`, `json`, `session_view`, `recovery`.
-- `skoopub-gh` - `gh status`: is an account stored for gh, read from `hosts.yml` instead of tested against the API.
+- `skoopub-gh` - `gh status|setup`: the stored account read from `hosts.yml` (never `gh auth status`), and the `gh auth login` + `gh auth setup-git` flow with a credential-helper check.
+- `skoopub-yasb` - `yasb deploy|wallpapers`: `.env` from `apps/yasb/.env.example` via `include_str!`, theme fetch/patch into `~/.config/yasb` (`patch_config`/`patch_styles` are pure and tested), YASB start/reload, and the detached wallpaper clone job.
 - `skoopub-storage`, `skoopub-engine` - committed skeletons, no code yet. Their behaviour is still `core/storage/select.ps1` and `core/setup/flow.ps1`; fill them in the roadmap order.
 
 ## Local Contracts

@@ -1,5 +1,6 @@
 //! The Windows truth the installer cannot get portably: who runs `tailscaled`,
-//! and whether the Tailscale service owns one of them.
+//! whether the Tailscale service owns one of them, HTTPS fetches (WinHTTP),
+//! detached background jobs and a local timestamp for backups.
 //!
 //! Every `unsafe` block in the workspace lives in this crate.
 
@@ -16,6 +17,13 @@ const SERVICE_QUERY_STATUS: u32 = 0x0004;
 const SERVICE_QUERY_CONFIG: u32 = 0x0001;
 const SC_STATUS_PROCESS_INFO: u32 = 0;
 const SERVICE_RUNNING: u32 = 0x0000_0004;
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
+const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
+const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
+/// A theme file is ~15 KB; anything this large is not a theme.
+const HTTP_BODY_LIMIT: usize = 4 * 1024 * 1024;
 
 #[repr(C)]
 struct ProcessEntry32W {
@@ -57,8 +65,21 @@ struct QueryServiceConfigW {
     display_name: *mut u16,
 }
 
+#[repr(C)]
+struct SystemTime {
+    year: u16,
+    month: u16,
+    day_of_week: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+    milliseconds: u16,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
+    fn GetLocalTime(time: *mut SystemTime);
     fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> Handle;
     fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
     fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
@@ -86,6 +107,58 @@ extern "system" {
     ) -> i32;
     fn QueryServiceConfigW(service: Handle, buf: *mut u8, len: u32, needed: *mut u32) -> i32;
     fn CloseServiceHandle(handle: Handle) -> i32;
+}
+
+#[link(name = "winhttp")]
+extern "system" {
+    fn WinHttpOpen(
+        agent: *const u16,
+        access: u32,
+        proxy: *const u16,
+        bypass: *const u16,
+        flags: u32,
+    ) -> Handle;
+    fn WinHttpConnect(session: Handle, host: *const u16, port: u16, reserved: u32) -> Handle;
+    fn WinHttpOpenRequest(
+        connect: Handle,
+        verb: *const u16,
+        path: *const u16,
+        version: *const u16,
+        referrer: *const u16,
+        types: *const *const u16,
+        flags: u32,
+    ) -> Handle;
+    fn WinHttpSendRequest(
+        request: Handle,
+        headers: *const u16,
+        headers_len: u32,
+        optional: *mut c_void,
+        optional_len: u32,
+        total_len: u32,
+        context: usize,
+    ) -> i32;
+    fn WinHttpReceiveResponse(request: Handle, reserved: *mut c_void) -> i32;
+    fn WinHttpQueryHeaders(
+        request: Handle,
+        info: u32,
+        name: *const u16,
+        buffer: *mut c_void,
+        len: *mut u32,
+        index: *mut u32,
+    ) -> i32;
+    fn WinHttpReadData(request: Handle, buffer: *mut c_void, len: u32, read: *mut u32) -> i32;
+    fn WinHttpSetTimeouts(session: Handle, resolve: i32, connect: i32, send: i32, receive: i32)
+        -> i32;
+    fn WinHttpCloseHandle(handle: Handle) -> i32;
+}
+
+/// A WinHTTP handle that closes itself, so every early return below still frees it.
+struct Owned(Handle);
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        unsafe { WinHttpCloseHandle(self.0) };
+    }
 }
 
 pub struct Process {
@@ -133,6 +206,11 @@ fn image_path(pid: u32) -> String {
 
 /// Every live process whose image is `tailscaled.exe`.
 pub fn tailscaled_processes() -> Vec<Process> {
+    processes_named("tailscaled.exe")
+}
+
+/// Every live process whose image file name matches `image`, case-insensitively.
+pub fn processes_named(image: &str) -> Vec<Process> {
     let mut found = Vec::new();
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot as isize == INVALID_HANDLE_VALUE {
@@ -147,7 +225,7 @@ pub fn tailscaled_processes() -> Vec<Process> {
             .iter()
             .position(|c| *c == 0)
             .unwrap_or(entry.exe_file.len());
-        if String::from_utf16_lossy(&entry.exe_file[..len]).eq_ignore_ascii_case("tailscaled.exe") {
+        if String::from_utf16_lossy(&entry.exe_file[..len]).eq_ignore_ascii_case(image) {
             found.push(Process {
                 pid: entry.pid,
                 parent_pid: entry.parent_pid,
@@ -158,6 +236,130 @@ pub fn tailscaled_processes() -> Vec<Process> {
     }
     unsafe { CloseHandle(snapshot) };
     found
+}
+
+/// `yyyyMMdd-HHmmss` in local time, for the `.bak.<stamp>` files the installer
+/// has always written next to a replaced config.
+pub fn local_stamp() -> String {
+    let mut now: SystemTime = unsafe { std::mem::zeroed() };
+    unsafe { GetLocalTime(&mut now) };
+    format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+        now.year, now.month, now.day, now.hour, now.minute, now.second
+    )
+}
+
+/// Start a child that outlives this process and owns no console, so a long
+/// download can finish after the installer window is gone.
+pub fn spawn_detached(command: &mut std::process::Command) -> Result<u32, String> {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
+    command
+        .spawn()
+        .map(|child| child.id())
+        .map_err(|err| err.to_string())
+}
+
+/// `host` and `path` of an `https://` URL; only port 443 is fetched.
+fn split_https(url: &str) -> Option<(&str, &str)> {
+    let rest = url.strip_prefix("https://")?;
+    match rest.find('/') {
+        Some(index) => {
+            let host = &rest[..index];
+            if host.contains(':') {
+                return None;
+            }
+            Some((host, &rest[index..]))
+        }
+        None => Some((rest, "/")),
+    }
+}
+
+/// GET an `https://` URL. WinHTTP is the platform client; the binary takes no
+/// dependencies, so there is no HTTP crate to call instead.
+pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
+    let (host, path) =
+        split_https(url).ok_or_else(|| format!("only https:// URLs are fetched: {url}"))?;
+    let agent = wide("skoopub");
+    let host_w = wide(host);
+    let verb = wide("GET");
+    let path_w = wide(path);
+
+    unsafe {
+        let session = Owned(WinHttpOpen(
+            agent.as_ptr(),
+            0,
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+        ));
+        if session.0.is_null() {
+            return Err("WinHttpOpen failed".to_string());
+        }
+        WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000);
+
+        let connect = Owned(WinHttpConnect(session.0, host_w.as_ptr(), 443, 0));
+        if connect.0.is_null() {
+            return Err(format!("cannot connect to {host}"));
+        }
+        let request = Owned(WinHttpOpenRequest(
+            connect.0,
+            verb.as_ptr(),
+            path_w.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            WINHTTP_FLAG_SECURE,
+        ));
+        if request.0.is_null() {
+            return Err(format!("cannot request {url}"));
+        }
+        let sent = WinHttpSendRequest(request.0, std::ptr::null(), 0, std::ptr::null_mut(), 0, 0, 0)
+            != 0
+            && WinHttpReceiveResponse(request.0, std::ptr::null_mut()) != 0;
+        if !sent {
+            return Err(format!("{url}: request failed"));
+        }
+
+        let mut status = 0u32;
+        let mut len = std::mem::size_of::<u32>() as u32;
+        let queried = WinHttpQueryHeaders(
+            request.0,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            std::ptr::null(),
+            &mut status as *mut u32 as *mut c_void,
+            &mut len,
+            std::ptr::null_mut(),
+        ) != 0;
+        if !queried {
+            return Err(format!("{url}: no HTTP status"));
+        }
+        if status != 200 {
+            return Err(format!("{url}: HTTP {status}"));
+        }
+
+        let mut body = Vec::new();
+        let mut chunk = [0u8; 8192];
+        loop {
+            let mut read = 0u32;
+            if WinHttpReadData(
+                request.0,
+                chunk.as_mut_ptr() as *mut c_void,
+                chunk.len() as u32,
+                &mut read,
+            ) == 0
+            {
+                return Err(format!("{url}: read failed"));
+            }
+            if read == 0 {
+                return Ok(body);
+            }
+            body.extend_from_slice(&chunk[..read as usize]);
+            if body.len() > HTTP_BODY_LIMIT {
+                return Err(format!("{url}: body over {HTTP_BODY_LIMIT} bytes"));
+            }
+        }
+    }
 }
 
 pub fn query_service(name: &str) -> Option<Service> {

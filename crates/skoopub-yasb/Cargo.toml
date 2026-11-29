@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-yasb"
+version.workspace = true
+edition.workspace = true
+description = "YASB status bar: deploy the theme, clone wallpapers in the background"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

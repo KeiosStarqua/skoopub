@@ -69,7 +69,16 @@ the two never collide.
   for its hourly refresh, which made `apps/github/setup-auth.ps1` ask for a login
   that already existed; it now uses the native check when the exe is on PATH and
   `gh auth token` (also offline) otherwise.
-- **v0.2.4** - system diagnostics: Windows build, admin state, free space.
+- **v0.2.4** — app configuration pulled ahead of order: `skoopub yasb deploy` writes
+  `~/.config/yasb/.env` from `apps/yasb/.env.example`, fetches the catalog theme
+  over WinHTTP, applies the same `config.yaml`/`styles.css` patches as
+  `apps/yasb/configure.ps1` (wallpaper env paths, weather `location: "env"`, icon
+  fonts, the wallpapers widget and its bar entry) and starts or reloads YASB. The
+  ~645 MB wallpaper clone is no longer in the install's path: it runs as a
+  detached `skoopub yasb wallpapers` child that writes its own log and reloads the
+  bar when the gallery is ready. Fonts stay with the PowerShell script until that
+  is ported.
+- **v0.2.5** - system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.

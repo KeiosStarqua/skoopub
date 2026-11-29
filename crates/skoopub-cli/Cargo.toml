@@ -17,3 +17,4 @@ skoopub-gh = { workspace = true }
 skoopub-scoop = { workspace = true }
 skoopub-sharex = { workspace = true }
 skoopub-tailscale = { workspace = true }
+skoopub-yasb = { workspace = true }

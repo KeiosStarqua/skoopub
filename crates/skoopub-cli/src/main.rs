@@ -16,6 +16,7 @@ Usage:
   skoopub scoop       installed apps, without parsing `scoop list`
   skoopub sharex      ShareX hotkeys for a keyboard without PrtSc
   skoopub tailscale   keep exactly one tailscaled running
+  skoopub yasb        deploy the status bar theme (wallpapers clone in background)
   skoopub --version   print the version
   skoopub --help      print this text
 
@@ -40,6 +41,7 @@ fn run() -> Result<ExitCode, String> {
         Some("tailscale") => skoopub_tailscale::run(&args[1..]),
         Some("firefox") => skoopub_firefox::run(&args[1..]),
         Some("gh") => skoopub_gh::run(&args[1..]),
+        Some("yasb") => skoopub_yasb::run(&args[1..]),
         Some("-V" | "--version" | "version") => {
             println!("skoopub {VERSION}");
             Ok(ExitCode::SUCCESS)
