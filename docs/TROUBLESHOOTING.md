@@ -9,7 +9,7 @@
 | Installer continues in a new window | Expected on Windows PowerShell 5.1: it re-launches under pwsh in a `skoop setup` Herdr tab (or a new window) so 5.1 stops mangling stderr and UTF-8. Use `-NoPwsh` / `SKOOP_NO_PWSH=1` to stay on 5.1, `-NoHerdrTab` for a standalone window. |
 | Task Manager disabled by policy | The installer sets `DisableTaskMgr=0` for the current user (and machine-wide when elevated). A domain policy can reapply it. |
 | Firefox is not the default browser | The installer runs `firefox --setDefaultBrowser`; Windows 11 may open Settings for confirmation. A failure is non-fatal. |
-| Firefox extensions missing | Policies are read at startup: restart Firefox once, then check `about:policies`. Every `install_url` needs an `https://` scheme. |
+| Firefox extensions missing | Policies are read at startup: restart Firefox once, then check `about:policies`. Every `install_url` needs an `https://` scheme. To rebuild the browser and prove the extensions install on a clean profile: `.\apps\firefox\reinstall.ps1` (backs up first, then uninstall + reinstall + verify). |
 | YASB icons show boxes | A font family used by the theme CSS is missing. `apps/yasb/configure.ps1` installs the Nerd Fonts it finds; re-run it after adding a theme. |
 | Wallpaper gallery empty | The wallpaper clone was skipped or failed. Run `.\apps\yasb\setup-wallpapers.ps1` (needs network, ~645 MB). |
 | Rust toolchain is GNU | GNU is set only when no toolchain is active. Switch with `rustup default stable-x86_64-pc-windows-msvc` (needs MSVC Build Tools). |
