@@ -2470,12 +2470,24 @@ if ($skipUniKey)
     Write-Step 'UniKey already installed - keeping the existing copy'
 }
 
+function Install-SkoopVicinae
+{
+    # Keybinds + autostart; both scripts are idempotent. Fatal-free, and also run
+    # after the snapshot restore replaced Vicinae's config.
+    foreach ($s in @($vicinaeConfig, $vicinae))
+    {
+        try { if (Test-Path -LiteralPath $s) { & $s } } catch { Write-Host "    Vicinae step failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
+    }
+}
+
 function Invoke-CoreTerminalSetup
 {
     # Runs right after the core-terminal phase, before Tailscale: apply the Rio
     # config and open Rio with Herdr already running so the terminal is usable
-    # while the rest of the install downloads. Vicinae is configured later, after
-    # its restore, so the repo-managed keybinds stay authoritative.
+    # while the rest of the install downloads. Vicinae is started here too so
+    # Ctrl+Space works during the long phases; its restore happens later and
+    # replaces the config, so the same two scripts run again afterwards to keep
+    # the repo-managed keybinds authoritative.
     Write-Step 'Finishing the Rio and Herdr TUI setup'
     try
     {
@@ -2492,6 +2504,7 @@ function Invoke-CoreTerminalSetup
     {
         Write-Host '    herdr not found in PATH or the Scoop shims - check the phase 1 install' -ForegroundColor Yellow
     }
+    Install-SkoopVicinae
     Start-HerdrInRio
 }
 
@@ -2556,24 +2569,7 @@ function Invoke-TailscaleSetup
 
     # Vicinae's restore has just replaced its config/data, so the repo-managed
     # keybinds and autostart are applied on top of the snapshot.
-    foreach ($step in @(
-            @{ Name = 'Vicinae global shortcut (Ctrl+Space)'; Path = $vicinaeConfig },
-            @{ Name = 'Vicinae autostart'; Path = $vicinae }
-        ))
-    {
-        if (-not (Test-Path -LiteralPath $step.Path))
-        {
-            Write-Ok "$($step.Path) not found - skipping"
-            continue
-        }
-        try
-        {
-            & $step.Path
-        } catch
-        {
-            Write-Host "    $($step.Name) failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
-        }
-    }
+    Install-SkoopVicinae
 
     if (Test-Path $ghAuth)
     {

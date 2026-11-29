@@ -29,6 +29,9 @@ After the phase, in this order:
    / zoom) and open Rio in `~/repos` with Herdr already running, using the
    resolved pwsh 7 executable (`-NoAutoHerdr` opts out). Skipped when a Rio
    window is already open, so repeated install runs do not stack terminals.
+   Before Rio opens, `apps/vicinae/configure.ps1` (Ctrl+Space) and
+   `apps/vicinae/enable-autostart.ps1` run and start the server, so the launcher
+   is usable during the download phases.
 3. The pwsh handoff: a Windows PowerShell 5.1 process stops here and the rest
    runs in a new **`skoop setup` Herdr tab** when Herdr is available; otherwise
    a **new PowerShell 7 window** is used. Both keep `-NoExit` so the summary
