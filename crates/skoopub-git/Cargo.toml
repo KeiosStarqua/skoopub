@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-git"
+version.workspace = true
+edition.workspace = true
+description = "Set the git author name and email globally or in the current repository"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }

@@ -7,10 +7,11 @@ members = ["crates/*"]
 exclude = ["apps/mouse"]
 
 [workspace.package]
-version = "0.2.6"
+version = "0.7.0"
 edition = "2021"
 
 [workspace.dependencies]
+skoopub-backup = { path = "crates/skoopub-backup" }
 skoopub-core = { path = "crates/skoopub-core" }
 skoopub-windows = { path = "crates/skoopub-windows" }
 skoopub-firefox = { path = "crates/skoopub-firefox" }
@@ -18,9 +19,26 @@ skoopub-scoop = { path = "crates/skoopub-scoop" }
 skoopub-tailscale = { path = "crates/skoopub-tailscale" }
 skoopub-sharex = { path = "crates/skoopub-sharex" }
 skoopub-doctor = { path = "crates/skoopub-doctor" }
+skoopub-engine = { path = "crates/skoopub-engine" }
 skoopub-gh = { path = "crates/skoopub-gh" }
 skoopub-yasb = { path = "crates/skoopub-yasb" }
+skoopub-herdr = { path = "crates/skoopub-herdr" }
 skoopub-komorebi = { path = "crates/skoopub-komorebi" }
+skoopub-librescoll = { path = "crates/skoopub-librescoll" }
+skoopub-mouse-setup = { path = "crates/skoopub-mouse-setup" }
+skoopub-state = { path = "crates/skoopub-state" }
+skoopub-storage = { path = "crates/skoopub-storage" }
+skoopub-unikey = { path = "crates/skoopub-unikey" }
+skoopub-vicinae = { path = "crates/skoopub-vicinae" }
+skoopub-zed = { path = "crates/skoopub-zed" }
+skoopub-git = { path = "crates/skoopub-git" }
+skoopub-marimo = { path = "crates/skoopub-marimo" }
+skoopub-nushell = { path = "crates/skoopub-nushell" }
+skoopub-repos = { path = "crates/skoopub-repos" }
+skoopub-rio = { path = "crates/skoopub-rio" }
+skoopub-shell = { path = "crates/skoopub-shell" }
+skoopub-starship = { path = "crates/skoopub-starship" }
+skoopub-theme = { path = "crates/skoopub-theme" }
 # The only external dependency: top-level command list, help, version and the
 # bad-usage exit code. The feature crates stay dependency-free.
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }

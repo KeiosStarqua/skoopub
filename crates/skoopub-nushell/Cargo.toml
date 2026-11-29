@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-nushell"
+version.workspace = true
+edition.workspace = true
+description = "Write the cmd.exe Nushell doskey launcher and compute its AutoRun entry"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }

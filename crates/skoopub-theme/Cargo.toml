@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-theme"
+version.workspace = true
+edition.workspace = true
+description = "Windows dark mode and desktop wallpaper, from the shared shell setup"
+publish = false
+
+[dependencies]
+skoopub-windows = { workspace = true }

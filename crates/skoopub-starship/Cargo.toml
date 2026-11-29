@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-starship"
+version.workspace = true
+edition.workspace = true
+description = "Deploy the Starship prompt config and its Clink loader"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

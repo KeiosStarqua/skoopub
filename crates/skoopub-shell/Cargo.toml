@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-shell"
+version.workspace = true
+edition.workspace = true
+description = "PowerShell profile hook and CurrentUser execution policy setup"
+publish = false
+
+[dependencies]
+skoopub-windows = { workspace = true }

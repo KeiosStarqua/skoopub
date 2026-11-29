@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-unikey"
+version.workspace = true
+edition.workspace = true
+description = "UniKey Unicode/VNI setup, DWORD baseline and sanitized .reg backups"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

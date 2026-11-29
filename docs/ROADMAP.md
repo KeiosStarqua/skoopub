@@ -96,6 +96,18 @@ the two never collide.
   migrate to clap one at a time. `clap` is the workspace's only external
   dependency.
 - **v0.2.7** - system diagnostics: Windows build, admin state, free space.
+- **v0.7.0** — the native engine's core and the app-configuration migration, ahead of
+  verification on a second machine: `storage select|diagnose|path` (fixed-NTFS
+  scoring, 64 KB write probe, `storage.json` and the 10-path map), `scoop
+  detect|install|invoke`, a `Step`/`Plan` DAG with bounded parallel execution and
+  resource locks, `state` checkpoints/.done markers/resume, the pure
+  backup/restore planner, and native config commands for git, starship, rio,
+  marimo, nushell, vicinae, zed, unikey, theme, shell, repos and the remaining
+  apps. `skoopub-windows` gained volume discovery, a safe registry API, COM
+  `.lnk` create/read, elevation, settings broadcast and wallpaper calls; every
+  Win32 call is `cfg(windows)` so the workspace also builds and tests off
+  Windows. No PowerShell behaviour was deleted: the installer stays
+  authoritative until each command is verified on a real Windows machine.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.

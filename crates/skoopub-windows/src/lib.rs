@@ -6,7 +6,26 @@
 //! are `cfg(windows)`; on other hosts the same API returns empty/`None`/`Err`
 //! so the workspace stays testable on a dev machine that is not Windows.
 
+#![cfg_attr(not(windows), allow(dead_code))]
+
 use std::ffi::c_void;
+
+pub mod archive;
+pub mod registry;
+pub mod shell;
+pub mod shortcut;
+pub mod system;
+pub mod volumes;
+pub use registry::{
+    command_processor_autorun, delete_command_processor_autorun, reg_delete_value,
+    reg_dword_values, reg_get_string, reg_key_exists, reg_set_dword, reg_uninstall_exe_paths,
+    set_command_processor_autorun, RegKey, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
+};
+pub use archive::{extract_zip, sha256_hex};
+pub use shortcut::{
+    create_shortcut, create_startup_shortcut, shortcut_target, unblock_file,
+};
+pub use volumes::{logical_volumes, VolumeInfo};
 
 type Handle = *mut c_void;
 

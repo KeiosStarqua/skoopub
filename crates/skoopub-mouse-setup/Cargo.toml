@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-mouse-setup"
+version.workspace = true
+edition.workspace = true
+description = "Install and drive the separately shipped skoopub-mouse executable"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

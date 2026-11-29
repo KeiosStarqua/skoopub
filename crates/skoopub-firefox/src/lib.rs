@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 mod json;
 mod lz4;
+mod policy;
 mod profiles;
 mod recovery;
 mod session_view;
@@ -19,6 +20,7 @@ Usage:
   skoopub firefox backup [--out <dir>] [--profile <dir>]
   skoopub firefox restore [--from <file>] [--profile <dir>]
   skoopub firefox repair [--dry-run]           repoint stale shell classes
+  skoopub firefox policy [--no-backup]         deploy the enterprise policy, set as default
   skoopub firefox --help
 
 Firefox stores the open windows, tabs and tab groups in mozLz4 session files.
@@ -32,6 +34,9 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     if args.is_empty() || args.iter().any(|arg| arg == "-h" || arg == "--help") {
         println!("{FIREFOX_HELP}");
         return Ok(ExitCode::SUCCESS);
+    }
+    if args[0] == "policy" {
+        return policy::run(&args[1..]);
     }
     let command = args[0].as_str();
     let (profile_arg, rest) = take_option(&args[1..], "--profile");

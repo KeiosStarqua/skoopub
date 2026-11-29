@@ -8,17 +8,35 @@ use skoopub_core::VERSION;
 
 /// Every command and its one-line help text, in the order they are listed.
 /// `doctor` is separate because it takes no arguments.
-const COMMANDS: [(&str, &str); 7] = [
+const COMMANDS: &[(&str, &str)] = &[
+    ("backup", "snapshot layout, plan and newest-stamp lookup for backup/restore"),
+    ("engine", "DAG scheduler for install steps (library; --help only)"),
     ("firefox", "back up and restore the open tabs and tab groups"),
     ("gh", "is gh logged in, from its own config (no network)"),
+    ("git", "set the git author identity"),
+    ("herdr", "save a Tailnet machine in Herdr over Tailscale SSH"),
     ("komorebi", "deploy the tiling config and arrange the open windows"),
+    ("librescoll", "install and start LibreScroll inertial scrolling"),
+    ("marimo", "set the marimo display theme permanently"),
+    ("mouse-setup", "install and drive skoopub-mouse wheel diagnostics"),
+    ("nushell", "give cmd.exe an `n` alias for Nushell"),
+    ("repos", "scan and clone the registered ~/repos checkouts"),
+    ("rio", "deploy the repo-managed Rio config (font size / zoom 16)"),
     ("scoop", "installed apps, without parsing `scoop list`"),
     ("sharex", "ShareX hotkeys for a keyboard without PrtSc"),
+    ("shell", "hook PowerShell profiles and allow local scripts"),
+    ("starship", "deploy the Starship prompt config and its Clink loader"),
+    ("state", "persistent state: checkpoints, failures and .done markers for resume"),
+    ("storage", "choose and persist the Scoop installation drive"),
     ("tailscale", "keep exactly one tailscaled running"),
+    ("theme", "dark mode and desktop wallpaper"),
+    ("unikey", "Unicode/VNI Vietnamese typing setup and sanitized .reg backups"),
+    ("vicinae", "deploy the Ctrl+Space import and start the server at login"),
     (
         "yasb",
         "deploy the status bar theme (wallpapers clone in background)",
     ),
+    ("zed", "deploy the repo-managed Zed settings, keymap and tasks"),
 ];
 
 fn cli() -> Command {
@@ -76,12 +94,30 @@ fn run() -> Result<ExitCode, String> {
         .map(|values| values.cloned().collect())
         .unwrap_or_default();
     match name {
+        "backup" => skoopub_backup::run(&rest),
         "doctor" => Ok(skoopub_doctor::run()),
         "scoop" => skoopub_scoop::run(&rest),
+        "engine" => skoopub_engine::run(&rest),
         "sharex" => skoopub_sharex::run(&rest),
+        "state" => skoopub_state::run(&rest),
         "tailscale" => skoopub_tailscale::run(&rest),
+        "theme" => skoopub_theme::run(&rest),
         "firefox" => skoopub_firefox::run(&rest),
         "gh" => skoopub_gh::run(&rest),
+        "git" => skoopub_git::run(&rest),
+        "herdr" => skoopub_herdr::run(&rest),
+        "librescoll" => skoopub_librescoll::run(&rest),
+        "marimo" => skoopub_marimo::run(&rest),
+        "mouse-setup" => skoopub_mouse_setup::run(&rest),
+        "nushell" => skoopub_nushell::run(&rest),
+        "repos" => skoopub_repos::run(&rest),
+        "rio" => skoopub_rio::run(&rest),
+        "shell" => skoopub_shell::run(&rest),
+        "starship" => skoopub_starship::run(&rest),
+        "storage" => skoopub_storage::run(&rest),
+        "unikey" => skoopub_unikey::run(&rest),
+        "vicinae" => skoopub_vicinae::run(&rest),
+        "zed" => skoopub_zed::run(&rest),
         "yasb" => skoopub_yasb::run(&rest),
         "komorebi" => skoopub_komorebi::run(&rest),
         "version" => {

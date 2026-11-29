@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-vicinae"
+version.workspace = true
+edition.workspace = true
+description = "Vicinae Ctrl+Space import and a clean-environment server autostart"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

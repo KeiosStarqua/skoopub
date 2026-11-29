@@ -1,0 +1,213 @@
+//! Pure string builders for the ssh/tar stream and its scp fallback. Nothing
+//! here spawns a process; the runtime layer owns exit codes and progress.
+
+use crate::{App, FIREFOX_DOWNLOAD_EXCLUDES};
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum Direction {
+    Upload,
+    Download,
+}
+
+/// The restore script's ssh argv: `-n` keeps four parallel children from
+/// fighting over console stdin, BatchMode avoids a prompt, the keepalives reap
+/// a dead tailnet session. The two extra flags (`StrictHostKeyChecking`,
+/// `ConnectTimeout`) are in the same argv in both scripts.
+const SSH_FLAGS: [&str; 13] = [
+    "-n",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=10",
+    "-o",
+    "LogLevel=ERROR",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+];
+
+const SCP_FLAGS: [&str; 8] = [
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=10",
+    "-o",
+    "LogLevel=ERROR",
+    "-o",
+    "BatchMode=yes",
+];
+
+/// `~/skoop-backups/<app>/<stamp>/<app>` under the remote home, with POSIX
+/// separators even when built on Windows.
+pub fn remote_snapshot_dir(app: App, stamp: &str, remote_base: &str) -> String {
+    format!(
+        "{}/skoop-backups/{}/{stamp}/{}",
+        remote_base.trim_end_matches('/'),
+        app.dir_name(),
+        app.dir_name()
+    )
+}
+
+fn quote_args(args: &[&str]) -> String {
+    args.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ")
+}
+
+fn ssh_prefix(peer: &str) -> String {
+    let mut args: Vec<&str> = SSH_FLAGS.to_vec();
+    args.push(peer);
+    format!("ssh {}", quote_args(&args))
+}
+
+fn scp_prefix() -> String {
+    format!("scp {}", quote_args(&SCP_FLAGS))
+}
+
+/// The documented tar stream. `Download` is the restore side
+/// (`cd '<folder>' && tar -cf - ... .`); `Upload` is the cleanup side
+/// (`tar -czf - ... | ssh ... tar -xzf - -C '<folder>'`). `<staging>` is a
+/// placeholder the runtime replaces with its staging directory.
+pub fn ssh_tar_command(
+    app: App,
+    stamp: &str,
+    remote_user_host: &str,
+    remote_base: &str,
+    direction: Direction,
+) -> String {
+    let dir = remote_snapshot_dir(app, stamp, remote_base);
+    let ssh = ssh_prefix(remote_user_host);
+    match direction {
+        Direction::Download => {
+            let excludes = if app == App::Firefox {
+                let mut s = String::new();
+                for pattern in FIREFOX_DOWNLOAD_EXCLUDES {
+                    s.push_str(&format!(" --exclude='{pattern}'"));
+                }
+                s
+            } else {
+                String::new()
+            };
+            format!("{ssh} \"cd '{dir}' && tar -cf -{excludes} .\"")
+        }
+        Direction::Upload => {
+            let local = format!("<staging>/{}", app.dir_name());
+            format!(
+                "tar -czf - -C \"{local}\" {} | {ssh} \"tar -xzf - -C '{dir}'\"",
+                app.dir_name()
+            )
+        }
+    }
+}
+
+/// The scp fallback used when either side has no tar (upload) or the tar
+/// download failed (restore).
+pub fn scp_fallback_command(
+    app: App,
+    stamp: &str,
+    remote_user_host: &str,
+    remote_base: &str,
+    direction: Direction,
+) -> String {
+    let dir = remote_snapshot_dir(app, stamp, remote_base);
+    let scp = scp_prefix();
+    match direction {
+        Direction::Download => {
+            format!("{scp} \"-r\" \"{remote_user_host}:{dir}\" \"<staging>\"")
+        }
+        Direction::Upload => {
+            format!(
+                "{scp} \"-r\" \"<staging>/{}\" \"{remote_user_host}:{dir}/\"",
+                app.dir_name()
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PEER: &str = "keios@acer-ubuntu";
+    const HOME: &str = "/home/keios";
+    const STAMP: &str = "2026-11-29-120000";
+
+    #[test]
+    fn remote_dir_matches_the_documented_layout() {
+        assert_eq!(
+            remote_snapshot_dir(App::Ssh, STAMP, HOME),
+            "/home/keios/skoop-backups/ssh/2026-11-29-120000/ssh"
+        );
+        assert_eq!(
+            remote_snapshot_dir(App::Vicinae, STAMP, "/home/keios/"),
+            "/home/keios/skoop-backups/vicinae/2026-11-29-120000/vicinae"
+        );
+    }
+
+    #[test]
+    fn download_command_has_all_ssh_flags_and_a_quoted_remote_command() {
+        let got = ssh_tar_command(App::Vicinae, STAMP, PEER, HOME, Direction::Download);
+        assert_eq!(
+            got,
+            concat!(
+                "ssh \"-n\" \"-o\" \"StrictHostKeyChecking=accept-new\" \"-o\" \"ConnectTimeout=10\" ",
+                "\"-o\" \"LogLevel=ERROR\" \"-o\" \"BatchMode=yes\" \"-o\" \"ServerAliveInterval=15\" ",
+                "\"-o\" \"ServerAliveCountMax=3\" \"keios@acer-ubuntu\" ",
+                "\"cd '/home/keios/skoop-backups/vicinae/2026-11-29-120000/vicinae' && tar -cf - .\""
+            )
+        );
+        for flag in [
+            "\"-n\"",
+            "\"-o\" \"BatchMode=yes\"",
+            "\"-o\" \"LogLevel=ERROR\"",
+            "\"-o\" \"ServerAliveInterval=15\"",
+            "\"-o\" \"ServerAliveCountMax=3\"",
+        ] {
+            assert!(got.contains(flag), "missing {flag}");
+        }
+    }
+
+    #[test]
+    fn firefox_download_excludes_the_deep_cache_folders() {
+        let got = ssh_tar_command(App::Firefox, STAMP, PEER, HOME, Direction::Download);
+        for pattern in FIREFOX_DOWNLOAD_EXCLUDES {
+            assert!(got.contains(&format!("--exclude='{pattern}'")), "missing {pattern}");
+        }
+        assert!(got.contains("&& tar -cf - --exclude='cache'"));
+        let ssh = ssh_tar_command(App::Ssh, STAMP, PEER, HOME, Direction::Download);
+        assert!(!ssh.contains("--exclude"));
+    }
+
+    #[test]
+    fn upload_command_pipes_tar_into_the_remote_extract() {
+        let got = ssh_tar_command(App::Atuin, STAMP, PEER, HOME, Direction::Upload);
+        assert!(got.starts_with("tar -czf - -C \"<staging>/atuin\" atuin | ssh "));
+        assert!(got.ends_with("\"tar -xzf - -C '/home/keios/skoop-backups/atuin/2026-11-29-120000/atuin'\""));
+        assert!(got.contains("\"-n\""));
+        assert!(got.contains("\"keios@acer-ubuntu\""));
+    }
+
+    #[test]
+    fn scp_fallback_has_both_endpoints_and_the_standard_options() {
+        let down = scp_fallback_command(App::Repos, STAMP, PEER, HOME, Direction::Download);
+        assert_eq!(
+            down,
+            concat!(
+                "scp \"-o\" \"StrictHostKeyChecking=accept-new\" \"-o\" \"ConnectTimeout=10\" ",
+                "\"-o\" \"LogLevel=ERROR\" \"-o\" \"BatchMode=yes\" \"-r\" ",
+                "\"keios@acer-ubuntu:/home/keios/skoop-backups/repos/2026-11-29-120000/repos\" \"<staging>\""
+            )
+        );
+        let up = scp_fallback_command(App::Repos, STAMP, PEER, HOME, Direction::Upload);
+        assert!(up.contains("\"<staging>/repos\""));
+        assert!(up.ends_with("/repos/\""));
+    }
+
+    #[test]
+    fn quoting_keeps_the_peer_a_single_argument() {
+        let got = ssh_tar_command(App::Ssh, STAMP, PEER, HOME, Direction::Download);
+        assert_eq!(got.matches("\"keios@acer-ubuntu\"").count(), 1);
+        assert_eq!(got.matches("\"cd '").count(), 1);
+    }
+}

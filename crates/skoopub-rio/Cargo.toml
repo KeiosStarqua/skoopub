@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-rio"
+version.workspace = true
+edition.workspace = true
+description = "Deploy the repo-managed Rio config (font size / zoom 16)"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

@@ -14,16 +14,27 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 
 - `skoopub-cli` - `main.rs`, clap owns the command list, help, version and dispatch; each command crate keeps its own flags and `--help` text. The only `[[bin]]`.
 - `skoopub-core` - Scoop root discovery, `find_program`, `field`, `VERSION`.
-- `skoopub-windows` - process/service inspection, WinHTTP `http_get`, `spawn_detached`, `local_stamp`; the only crate with `unsafe`.
+- `skoopub-windows` - the only crate with `unsafe`: process/service inspection, WinHTTP `http_get`, `spawn_detached`, `local_stamp`; plus `volumes` (fixed NTFS discovery), `registry` (safe string/DWORD access, uninstall lookup), `shortcut` (COM `.lnk` create/read), `system` (elevation, `WM_SETTINGCHANGE`, wallpaper), `archive` (SHA-256 and zip extraction) and `shell` (My Documents). Every Win32 call is `cfg(windows)` with a portable stub so the workspace tests off Windows.
 - `skoopub-doctor` - `doctor`: OS, tools on PATH, TEMP write probe.
 - `skoopub-sharex` - `sharex --no-printscreen`; owns `apps/sharex/hotkeys.template.json` via `include_str!`.
-- `skoopub-scoop` - `scoop installed|broken|repair`.
+- `skoopub-scoop` - `scoop installed|broken|repair|detect|install|invoke`; `detect`/`Provider` is the native package provider other commands use.
 - `skoopub-tailscale` - `tailscale`: keep exactly one `tailscaled`.
 - `skoopub-firefox` - `firefox status|backup|restore|repair`: `profiles`, `sessions`, `lz4`, `json`, `session_view`, `recovery`.
 - `skoopub-gh` - `gh status|setup`: the stored account read from `hosts.yml` (never `gh auth status`), and the `gh auth login` + `gh auth setup-git` flow with a credential-helper check.
 - `skoopub-yasb` - `yasb deploy|wallpapers`: `.env` from `apps/yasb/.env.example` via `include_str!`, theme fetch/patch into `~/.config/yasb` (`patch_config`/`patch_styles` are pure and tested), YASB start/reload, and the detached wallpaper clone job.
 - `skoopub-komorebi` - `komorebi apply`: `whkdrc`/`komorebi.json` from `apps/komorebi` via `include_bytes!`, byte-identical compare and `.bak` on change, `komorebi --ffm` start or `komorebic replace-configuration`, then `komorebic enforce-workspace-rules` (the window-to-workspace move), whkd start/restart. The pin watcher and taskbar auto-hide stay in the PowerShell scripts.
-- `skoopub-storage`, `skoopub-engine` - committed skeletons, no code yet. Their behaviour is still `core/storage/select.ps1` and `core/setup/flow.ps1`; fill them in the roadmap order.
+- `skoopub-engine` - the execution engine: `Step`/`Plan` DAG with cycle and dependency validation, `run_plan` with bounded parallelism and resource-key locks, fatal `core-terminal` failures and report-and-continue for later phases. Step implementations still live in PowerShell.
+- `skoopub-state` - recovery: `%LOCALAPPDATA%\skoop\state.json` with atomic writes, completed/failed steps, `.done` markers and `resume_plan`. The `.done` files themselves and `-SkipInstalled` detection still live in the installer.
+- `skoopub-storage` - `storage select|diagnose|path`: fixed-NTFS scoring and the 64 KB write probe from `select.ps1`, plus the exact 10-entry path map and `storage.json` round-trip from `store.ps1`. `Initialize-ScoopStorage` orchestration and shim seeding stay in PowerShell until verified on Windows.
+- `skoopub-backup` - pure backup/restore planner: per-app snapshot layouts, newest-stamp lookup, exclude rules, ssh/tar command builders and the `.done` marker paths. Staging, remote streams and auth wipes stay in PowerShell.
+- `skoopub-git`, `skoopub-rio`, `skoopub-marimo` - author identity, Rio config and the marimo theme merge; each deploys byte-identical config with `.bak` on change.
+- `skoopub-starship` - prompt config and the Clink Lua loader; `skoopub-nushell` - the cmd `n` alias launcher (its AutoRun registry write stays in PowerShell).
+- `skoopub-zed`, `skoopub-vicinae`, `skoopub-unikey` - Zed settings deploy, Vicinae keybinds/imports + autostart, UniKey DWORD baseline and `.reg` backups. Registry/shortcut writes go through `skoopub-windows`.
+- `skoopub-theme` - `theme dark|wallpaper`: dark-mode transition, policy clearing, random wallpaper pick and `SystemParametersInfo`. `skoopub-shell` - the two PowerShell profile hooks and the execution-policy decision; the pwsh re-launch stays in PowerShell.
+- `skoopub-repos` - `repos scan|clone`: manifest merge from `~/repos` and git clone command building; background clone reporting stays in PowerShell.
+- `skoopub-herdr` - `herdr setup-ssh`: Tailnet peer discovery and `herdr machine add` over Tailscale SSH; the interactive picker in `install.ps1` stays there.
+- `skoopub-librescoll`, `skoopub-mouse-setup` - portable release download/verify/extract/Startup install for LibreScroll, and the CLI wrapper around the separately built `skoopub-mouse.exe`. Mouse `driver` inspection stays in PowerShell.
+- `firefox policy` and `sharex fix-printscreen` are new subcommands of the existing crates; `apps/firefox/reinstall.ps1` and `apps/sharex/fix-printscreen.ps1` remain the installer entry points until verified on Windows.
 
 ## Local Contracts
 

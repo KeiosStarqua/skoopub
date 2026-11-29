@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-repos"
+version.workspace = true
+edition.workspace = true
+description = "Scan and clone the registered ~/repos checkouts"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

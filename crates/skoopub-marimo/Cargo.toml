@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-marimo"
+version.workspace = true
+edition.workspace = true
+description = "Merge the marimo display theme into the user's marimo config"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

@@ -1,0 +1,8 @@
+[package]
+name = "skoopub-state"
+version.workspace = true
+edition.workspace = true
+description = "Persistent install state: checkpoints, failures and .done markers for resume"
+publish = false
+
+[dependencies]

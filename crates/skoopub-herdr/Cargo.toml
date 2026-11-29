@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-herdr"
+version.workspace = true
+edition.workspace = true
+description = "Save a Tailnet machine in Herdr over Tailscale SSH"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

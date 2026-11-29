@@ -1,0 +1,8 @@
+[package]
+name = "skoopub-backup"
+version.workspace = true
+edition.workspace = true
+description = "Backup/restore snapshot layouts, path plans and remote transfer commands"
+publish = false
+
+[dependencies]

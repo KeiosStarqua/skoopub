@@ -1,5 +1,8 @@
 //! `skoopub sharex`: hotkeys for a keyboard that has no Print Screen key.
 
+mod fix_printscreen;
+mod platform;
+
 use std::fs;
 use std::process::{Command, ExitCode};
 
@@ -13,10 +16,13 @@ skoopub sharex - write ShareX hotkeys that need no Print Screen key
 
 Usage:
   skoopub sharex --no-printscreen   region on Ctrl+Alt+S, full screen on Ctrl+Alt+F
+  skoopub sharex fix-printscreen [--force] [--no-restart] [--restart-explorer]
+                                    release PrtSc from Snipping Tool and seed ShareX
   skoopub sharex --help             print this text
 
 Without --no-printscreen nothing is changed: on a keyboard that has PrtSc the
-repo template already works and apps/sharex/fix-printscreen.ps1 seeds it.";
+repo template already works. fix-printscreen is check-first: an already-applied
+machine is left alone unless --force or --restart-explorer is passed.";
 
 /// Ctrl+Alt+S / Ctrl+Alt+F as ShareX writes them, for keyboards with no PrtSc key.
 const NO_PRINTSCREEN_HOTKEYS: [(&str, &str); 2] = [
@@ -28,6 +34,9 @@ const NO_PRINTSCREEN_HOTKEYS: [(&str, &str); 2] = [
 /// whose keyboard has no PrtSc key. Idempotent, and it never touches a config
 /// that already carries the Ctrl+Alt bindings.
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    if args.first().map(String::as_str) == Some("fix-printscreen") {
+        return fix_printscreen::run(&args[1..], HOTKEYS_TEMPLATE);
+    }
     if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         println!("{SHAREX_HELP}");
         return Ok(ExitCode::SUCCESS);

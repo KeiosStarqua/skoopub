@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-librescoll"
+version.workspace = true
+edition.workspace = true
+description = "Install and start LibreScroll inertial middle-button scrolling"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-zed"
+version.workspace = true
+edition.workspace = true
+description = "Deploy the repo-managed Zed settings, keymap and tasks"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }
