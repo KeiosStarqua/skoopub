@@ -6,32 +6,33 @@
 
 .DESCRIPTION
     The chain used when the policy extensions (Bitwarden, mymind, IDCAC) did not
-    install, typically after a profile restore:
+    install, and to clear up the two Firefox entries Vicinae can list:
 
     1. back up the Firefox profiles with core/cleanup-before-shutdown.ps1
        -BackupOnly (verified upload to the backup host, nothing is deleted),
     2. close Firefox,
-    3. scoop uninstall firefox, remove the leftover app directory (its persist
-       junctions broke the next extraction) and delete %APPDATA%\Mozilla\Firefox
-       plus the persisted profile, so the next start builds a clean profile,
+    3. scoop uninstall firefox and remove the leftover app directory (its persist
+       junctions broke the next extraction),
     4. reinstall the pinned version from manifests/scoop.json through
-       core/setup/apps.ps1 and write the policy,
+       core/setup/apps.ps1, write the policy and drop duplicate Firefox
+       shortcuts that point at the same exe,
     5. start Firefox, wait for every extension in the policy to appear and fail
        when one is still missing.
 
-    Nothing is deleted before the backup returns success. -SkipBackup is the
-    explicit way to run it without one (it is not implied by -KeepProfile).
+    The profiles are kept by default: the policy installs the extensions into
+    whatever profile Firefox opens, so deleting them is never needed. -CleanProfile
+    moves them aside (never deletes) when a from-scratch check is wanted.
 
 .PARAMETER BackupUser
     SSH user on the backup host. Defaults to SKOOP_BACKUP_USER, then the cached
     backup user written by install.ps1.
 
 .PARAMETER SkipBackup
-    Do not back up first. The profile deletion below then has no safety copy.
+    Do not back up first.
 
-.PARAMETER KeepProfile
-    Reinstall the package but keep the existing profiles, so the extensions are
-    not re-proven on a clean profile.
+.PARAMETER CleanProfile
+    Move %APPDATA%\Mozilla\Firefox aside to Firefox.bak-<timestamp> and drop the
+    persisted Scoop profile, so the extensions install into a fresh profile.
 
 .PARAMETER WaitSeconds
     How long to wait for the extensions to download and install (default 90).
@@ -50,7 +51,7 @@
 param(
     [string]$BackupUser = $env:SKOOP_BACKUP_USER,
     [switch]$SkipBackup,
-    [switch]$KeepProfile,
+    [switch]$CleanProfile,
     [int]$WaitSeconds = 90,
     [switch]$NoStart
 )
@@ -74,7 +75,52 @@ if (-not $env:SCOOP)
 { throw '$env:SCOOP is not set - run install.ps1 first, or open a new shell.'
 }
 
-if (-not $SkipBackup -and -not $KeepProfile)
+function Remove-DuplicateFirefoxShortcuts
+{
+    # Firefox can leave a shortcut in the Start Menu root next to Scoop's
+    # "Scoop Apps" one; both start the same exe and Vicinae then lists Firefox
+    # twice. Keep the Scoop Apps shortcut and drop the others.
+    param([string]$Exe)
+
+    $scoopApps = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Scoop Apps'
+    $roots = @(
+        (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
+        (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
+        (Join-Path $env:USERPROFILE 'Desktop'),
+        (Join-Path $env:PUBLIC 'Desktop')
+    )
+    $shell = New-Object -ComObject WScript.Shell
+    $removed = 0
+    foreach ($root in $roots)
+    {
+        if (-not (Test-Path -LiteralPath $root))
+        { continue 
+        }
+        foreach ($lnk in @(Get-ChildItem -LiteralPath $root -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue))
+        {
+            if ($lnk.FullName.StartsWith($scoopApps, [StringComparison]::OrdinalIgnoreCase))
+            { continue 
+            }
+            try
+            { $target = $shell.CreateShortcut($lnk.FullName).TargetPath 
+            } catch
+            { continue 
+            }
+            if ($target -and $target -ieq $Exe)
+            {
+                Remove-Item -LiteralPath $lnk.FullName -Force
+                $removed++
+            }
+        }
+    }
+    if ($removed -gt 0)
+    { Write-Ok "Removed $removed duplicate Firefox shortcut(s) from the Start Menu and Desktop"
+    } else
+    { Write-Ok 'No duplicate Firefox shortcuts found'
+    }
+}
+
+if (-not $SkipBackup)
 {
     Write-Step 'Backing up the Firefox profiles to the backup host'
     $backup = @{
@@ -90,10 +136,10 @@ if (-not $SkipBackup -and -not $KeepProfile)
     { $backup.User = $BackupUser
     }
     & (Join-Path $repoRoot 'core\cleanup-before-shutdown.ps1') @backup
-    Write-Ok 'Firefox backup finished - safe to remove the local profiles'
+    Write-Ok 'Firefox backup finished'
 } else
 {
-    Write-Ok 'Firefox backup skipped (-SkipBackup / -KeepProfile)'
+    Write-Ok 'Firefox backup skipped (-SkipBackup)'
 }
 
 Write-Step 'Stopping Firefox'
@@ -136,21 +182,34 @@ if (Test-Path -LiteralPath $appDir)
     Remove-Item -LiteralPath $appDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-if (-not $KeepProfile)
+if ($CleanProfile)
 {
-    Write-Step 'Removing the Firefox profiles and the persisted profile'
-    foreach ($path in @((Join-Path $env:APPDATA 'Mozilla\Firefox'), (Join-Path $env:SCOOP 'persist\firefox')))
+    # Move the profiles aside instead of deleting them: the policy installs the
+    # extensions into whatever profile Firefox opens, so a clean one is only
+    # needed to prove that from scratch, never to make the extensions appear.
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $profiles = Join-Path $env:APPDATA 'Mozilla\Firefox'
+    if (Test-Path -LiteralPath $profiles)
     {
-        if (Test-Path -LiteralPath $path)
-        { Remove-Item -LiteralPath $path -Recurse -Force
-        }
+        $aside = "$profiles.bak-$stamp"
+        Write-Step "Moving the Firefox profiles aside to $aside"
+        Move-Item -LiteralPath $profiles -Destination $aside
     }
+    $persisted = Join-Path $env:SCOOP 'persist\firefox'
+    if (Test-Path -LiteralPath $persisted)
+    { Remove-Item -LiteralPath $persisted -Recurse -Force
+    }
+} else
+{
+    Write-Ok 'Keeping the Firefox profiles (pass -CleanProfile to test a fresh one)'
 }
 
 Install-FirefoxBeforeRestore -ScoopExe $scoop.Source -ManifestPath $manifest -Force
 # The manifest pins Version 161.0 so the deployed policy keeps matching it.
 & $scoop.Source hold firefox | Out-Null
 Install-FirefoxPolicies $policies
+
+Remove-DuplicateFirefoxShortcuts -Exe (Join-Path $env:SCOOP 'apps\firefox\current\firefox.exe')
 
 $firefoxExe = Join-Path $env:SCOOP 'apps\firefox\current\firefox.exe'
 if (-not (Test-Path -LiteralPath $firefoxExe))
