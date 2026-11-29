@@ -1,8 +1,8 @@
 [package]
 name = "skoopub"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
-description = "Native provisioning engine for skoopub (v0.1.0: distribution pipeline + doctor)"
+description = "Native provisioning engine for skoopub (distribution pipeline, doctor, ShareX hotkeys)"
 publish = false
 
 [[bin]]

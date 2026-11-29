@@ -110,6 +110,7 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 | Task | Command |
 |---|---|
 | Native system check | `.\skoopub.ps1 doctor` |
+| ShareX hotkeys on a keyboard without PrtSc | `.\skoopub.ps1 sharex --no-printscreen` |
 | Verify the checkout | `powershell -File .\tests\check-install.ps1` |
 | Wheel diagnostics | `.\apps\mouse\mouse.ps1 diagnose -Seconds 30` |
 | Read-only driver report | `.\apps\mouse\mouse.ps1 driver` |
@@ -137,7 +138,7 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 - **Reproducible dev toolchain** — Rust, Bun, uv, mise, Zed, VS Code and AI coding tools.
 - **Workspace recovery** — app state and credentials are snapshotted remotely and restored on a new PC.
 - **Session lifecycle** — sign-ins are cleared on shutdown only after the backup is verified.
-- **Native engine** — a signed-off release pipeline and `doctor`, with the migration tracked publicly.
+- **Native engine** — a signed-off release pipeline, `doctor` and the ShareX hotkeys for keyboards without PrtSc, with the migration tracked publicly.
 
 ## Installation pipeline
 
@@ -226,13 +227,15 @@ PowerShell installer keeps working with no Rust toolchain and no exe present.
 |---|---|
 | Executable distribution (`skoopub.ps1`, SHA-256) | Implemented |
 | `doctor` system check | Implemented |
+| ShareX hotkeys without a PrtSc key | Implemented |
 | Storage detection | Proposed |
 | Package orchestration | Proposed |
 | Configuration management | Proposed |
 | Backup and restore engine | Proposed |
 
 ```powershell
-.\skoopub.ps1 doctor     # downloads the latest release, verifies it, runs it
+.\skoopub.ps1 doctor                    # downloads the latest release, verifies it, runs it
+.\skoopub.ps1 sharex --no-printscreen   # Ctrl+Alt+S / Ctrl+Alt+F on a laptop without PrtSc
 ```
 
 ## Development

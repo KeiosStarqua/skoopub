@@ -39,9 +39,11 @@ Rules that keep it simple:
 ## Native engine
 
 `skoopub.exe` (Rust, single crate at the repo root) is built and shipped
-alongside the installer, not instead of it. v0.1.0 only proves the pipeline:
+alongside the installer, not instead of it. v0.1.x proves the pipeline:
 `cargo test --locked`, `.github/workflows/release.yml` on a `v*` tag, the
 exe plus its `.sha256` as release assets, and `skoopub.ps1` which downloads,
-verifies and runs it. The exe has no dependencies and one read-only command
-(`doctor`), so it is safe to run anywhere. `docs/ROADMAP.md` owns the order and
-the acceptance criteria; nothing in `install.ps1` depends on the binary.
+verifies and runs it. The exe has no dependencies and two commands: `doctor`
+reads only, while `sharex --no-printscreen` writes ShareX's `HotkeysConfig.json`
+(and only that file) for a keyboard without a PrtSc key — so nothing in
+`install.ps1` depends on the binary and it stays safe to run by hand.
+`docs/ROADMAP.md` owns the order and the acceptance criteria.

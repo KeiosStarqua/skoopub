@@ -42,6 +42,12 @@ the two never collide.
 
 - **v0.1.0** — executable distribution: `skoopub doctor` (OS/arch, tools on PATH,
   TEMP writability), release workflow, checksum, `skoopub.ps1` bootstrapper.
+- **v0.1.1** — first app-configuration slice, pulled ahead of order because a
+  laptop keyboard has no PrtSc key: `skoopub sharex --no-printscreen` writes
+  ShareX `HotkeysConfig.json` with `Ctrl+Alt+S` (region) / `Ctrl+Alt+F` (full
+  screen) from `apps/sharex/hotkeys.template.json`, restarting ShareX only when
+  it is running. No flag means no change, because Windows cannot report whether a
+  keyboard has the key.
 - **v0.2.0** — system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
