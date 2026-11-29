@@ -1,0 +1,6 @@
+[package]
+name = "skoopub-engine"
+version.workspace = true
+edition.workspace = true
+description = "Installation engine: task graph, scheduling, checkpoints, retry"
+publish = false

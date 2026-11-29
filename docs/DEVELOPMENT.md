@@ -13,7 +13,7 @@ There is no build system for the PowerShell side: the files are the product. The
 | `apps/<app>/` | Per-app scripts and repo-managed configs |
 | `manifests/` | `scoop.json` (packages), `phases.json` (order), `repos.json` (checkouts) |
 | `tests/check-install.ps1` | Assert-based self-check |
-| `src/main.rs` | Native `skoopub.exe` engine |
+| `Cargo.toml`, `crates/` | Native `skoopub.exe` engine: one crate per command, one binary |
 
 Architecture details: [ARCHITECTURE.md](ARCHITECTURE.md). Option reference: [CLI_REFERENCE.md](CLI_REFERENCE.md).
 
@@ -28,10 +28,12 @@ Run it after touching `install.ps1` or `core/setup/`. It checks parsing, dot-sou
 ## Native engine
 
 ```powershell
-cargo test --locked
-cargo build --release --locked
-.\skoopub.ps1 doctor        # downloads, verifies and runs the latest release
+cargo test --workspace --locked
+cargo build --release --locked     # target\release\skoopub.exe
+.\skoopub.ps1 doctor               # downloads, verifies and runs the latest release
 ```
+
+`crates/skoopub-cli` is the only crate that produces a binary; the rest are libraries it links. A new command is a new crate plus one line in `crates/skoopub-cli/src/main.rs`. Crate boundaries: [../crates/AGENTS.md](../crates/AGENTS.md).
 
 `install.ps1` never requires the Rust toolchain or the exe. Migration order and acceptance criteria: [ROADMAP.md](ROADMAP.md).
 
@@ -39,7 +41,7 @@ cargo build --release --locked
 
 The `Release skoopub.exe` workflow (`.github/workflows/release.yml`) runs on `v*` tags or manual dispatch:
 
-1. `cargo test --locked`
+1. `cargo test --workspace --locked`
 2. `cargo build --release --locked`
 3. Publishes `skoopub-x86_64-pc-windows-msvc.exe` and its `.sha256`.
 

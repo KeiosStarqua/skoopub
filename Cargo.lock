@@ -3,5 +3,65 @@
 version = 4
 
 [[package]]
-name = "skoopub"
-version = "0.2.1"
+name = "skoopub-cli"
+version = "0.2.2"
+dependencies = [
+ "skoopub-core",
+ "skoopub-doctor",
+ "skoopub-firefox",
+ "skoopub-scoop",
+ "skoopub-sharex",
+ "skoopub-tailscale",
+]
+
+[[package]]
+name = "skoopub-core"
+version = "0.2.2"
+
+[[package]]
+name = "skoopub-doctor"
+version = "0.2.2"
+dependencies = [
+ "skoopub-core",
+]
+
+[[package]]
+name = "skoopub-engine"
+version = "0.2.2"
+
+[[package]]
+name = "skoopub-firefox"
+version = "0.2.2"
+dependencies = [
+ "skoopub-core",
+]
+
+[[package]]
+name = "skoopub-scoop"
+version = "0.2.2"
+dependencies = [
+ "skoopub-core",
+]
+
+[[package]]
+name = "skoopub-sharex"
+version = "0.2.2"
+dependencies = [
+ "skoopub-core",
+]
+
+[[package]]
+name = "skoopub-storage"
+version = "0.2.2"
+
+[[package]]
+name = "skoopub-tailscale"
+version = "0.2.2"
+dependencies = [
+ "skoopub-core",
+ "skoopub-windows",
+]
+
+[[package]]
+name = "skoopub-windows"
+version = "0.2.2"

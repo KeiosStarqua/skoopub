@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-firefox"
+version.workspace = true
+edition.workspace = true
+description = "Firefox profiles, mozLz4 sessions, tab groups and shell classes"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }

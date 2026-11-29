@@ -1,0 +1,6 @@
+[package]
+name = "skoopub-core"
+version.workspace = true
+edition.workspace = true
+description = "Shared foundation: Scoop roots, PATH lookup, report format, version"
+publish = false

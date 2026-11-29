@@ -6,12 +6,14 @@ GitHub Actions workflows for this repository.
 
 ## Ownership
 
+- `workflows/release.yml` - on `v*` tags (or `workflow_dispatch`) runs `cargo test --workspace --locked`, builds `skoopub-cli` and publishes `skoopub-x86_64-pc-windows-msvc.exe` + `.sha256`; `skoopub.ps1` consumes those assets.
 - `workflows/mouse-release.yml` - builds `skoopub-mouse.exe` on `mouse-v*` tags (or `workflow_dispatch`) with the GNU toolchain and attaches it to the GitHub Release.
 
 ## Local Contracts
 
 - A workflow must not depend on secrets that are not documented in the root `AGENTS.md`.
 - Release assets are consumable by `apps/mouse/configure.ps1`; keep the asset name and layout stable or update that script in the same change.
+- `apps/mouse` is excluded from the workspace, so `--manifest-path apps/mouse/Cargo.toml` keeps building into `apps/mouse/target/`. Moving it into `crates/` means updating the workflow asset path and `apps/mouse/configure.ps1` together.
 - Pin action versions; no floating `@main`.
 
 ## Work Guidance

@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-doctor"
+version.workspace = true
+edition.workspace = true
+description = "Read-only system check: OS, tools on PATH, TEMP writability"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }

@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-sharex"
+version.workspace = true
+edition.workspace = true
+description = "ShareX hotkeys for a keyboard without a Print Screen key"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }

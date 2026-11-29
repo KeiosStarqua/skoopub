@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-tailscale"
+version.workspace = true
+edition.workspace = true
+description = "Keep exactly one tailscaled running after a Scoop storage move"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

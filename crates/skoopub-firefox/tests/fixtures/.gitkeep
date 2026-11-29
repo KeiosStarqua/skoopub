@@ -1,0 +1,5 @@
+# Session fixtures
+
+Test data for `skoopub-firefox` integration tests (real mozLz4 session files,
+sanitized: no personal URLs or titles). Unit tests keep their synthetic data
+inline.

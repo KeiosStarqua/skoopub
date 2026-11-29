@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-scoop"
+version.workspace = true
+edition.workspace = true
+description = "Scoop state without parsing `scoop list`: installed, broken, repair"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }

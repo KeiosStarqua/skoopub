@@ -13,7 +13,7 @@ Rust installed.
 
 | Piece | Where |
 |---|---|
-| crate | `Cargo.toml`, `src/main.rs` (single crate; split into a workspace only when it grows) |
+| crates | `Cargo.toml` (workspace) + `crates/skoopub-*`; only `skoopub-cli` builds a binary |
 | release build | `.github/workflows/release.yml` on `v*` tags (or manual dispatch) |
 | assets | `skoopub-x86_64-pc-windows-msvc.exe` + `.sha256` |
 | bootstrapper | `skoopub.ps1` — downloads, verifies the checksum, runs, forwards the exit code |
@@ -59,7 +59,11 @@ the two never collide.
   version folder with no `current`, what a stopped run leaves). `repair` runs one
   `scoop install` per app instead of the app being re-imported on every run;
   `apps\scoop` and `<name>.disabled` are not packages.
-- **v0.2.2** — system diagnostics: Windows build, admin state, free space.
+- **v0.2.2** — workspace split, no behaviour change: `src/main.rs` becomes
+  `crates/skoopub-{cli,core,windows,doctor,sharex,scoop,tailscale,firefox}`, one
+  binary, same commands and tests. `skoopub-storage` and `skoopub-engine` exist as
+  empty skeletons for the two ports below.
+- **v0.2.3** — system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.

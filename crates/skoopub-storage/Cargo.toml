@@ -1,0 +1,6 @@
+[package]
+name = "skoopub-storage"
+version.workspace = true
+edition.workspace = true
+description = "Native storage manager: disk discovery, write probe, scoring, selection"
+publish = false

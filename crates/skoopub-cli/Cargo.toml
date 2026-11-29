@@ -1,0 +1,18 @@
+[package]
+name = "skoopub-cli"
+version.workspace = true
+edition.workspace = true
+description = "skoopub.exe: argument parsing and command dispatch, no business logic"
+publish = false
+
+[[bin]]
+name = "skoopub"
+path = "src/main.rs"
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-doctor = { workspace = true }
+skoopub-firefox = { workspace = true }
+skoopub-scoop = { workspace = true }
+skoopub-sharex = { workspace = true }
+skoopub-tailscale = { workspace = true }

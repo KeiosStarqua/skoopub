@@ -1,0 +1,6 @@
+[package]
+name = "skoopub-windows"
+version.workspace = true
+edition.workspace = true
+description = "Process and service inspection through the Windows API"
+publish = false

@@ -1,0 +1,229 @@
+//! The Windows truth the installer cannot get portably: who runs `tailscaled`,
+//! and whether the Tailscale service owns one of them.
+//!
+//! Every `unsafe` block in the workspace lives in this crate.
+
+use std::ffi::c_void;
+
+type Handle = *mut c_void;
+
+const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+const INVALID_HANDLE_VALUE: isize = -1;
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+const PROCESS_TERMINATE: u32 = 0x0001;
+const SC_MANAGER_CONNECT: u32 = 0x0001;
+const SERVICE_QUERY_STATUS: u32 = 0x0004;
+const SERVICE_QUERY_CONFIG: u32 = 0x0001;
+const SC_STATUS_PROCESS_INFO: u32 = 0;
+const SERVICE_RUNNING: u32 = 0x0000_0004;
+
+#[repr(C)]
+struct ProcessEntry32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    pid: u32,
+    default_heap_id: usize,
+    module_id: u32,
+    cnt_threads: u32,
+    parent_pid: u32,
+    pri_class_base: i32,
+    flags: u32,
+    exe_file: [u16; 260],
+}
+
+#[repr(C)]
+struct ServiceStatusProcess {
+    service_type: u32,
+    current_state: u32,
+    controls_accepted: u32,
+    win32_exit_code: u32,
+    service_specific_exit_code: u32,
+    checkpoint: u32,
+    wait_hint: u32,
+    process_id: u32,
+    service_flags: u32,
+}
+
+#[repr(C)]
+struct QueryServiceConfigW {
+    service_type: u32,
+    start_type: u32,
+    error_control: u32,
+    binary_path: *mut u16,
+    load_order_group: *mut u16,
+    tag_id: u32,
+    dependencies: *mut u16,
+    service_start_name: *mut u16,
+    display_name: *mut u16,
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> Handle;
+    fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
+    fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+    fn QueryFullProcessImageNameW(
+        process: Handle,
+        flags: u32,
+        buf: *mut u16,
+        size: *mut u32,
+    ) -> i32;
+    fn TerminateProcess(process: Handle, code: u32) -> i32;
+    fn CloseHandle(handle: Handle) -> i32;
+}
+
+#[link(name = "advapi32")]
+extern "system" {
+    fn OpenSCManagerW(machine: *const u16, database: *const u16, access: u32) -> Handle;
+    fn OpenServiceW(scm: Handle, name: *const u16, access: u32) -> Handle;
+    fn QueryServiceStatusEx(
+        service: Handle,
+        info: u32,
+        buf: *mut u8,
+        len: u32,
+        needed: *mut u32,
+    ) -> i32;
+    fn QueryServiceConfigW(service: Handle, buf: *mut u8, len: u32, needed: *mut u32) -> i32;
+    fn CloseServiceHandle(handle: Handle) -> i32;
+}
+
+pub struct Process {
+    pub pid: u32,
+    pub parent_pid: u32,
+    pub path: String,
+}
+
+pub struct Service {
+    pub running: bool,
+    pub pid: u32,
+    pub binary: String,
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(Some(0)).collect()
+}
+
+fn wide_at(ptr: *const u16) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    let mut len = 0usize;
+    while unsafe { *ptr.add(len) } != 0 {
+        len += 1;
+    }
+    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(ptr, len) })
+}
+
+fn image_path(pid: u32) -> String {
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return String::new();
+    }
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len) } != 0;
+    unsafe { CloseHandle(handle) };
+    if ok {
+        String::from_utf16_lossy(&buf[..len as usize])
+    } else {
+        String::new()
+    }
+}
+
+/// Every live process whose image is `tailscaled.exe`.
+pub fn tailscaled_processes() -> Vec<Process> {
+    let mut found = Vec::new();
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot as isize == INVALID_HANDLE_VALUE {
+        return found;
+    }
+    let mut entry: ProcessEntry32W = unsafe { std::mem::zeroed() };
+    entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
+    while more {
+        let len = entry
+            .exe_file
+            .iter()
+            .position(|c| *c == 0)
+            .unwrap_or(entry.exe_file.len());
+        if String::from_utf16_lossy(&entry.exe_file[..len]).eq_ignore_ascii_case("tailscaled.exe") {
+            found.push(Process {
+                pid: entry.pid,
+                parent_pid: entry.parent_pid,
+                path: image_path(entry.pid),
+            });
+        }
+        more = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
+    }
+    unsafe { CloseHandle(snapshot) };
+    found
+}
+
+pub fn query_service(name: &str) -> Option<Service> {
+    let scm = unsafe { OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT) };
+    if scm.is_null() {
+        return None;
+    }
+    let name = wide(name);
+    let service = unsafe {
+        OpenServiceW(
+            scm,
+            name.as_ptr(),
+            SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG,
+        )
+    };
+    unsafe { CloseServiceHandle(scm) };
+    if service.is_null() {
+        return None;
+    }
+
+    let mut status: ServiceStatusProcess = unsafe { std::mem::zeroed() };
+    let mut needed = 0u32;
+    let ok = unsafe {
+        QueryServiceStatusEx(
+            service,
+            SC_STATUS_PROCESS_INFO,
+            &mut status as *mut ServiceStatusProcess as *mut u8,
+            std::mem::size_of::<ServiceStatusProcess>() as u32,
+            &mut needed,
+        )
+    } != 0;
+
+    // The binary path is a pointer into this buffer, so keep it alive.
+    let mut config = [0u64; 512];
+    let config_ok = unsafe {
+        QueryServiceConfigW(
+            service,
+            config.as_mut_ptr() as *mut u8,
+            (config.len() * 8) as u32,
+            &mut needed,
+        )
+    } != 0;
+    let binary = if config_ok {
+        let config = unsafe { &*(config.as_ptr() as *const QueryServiceConfigW) };
+        wide_at(config.binary_path)
+    } else {
+        String::new()
+    };
+    unsafe { CloseServiceHandle(service) };
+
+    if !ok {
+        return None;
+    }
+    Some(Service {
+        running: status.current_state == SERVICE_RUNNING,
+        pid: status.process_id,
+        binary,
+    })
+}
+
+pub fn terminate(pid: u32) -> bool {
+    let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
+    if handle.is_null() {
+        return false;
+    }
+    let ok = unsafe { TerminateProcess(handle, 1) } != 0;
+    unsafe { CloseHandle(handle) };
+    ok
+}
