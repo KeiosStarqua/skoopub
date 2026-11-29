@@ -1,0 +1,71 @@
+# Backup and restore
+
+Skoopub turns a Windows PC into a disposable workspace: sign-ins and app state are snapshotted to a remote host, then removed locally on shutdown. Reconnect on another machine and the workspace comes back.
+
+## What is backed up
+
+| Snapshot | Contents |
+|---|---|
+| Firefox | Profiles under `~/skoop-backups/firefox/<timestamp>/firefox` |
+| Vicinae | `config`, `data`, `state` and `keychain/vicinae-master-key` (the Windows Credential Manager key the SQLCipher databases need); cache excluded |
+| Atuin | `config.toml`, optional `server.toml`, and `data` with history/records/meta databases plus the `key` |
+| Pear Desktop | `roaming` / `local` scopes with the `YouTube Music` / `Pear Desktop` userData; Chromium caches and `lockfile` excluded |
+| OpenCode | `config/`, `state/` (no `service.json`/`locks`/`pty`) and `auth/` with an `opencode auth export` dump |
+| SSH | `~/.ssh` key files (`id_*`, `*.pub`, `config`; not `known_hosts`) |
+| Repos | The registered repo list (`repos.json`) |
+
+Each app gets its own timestamp, so a failed upload never mixes snapshots.
+
+## Shutdown cleanup
+
+`core/install-shutdown-hook.ps1` registers the per-user `SkoopCleanupOnShutdown` task; `core/cleanup-before-shutdown.ps1` runs on shutdown/logoff:
+
+1. Starts Tailscale when needed and waits for the remote host to resolve.
+2. Stages and uploads each snapshot, verifies the upload, then removes the local copy's secrets.
+3. Clears local sign-ins only after verification: GitHub CLI/git/Credential Manager, SSH keys, `tailscale logout`, Pear Desktop userData, OpenCode credentials and Firefox `logins.json` / `key4.db`.
+
+Controls:
+
+| Flag | Effect |
+|---|---|
+| `-DryRun` | Preview, change nothing |
+| `-BackupOnly` | Upload without wiping |
+| `-NoSsh` | Leave SSH keys alone |
+| `-NoPear` / `-NoOpenCode` | Leave that app untouched (no snapshot, no sign-out) |
+| `-BackupPath <path>` | Stage an extra file/directory as `custom-<name>` |
+| `-WipeStorageAuth` | Also remove auth/token files under the second-disk Scoop persist folder |
+
+`-User` / `SKOOP_BACKUP_USER` selects the SSH user; `install.ps1` caches it in `%LOCALAPPDATA%\skoop\backup-user`, so unattended runs need no prompt. `skoop-cleanup` in a managed shell runs the same script.
+
+**Limit:** a crash, power loss or hard reset skips the task. The shutdown hook is a convenience, not a guarantee; keep anything irreplaceable in the remote backup or a separate backup.
+
+## Restore
+
+```powershell
+.\core\restore-backup.ps1 -User <ssh-user>
+```
+
+It probes only the apps you ask for, downloads the newest timestamp per app independently (ssh-to-tar with an scp fallback), and merges the files back:
+
+- Firefox into `%APPDATA%\Mozilla\Firefox` (close Firefox first).
+- Vicinae into `%LOCALAPPDATA%\vicinae`; the master key is written back to Credential Manager before the server restarts. Snapshots without a key cannot open an encrypted database, so Vicinae warns and that history is reset.
+- Atuin into `%USERPROFILE%\.atuin`; stale `*.db-wal` / `*.db-shm` are removed first. Close other Atuin shells.
+- Pear Desktop userData under `%APPDATA%`; cookies are DPAPI-encrypted, so another Windows user or machine may still ask for a Google sign-in.
+- OpenCode `config` / `state` under `~/.config/opencode` and `~/.local/state/opencode`, then `opencode auth import` of `auth/export.json` (the CLI must be installed).
+- SSH keys into `~/.ssh`; the repo list to `%LOCALAPPDATA%\skoop\repos.json`, which `install.ps1` prefers when cloning.
+
+Switches: `-List` (latest stamp per app), `-Only firefox|vicinae|atuin|pear|opencode|ssh|repos`, `-Stamp <timestamp>`, `-DryRun`, `-NoBackup` (skip `.bak.<timestamp>`), `-NoRestart` (leave a stopped Vicinae server stopped).
+
+## Automatic restore
+
+The `tailscale` phase restores everything once per machine, after the node is online and before GitHub auth and repo clones: OpenCode first, then Vicinae/Pear/Firefox/Atuin in parallel, plus the SSH key and repo list. Markers in `%LOCALAPPDATA%\skoop\` (`*-restore.done`) make re-runs a no-op.
+
+| Switch | Effect |
+|---|---|
+| `-ForceFirefoxRestore` / `-ForceAtuinRestore` | Repeat one restore |
+| `-SkipFirefoxRestore` / `-SkipAtuinRestore` / `-SkipSshRestore` | Opt out |
+| `-BackupUser <user>` | SSH user for unattended runs |
+
+A failed OpenCode or Firefox restore aborts before auth/clones; other failures are non-fatal. Env equivalents: `SKOOP_FORCE_FIREFOX_RESTORE`, `SKOOP_FORCE_ATUIN_RESTORE`, `SKOOP_NO_FIREFOX_RESTORE`, `SKOOP_NO_ATUIN_RESTORE`, `SKOOP_NO_SSH_RESTORE`.
+
+The Atuin, OpenCode and Vicinae archives contain credentials (Atuin's key and history, OpenCode's auth export, Vicinae's database key). Protect the remote host and the backup tree.

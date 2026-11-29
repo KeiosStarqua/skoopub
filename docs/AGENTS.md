@@ -9,6 +9,15 @@ Long-form documentation that would overload the root `AGENTS.md`: installer arch
 - `ARCHITECTURE.md` - how the split installer is wired (`install.ps1`, `core/setup/*.ps1`, dot-source ordering).
 - `CLI_REFERENCE.md` - long-form option reference for the installer and its scripts.
 - `PACKAGES.md` - every package with installed size and measured install time.
+- `QUICKSTART.md` - install scenarios, modes, logs and updates.
+- `STORAGE.md` - disk selection and Scoop migration.
+- `BACKUP_RESTORE.md` - snapshots, shutdown cleanup and restore.
+- `SECURITY.md` - trust model, credentials and limits.
+- `APPLICATIONS.md` - per-app configuration.
+- `KEYBINDINGS.md` - desktop shortcuts and workspaces.
+- `TROUBLESHOOTING.md` - known errors and fixes.
+- `DEVELOPMENT.md` - build, test and release.
+- `ROADMAP.md` - native engine migration plan.
 
 ## Local Contracts
 

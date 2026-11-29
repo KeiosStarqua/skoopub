@@ -1,0 +1,29 @@
+# Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `z` / `atuin` not found | The profile hook is missing or points at a deleted `shell/profile.ps1`, or the window predates the install. Check `Get-Content $PROFILE` in the shell that is missing it; re-run `.\install.ps1`. Windows PowerShell 5.1 and 7+ use separate profile files, and both are hooked. |
+| `git push` asks for a username | Being logged in to `gh` is not enough. Run `.\apps\github\setup-auth.ps1` (or `gh auth setup-git`). |
+| `herdr` says "nested herdr" / inception | A launcher inherited `HERDR_ENV=1`. Run `.\apps\vicinae\enable-autostart.ps1 -Restart`, then reopen the terminal. `shell/profile.ps1` clears the markers for new PowerShell shells. |
+| gum prompt draws nothing / no choice | gum writes its UI to stderr; if the terminal cannot render it, add `-NoGum` or set `SKOOP_NO_GUM=1` for the numbered prompt. |
+| Installer continues in a new window | Expected on Windows PowerShell 5.1: it re-launches under pwsh in a `skoop setup` Herdr tab (or a new window) so 5.1 stops mangling stderr and UTF-8. Use `-NoPwsh` / `SKOOP_NO_PWSH=1` to stay on 5.1, `-NoHerdrTab` for a standalone window. |
+| Task Manager disabled by policy | The installer sets `DisableTaskMgr=0` for the current user (and machine-wide when elevated). A domain policy can reapply it. |
+| Firefox is not the default browser | The installer runs `firefox --setDefaultBrowser`; Windows 11 may open Settings for confirmation. A failure is non-fatal. |
+| Firefox extensions missing | Policies are read at startup: restart Firefox once, then check `about:policies`. Every `install_url` needs an `https://` scheme. |
+| YASB icons show boxes | A font family used by the theme CSS is missing. `apps/yasb/configure.ps1` installs the Nerd Fonts it finds; re-run it after adding a theme. |
+| Wallpaper gallery empty | The wallpaper clone was skipped or failed. Run `.\apps\yasb\setup-wallpapers.ps1` (needs network, ~645 MB). |
+| Rust toolchain is GNU | GNU is set only when no toolchain is active. Switch with `rustup default stable-x86_64-pc-windows-msvc` (needs MSVC Build Tools). |
+| UniKey already installed | An existing copy is detected and kept. `-ForceUniKey` installs the Scoop build anyway. |
+| Mouse diagnosis sees no `WM_MOUSEWHEEL` | LibreScroll blocks physical wheel events while active. Pause it from the tray before `apps/mouse/mouse.ps1 diagnose`. |
+| `kbots` not running | The Scoop package installs the shims but does not start the daemon: run `kbots daemon start`, then `kb status`. |
+| Ollama model missing | The apps phase installs `extras/ollama-full` (CLI + daemon/tray). Models are not pulled automatically; run `ollama pull <model>`. |
+| Scoop landed on the wrong disk | Re-run with `-DiagnoseStorage` to see the ranking, then `-StorageRoot <path>` or `-MigrateScoop`. See [STORAGE.md](STORAGE.md). |
+| Everything else | The install log is at `%LOCALAPPDATA%\skoop\install-<timestamp>.log`; restore logs are next to it. |
+
+## Verify a checkout
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\check-install.ps1
+```
+
+It parses every installer file, checks the `core/setup` wiring and confirms every app in `manifests/scoop.json` sits in exactly one phase.

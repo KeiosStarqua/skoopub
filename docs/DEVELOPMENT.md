@@ -1,0 +1,66 @@
+# Development
+
+There is no build system for the PowerShell side: the files are the product. The native engine is a small Rust crate.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `install.ps1` | Public entry point: parameters, env mapping, `-Help`, piped cache, repo lookup |
+| `core/setup/flow.ps1` | Ordered install steps |
+| `core/setup/*.ps1` | Helpers dot-sourced in one scope (console, store, runtime, menu, herdr, windows, tailscale, apps, shell, repos) |
+| `core/storage/select.ps1` | Storage root selection |
+| `apps/<app>/` | Per-app scripts and repo-managed configs |
+| `manifests/` | `scoop.json` (packages), `phases.json` (order), `repos.json` (checkouts) |
+| `tests/check-install.ps1` | Assert-based self-check |
+| `src/main.rs` | Native `skoopub.exe` engine |
+
+Architecture details: [ARCHITECTURE.md](ARCHITECTURE.md). Option reference: [CLI_REFERENCE.md](CLI_REFERENCE.md).
+
+## Verify
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\check-install.ps1
+```
+
+Run it after touching `install.ps1` or `core/setup/`. It checks parsing, dot-source wiring, flow function resolution and phase coverage.
+
+## Native engine
+
+```powershell
+cargo test --locked
+cargo build --release --locked
+.\skoopub.ps1 doctor        # downloads, verifies and runs the latest release
+```
+
+`install.ps1` never requires the Rust toolchain or the exe. Migration order and acceptance criteria: [ROADMAP.md](ROADMAP.md).
+
+## Release
+
+The `Release skoopub.exe` workflow (`.github/workflows/release.yml`) runs on `v*` tags or manual dispatch:
+
+1. `cargo test --locked`
+2. `cargo build --release --locked`
+3. Publishes `skoopub-x86_64-pc-windows-msvc.exe` and its `.sha256`.
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Or trigger it manually:
+
+```powershell
+gh workflow run release.yml -f tag=v0.1.0
+```
+
+Keep `Cargo.toml`'s version, the tag and [ROADMAP.md](ROADMAP.md) in step.
+
+## Documentation
+
+- `README.md` is the project homepage and command center; keep it short.
+- `AGENTS.md` is the file index and convention contract; update it when structure or behavior changes.
+- `INSTALL_ORDER.md` is the exact run order.
+- Child `AGENTS.md` files own their subtree (see the root Child DOX Index).
+
+The managed-application table is maintained by hand for now. When it starts drifting, generate it from `manifests/scoop.json` behind explicit markers and fail CI on a stale section.
