@@ -3,6 +3,11 @@
 # Being logged in to `gh` is not enough: git needs gh registered as a credential
 # helper (`gh auth setup-git`). This script does both, and is safe to re-run.
 #
+# The login check is local (`skoopub gh status`, else `gh auth token`) because
+# `gh auth status` tests the token against GitHub: a network hiccup or a token
+# due for its hourly refresh exits 1 and makes the installer ask for a login
+# that already exists.
+#
 #   .\apps/github/setup-auth.ps1
 #   .\apps/github/setup-auth.ps1 -SkipLogin     # non-interactive: only wire up an existing login
 #   .\apps/github/setup-auth.ps1 -ForceLogin    # re-authenticate even if already logged in
@@ -20,9 +25,17 @@ function Write-Step([string]$Message) { Write-Host "==> $Message" -ForegroundCol
 function Write-Ok([string]$Message)   { Write-Host "    $Message" -ForegroundColor DarkGray }
 
 function Test-GhAuth {
-    # gh writes status diagnostics to stderr; route through cmd and inspect the
-    # exit code so PS 5.1 does not turn it into a terminating NativeCommandError.
-    $null = & cmd /c 'gh auth status --hostname github.com 2>&1'
+    # `gh auth status` tests the token against GitHub, so a network hiccup or a
+    # token due for its hourly refresh exits 1 and reads as "not logged in".
+    # skoopub gh status answers from gh's own config; the fallback stays offline
+    # too (gh auth token prints a stored token instead of validating it).
+    $skoopub = Get-Command skoopub -ErrorAction SilentlyContinue
+    if ($skoopub) {
+        & $skoopub.Source gh status --quiet 2>$null
+        if ($LASTEXITCODE -eq 0) { return $true }
+        if ($LASTEXITCODE -eq 1) { return $false }
+    }
+    $null = & cmd /c 'gh auth token --hostname github.com 2>&1'
     return ($LASTEXITCODE -eq 0)
 }
 

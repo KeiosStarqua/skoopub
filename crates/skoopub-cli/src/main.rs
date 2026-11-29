@@ -12,6 +12,7 @@ skoopub - Windows provisioning engine
 Usage:
   skoopub doctor      read-only system check
   skoopub firefox     back up and restore the open tabs and tab groups
+  skoopub gh          is gh logged in, from its own config (no network)
   skoopub scoop       installed apps, without parsing `scoop list`
   skoopub sharex      ShareX hotkeys for a keyboard without PrtSc
   skoopub tailscale   keep exactly one tailscaled running
@@ -38,6 +39,7 @@ fn run() -> Result<ExitCode, String> {
         Some("sharex") => skoopub_sharex::run(&args[1..]),
         Some("tailscale") => skoopub_tailscale::run(&args[1..]),
         Some("firefox") => skoopub_firefox::run(&args[1..]),
+        Some("gh") => skoopub_gh::run(&args[1..]),
         Some("-V" | "--version" | "version") => {
             println!("skoopub {VERSION}");
             Ok(ExitCode::SUCCESS)

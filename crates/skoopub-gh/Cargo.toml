@@ -1,0 +1,9 @@
+[package]
+name = "skoopub-gh"
+version.workspace = true
+edition.workspace = true
+description = "GitHub CLI login state from gh's own config, without the network"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }

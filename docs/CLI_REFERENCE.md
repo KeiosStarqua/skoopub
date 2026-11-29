@@ -90,6 +90,10 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Offers to run `gh auth login` (only when needed) and runs `gh auth setup-git`
   before cloning any repo into ~/repos, so private checkouts can authenticate
   and `git push` uses the GitHub CLI token instead of prompting for a username.
+  "Needed" is decided locally (`skoopub gh status` when the exe is on PATH, else
+  `gh auth token`): `gh auth status` tests the token over the network, so a
+  hiccup or a token due for its hourly refresh used to ask for a login that
+  already existed.
 - Sets the global git author identity to Keios <git@taquangkhoi.com> via
   apps/git/setup-identity.ps1, so commits are attributed correctly on every repo.
 - Registers `vicinae-server.exe` in the per-user Startup folder and starts it

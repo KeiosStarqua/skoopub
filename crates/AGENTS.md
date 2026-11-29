@@ -18,6 +18,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 - `skoopub-scoop` - `scoop installed|broken|repair`.
 - `skoopub-tailscale` - `tailscale`: keep exactly one `tailscaled`.
 - `skoopub-firefox` - `firefox status|backup|restore|repair`: `profiles`, `sessions`, `lz4`, `json`, `session_view`, `recovery`.
+- `skoopub-gh` - `gh status`: is an account stored for gh, read from `hosts.yml` instead of tested against the API.
 - `skoopub-storage`, `skoopub-engine` - committed skeletons, no code yet. Their behaviour is still `core/storage/select.ps1` and `core/setup/flow.ps1`; fill them in the roadmap order.
 
 ## Local Contracts

@@ -63,7 +63,13 @@ the two never collide.
   `crates/skoopub-{cli,core,windows,doctor,sharex,scoop,tailscale,firefox}`, one
   binary, same commands and tests. `skoopub-storage` and `skoopub-engine` exist as
   empty skeletons for the two ports below.
-- **v0.2.3** — system diagnostics: Windows build, admin state, free space.
+- **v0.2.3** - pulled ahead of order: `skoopub gh status [--hostname] [--quiet]`
+  answers "is gh logged in" from gh's own `hosts.yml`, not by testing the token
+  against the API. `gh auth status` exits 1 on a network hiccup or a token due
+  for its hourly refresh, which made `apps/github/setup-auth.ps1` ask for a login
+  that already existed; it now uses the native check when the exe is on PATH and
+  `gh auth token` (also offline) otherwise.
+- **v0.2.4** - system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.

@@ -51,7 +51,7 @@ and its own `target/`.
 | Layer | Crates | Rule |
 |---|---|---|
 | Dispatch | `skoopub-cli` | arguments, help text, one arm per command; no business logic |
-| Commands | `skoopub-doctor`, `-sharex`, `-scoop`, `-tailscale`, `-firefox` | one `pub fn run` per command, everything else private |
+| Commands | `skoopub-doctor`, `-sharex`, `-scoop`, `-tailscale`, `-firefox`, `-gh` | one `pub fn run` per command, everything else private |
 | Platform | `skoopub-windows` | the only crate with `unsafe`, `extern "system"` bindings and `#[repr(C)]` |
 | Foundation | `skoopub-core` | Scoop roots, PATH lookup, the `label  value` report format |
 | Planned | `skoopub-storage`, `skoopub-engine` | committed skeletons; their behaviour still lives in PowerShell |
