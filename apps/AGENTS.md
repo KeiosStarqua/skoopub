@@ -1,0 +1,34 @@
+# apps
+
+## Purpose
+
+One directory per managed application, holding that application's scripts, repo-managed configs, templates and fixes.
+
+## Ownership
+
+- `apps/<app>/` - everything specific to that app: `configure.ps1`, `setup.ps1`, `verify.ps1`, `uninstall.ps1`, templates and helpers.
+- `apps/mouse/` - Rust wheel diagnostics source and its CLI wrapper.
+- `apps/yasb/`, `apps/komorebi/`, `apps/rio/`, `apps/zed/`, `apps/starship/` - repo-managed configs deployed to `%APPDATA%` / `%LOCALAPPDATA%` / `~`.
+
+## Local Contracts
+
+- Lowercase kebab-case names; do not repeat the app name in a file when the directory already identifies it.
+- Standard script names: `configure.ps1`, `setup.ps1`, `install.ps1`, `uninstall.ps1`, `update.ps1`, `verify.ps1`, `enable-autostart.ps1`, `fix-<issue>.ps1`, `*.template.json`.
+- Idempotent: check the current state before writing, starting or registering anything.
+- Independent of the working directory; resolve repo paths from `$PSScriptRoot` + `Join-Path`.
+- Windows PowerShell 5.1 compatible, no admin unless explicitly elevated.
+- Never commit credentials, API keys, tokens or captured secrets; keep local secrets in untracked files.
+
+## Work Guidance
+
+- Deploy configs with timestamped backups unless `-NoBackup`; the scripts share that convention.
+- Keep piped-install fetch lists in `install.ps1` in sync when adding a script that must exist before the checkout does.
+- Root `AGENTS.md` documents each app and where it is called from.
+
+## Verification
+
+Re-run the affected script in a fresh `powershell` process and check the idempotent second run prints "already" instead of rewriting.
+
+## Child DOX Index
+
+None; each app directory is documented in the root File index.

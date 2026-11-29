@@ -1,11 +1,92 @@
-# AGENTS.md
+# DOX framework
+
+- DOX is highly performant AGENTS.md hierarchy installed here
+- Agent must follow DOX instructions across any edits
+
+## Core Contract
+
+- AGENTS.md files are binding work contracts for their subtrees
+- Work products, source materials, instructions, records, assets, and durable docs must stay understandable from the nearest applicable AGENTS.md plus every parent AGENTS.md above it
+
+## Read Before Editing
+
+1. Read the root AGENTS.md
+2. Identify every file or folder you expect to touch
+3. Walk from the repository root to each target path
+4. Read every AGENTS.md found along each route
+5. If a parent AGENTS.md lists a child AGENTS.md whose scope contains the path, read that child and continue from there
+6. Use the nearest AGENTS.md as the local contract and parent docs for repo-wide rules
+7. If docs conflict, the closer doc controls local work details, but no child doc may weaken DOX
+
+Do not rely on memory. Re-read the applicable DOX chain in the current session before editing.
+
+## Update After Editing
+
+Every meaningful change requires a DOX pass before the task is done.
+
+Update the closest owning AGENTS.md when a change affects:
+
+- purpose, scope, ownership, or responsibilities
+- durable structure, contracts, workflows, or operating rules
+- required inputs, outputs, permissions, constraints, side effects, or artifacts
+- user preferences about behavior, communication, process, organization, or quality
+- AGENTS.md creation, deletion, move, rename, or index contents
+
+Update parent docs when parent-level structure, ownership, workflow, or child index changes. Update child docs when parent changes alter local rules. Remove stale or contradictory text immediately. Small edits that do not change behavior or contracts may leave docs unchanged, but the DOX pass still must happen.
+
+## Hierarchy
+
+- Root AGENTS.md is the DOX rail: project-wide instructions, global preferences, durable workflow rules, and the top-level Child DOX Index
+- Child AGENTS.md files own domain-specific instructions and their own Child DOX Index
+- Each parent explains what its direct children cover and what stays owned by the parent
+- The closer a doc is to the work, the more specific and practical it must be
+
+## Child Doc Shape
+
+- Create a child AGENTS.md when a folder becomes a durable boundary with its own purpose, rules, responsibilities, workflow, materials, or quality standards
+- Work Guidance must reflect the current standards of the project or user instructions; if there are no specific standards or instructions yet, leave it empty
+- Verification must reflect an existing check; if no verification framework exists yet, leave it empty and update it when one exists
+
+Default section order:
+- Purpose
+- Ownership
+- Local Contracts
+- Work Guidance
+- Verification
+- Child DOX Index
+
+## Style
+
+- Keep docs concise, current, and operational
+- Document stable contracts, not diary entries
+- Put broad rules in parent docs and concrete details in child docs
+- Prefer direct bullets with explicit names
+- Do not duplicate rules across many files unless each scope needs a local version
+- Delete stale notes instead of explaining history
+- Trim obvious statements, repeated rules, misplaced detail, and warnings for risks that no longer exist
+
+## Closeout
+
+1. Re-check changed paths against the DOX chain
+2. Update nearest owning docs and any affected parents or children
+3. Refresh every affected Child DOX Index
+4. Remove stale or contradictory text
+5. Run existing verification when relevant
+6. Report any docs intentionally left unchanged and why
+
+## User Preferences
+
+When the user requests a durable behavior change, record it here or in the relevant child AGENTS.md
+
+### Skoopub project rules
 
 Index of this repository for agents and humans. **skoop** is a declarative Windows
 dev setup: [Scoop](https://scoop.sh) packages plus a repo-managed PowerShell profile,
-restored from one manifest. There is no build system, no tests, and no package
-manager of its own — the files are the product.
+restored from one manifest. There is no build system and no package
+manager of its own - the files are the product; the only test is the
+assert-based `tests/check-install.ps1` self-check.
 
-## File index
+### File index
 
 | Path | Type | Purpose |
 |---|---|---|
@@ -47,7 +128,7 @@ manager of its own — the files are the product.
 | `README.md`, `AGENTS.md`, `INSTALL_ORDER.md`, `docs/` | Docs | User-facing overview, this index/conventions, the exact order `install.ps1` runs (phases, callbacks, configure steps), `docs/ARCHITECTURE.md` (how the split installer is wired), `docs/CLI_REFERENCE.md` (the long-form option reference) and `docs/PACKAGES.md` (every package with its installed size and measured install time). |
 | `tests/check-install.ps1` | PowerShell script | Assert-based self-check, no Pester: every installer file parses, `install.ps1` loads exactly the `core/setup/*.ps1` files that exist, the flow only calls functions that are defined, and every app in `scoop.json` sits in exactly one phase. Run it after touching `install.ps1` or `core/setup/`. |
 | `.gitignore` | Metadata | Keeps local `.env`, backups and logs out of Git. |
-## Current inventory
+### Current inventory
 
 Buckets: `main`, `extras`, `nerd-fonts` (Scoop Nerd Fonts), `zeldrisho` (community bucket for Vietnamese IMEs), `lemon` (community bucket supplying cava, which is missing from `extras`), `kbots` (personal bucket in `KeiosStarqua/kbots`).
 
@@ -63,11 +144,11 @@ Apps — `zeldrisho`: unikey (Vietnamese IME; third-party bucket).
 Apps — `lemon`: cava (audio visualizer for the YASB widget; third-party bucket).
 Apps — `kbots`: kbots (local workflow orchestrator; personal bucket, builds from a pinned source commit with bun/rustup/mingw already in `manifests/scoop.json`).
 
-## Conventions
+### Conventions
 
-### Repository organization rules
+#### Repository organization rules
 
-- **Architecture:** feature-based, application-centric directories. `apps/<application>/` holds that application's scripts, configs, templates and fixes; `core/` holds shared orchestration; `shell/` the shared PowerShell profile; `manifests/` package manifests; future `tests/` and `docs/` folders are optional.
+- **Architecture:** feature-based, application-centric directories. `apps/<application>/` holds that application's scripts, configs, templates and fixes; `core/` holds shared orchestration; `shell/` the shared PowerShell profile; `manifests/` package manifests; `tests/` the assert-based installer self-check; `docs/` the long-form architecture, CLI and package docs.
 - **Root directory:** keep it minimal -- public entry points (`install.ps1`, `bootstrap.ps1`), documentation and metadata only. No application-specific scripts or configs in the root.
 - **Application isolation:** every managed app owns a directory under `apps/`. All app-specific files live there; do not create global `configs/`, `fixes/` or `scripts/` folders.
 - **Naming:** lowercase kebab-case for files/directories. Do not repeat the application name in a filename when the parent directory already identifies it. Use standard names (`configure.ps1`, `setup.ps1`, `install.ps1`, `uninstall.ps1`, `update.ps1`, `verify.ps1`, `enable-autostart.ps1`, `fix-<issue>.ps1`, `*.template.json`), preserving names required by third-party apps.
@@ -103,7 +184,7 @@ Apps — `kbots`: kbots (local workflow orchestrator; personal bucket, builds fr
 - **Editor config:** keep Zed user config in `apps/zed/` and re-run `.\apps\zed\configure.ps1` after edits. Never put credentials, API keys or tokens in these public JSON files.
 - **UniKey auto config:** `apps/unikey/configure.ps1` is called by both bootstraps after the apps phase (non-fatally, with `-Force:$ForceUniKey`). UniKey 4.6 RC2 from the `zeldrisho` bucket stores settings at `HKCU:\SOFTWARE\PkLong\UniKey`, **not** `HKCU:\Software\UniKey` — only mirror into the legacy path when it already exists. Verified engine enums: `CodeTable=0` is Unicode, `InputMethod=1` is VNI (`0` = Telex), `Vietnamese=1` enables typing, `ShowDlg=0` suppresses the startup dialog, and `AutoUpdate=0` leaves versioning to Scoop. `apps/unikey/unikey.reg` is the sanitized baseline (no `MacroPath` or other absolute paths); the script stops UniKey before importing it, scrubs stale `MacroPath` values, creates `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\UniKey.lnk` and starts the tray app. `-InputMethod Telex` switches method, `-NoAutostart` / `-NoLaunch` opt out, `-RemoveAutostart` removes the shortcut, `-Export` writes a DWORD-only `.reg` to `%LOCALAPPDATA%\skoop\unikey\backups`, and `-Restore [-Path <file>]` imports the repo baseline or a backup (still enforcing Unicode / Vietnamese / the chosen method). Keep the piped-install fetch list in `install.ps1` and the README/AGENTS references in sync.
 
-## Git workflow
+### Git workflow
 
 - **Auto commit and push.** After finishing a change, commit and push it to `origin`
   without waiting to be asked. Stage only the files you touched (`git add <paths>`),
@@ -113,7 +194,7 @@ Apps — `kbots`: kbots (local workflow orchestrator; personal bucket, builds fr
 - Skip the commit/push only when the user explicitly asks you not to, or when the change
   is unverified and the user wants to review it first.
 
-## Notes
+### Notes
 
 - This repo is not itself a Scoop bucket and publishes no manifests; it adds the `kbots` bucket from `https://github.com/KeiosStarqua/kbots` in `manifests/scoop.json`. `install.ps1` is fetched raw from `https://raw.githubusercontent.com/KeiosStarqua/skoopub/main/install.ps1` (override with `-RepoRawBase`).
 - Tailscale installs its service separately; the Scoop package provides the CLI (`tailscale`, `tailscaled`) and needs `tailscaled` running before `tailscale status` works. Both bootstraps now start the Windows `Tailscale` service (and set it to Automatic) when present, otherwise launch the Scoop `tailscaled` shim; sign-in stays interactive. `core-terminal` calls no Tailscale step; the `tailscale` phase callback calls `apps/tailscale/configure.ps1 -SignIn`, which runs `tailscale up --qr` so the login URL/QR is printed in the terminal before Firefox is restored; already-connected nodes skip it. The Windows CLI may be missing from PATH (the official installer does not add it) or unable to talk to the daemon while Tailscale itself works. Both bootstraps probe it with `tailscale status` and print sign-in advice without failing; `apps/tailscale/configure.ps1` and `apps/herdr/setup-ssh.ps1` resolve `tailscale.exe` from PATH, Program Files and any Scoop root (shim or `apps\tailscale\current`); if setup-ssh still cannot list peers, it asks for the machine's Tailscale IP / MagicDNS name (`-Peer` supplies it non-interactively). Peer listing is the only CLI-dependent step; never make the network setup itself depend on the CLI.
@@ -143,3 +224,122 @@ Apps — `kbots`: kbots (local workflow orchestrator; personal bucket, builds fr
 - OpenCode ponytail plugin: `install.ps1` adds `@dietrichgebert/ponytail` with `opencode plugin add` near the end (step 20b), but only when `opencode` is on PATH and `~/.config/opencode/opencode.json` does not already list it, so re-runs do not duplicate it or prompt; failures are non-fatal. `core/bootstrap.ps1` does not do this step.
 - Shutdown cleanup: `core/cleanup-before-shutdown.ps1` runs from the per-user `SkoopCleanupOnShutdown` task registered by `core/install-shutdown-hook.ps1`. It uploads Firefox profiles / Vicinae config+data+state+Credential Manager master key / Atuin config+data / Pear Desktop userData / OpenCode config+state+exported credentials to `acer-ubuntu` and removes auth only after verification. The SSH key under `~/.ssh` is snapshotted first to `~/skoop-backups/ssh/<timestamp>/ssh` (`-NoSsh` skips both the snapshot and the wipe); `known_hosts` is always removed. Besides GitHub/git/Windows credentials, SSH keys and Firefox logins, it calls `tailscale logout` (resolving `tailscale.exe` from PATH, Program Files or Scoop, since the official installer omits PATH; failures are non-fatal) and deletes Pear Desktop's userData (`%APPDATA%\YouTube Music`, plus `%LOCALAPPDATA%` and `Pear Desktop` variants) so no Google login or cache is left behind. Because Chromium locks the cookie database while the app runs, `Copy-PearDesktopData` stops `YouTube Music` / `Pear Desktop` before copying and refuses to continue when a cookie database that exists locally is missing from the staged snapshot. `Copy-OpenCodeData` copies `~/.config/opencode` and `~/.local/state/opencode` (skipping `service.json`, `locks`, `pty`), runs `opencode auth export` (retrying with `--standalone`) and aborts the wipe when credentials exist but the export fails; `Remove-OpenCodeAuth` logs out every connection using the `auth list --format json` IDs with the plain table as a fallback. Pear/Tailscale cleanup is skipped by `-BackupOnly` and previewed by `-DryRun`; `-NoPear` / `-NoOpenCode` leave those apps completely alone (no snapshot, no sign-out). The `tag:public-client` advertisement set by `apps/tailscale/configure.ps1` is not explicitly removed - logout revokes the signed-in node identity. `shell/profile.ps1` exposes the short `skoop-cleanup` command (same script; `-BackupOnly` uploads without wiping) and reads the SSH user from `$env:SKOOP_BACKUP_USER`, then `%LOCALAPPDATA%\skoop\backup-user` (written by `install.ps1` from `-BackupUser`), so no long path is needed. `Resolve-SshUser` in the cleanup script itself uses that same order (`-User` > `$env:SKOOP_BACKUP_USER` > cached file > prompt), so `skoop-cleanup -BackupOnly` and the shutdown task run unattended after install. `-BackupPath <local path>` (repeatable) stages any extra file/directory into `custom-<name>` and uploads it to `-BackupRemotePath` (default `skoop-backups/custom`) with the same ssh/tar verify as the built-in snapshots; a failed upload aborts, so it is safe with `-BackupOnly`. Before uploading (not in `-DryRun`), `Ensure-TailscaleForBackup` checks `tailscale status --json` via `cmd /c`, launches `Tailscale.lnk` from `Scoop Apps` (falling back to `tailscale-ipn.exe`) when the state is not `Running`, and waits up to 90 s for both `Running` and DNS resolution of `-TargetHost`; failure aborts with a clear message instead of an unresolvable-host error. `-WipeStorageAuth` (opt-in) reads `root` from `%LOCALAPPDATA%\skoop\storage.json` and removes only clearly named auth/token/credential/session files under `<root>\scoop\persist`, leaving app configs and toolchains intact; without it the cleanup never touches the second disk.
 - Backup/restore layout: the cleanup keeps **separate** snapshots per app — Firefox at `~/skoop-backups/firefox/<timestamp>/firefox` (unchanged layout), Vicinae at `~/skoop-backups/vicinae/<timestamp>/vicinae` (`config`, `data`, `state` plus `keychain/vicinae-master-key`; `cache` is skipped), Atuin at `~/skoop-backups/atuin/<timestamp>/atuin` (`config.toml`, optional `server.toml` and the `data` folder with history/records/meta databases, `key` and SQLite sidecars), Pear Desktop at `~/skoop-backups/pear/<timestamp>/pear` (`roaming` / `local` scopes, each with the `YouTube Music` / `Pear Desktop` userData folders; Chromium caches and `lockfile` are skipped) and OpenCode at `~/skoop-backups/opencode/<timestamp>/opencode` (`config/`, `state/` without `service.json`/`locks`/`pty`, and `auth/` with the `opencode auth export` dump plus any legacy `auth.json` files). The registered repo list is also snapshotted to `~/skoop-backups/repos/<timestamp>/repos/repos.json` (`-NoRepos` skips it); `core/restore-backup.ps1 -Only repos` restores it to `%LOCALAPPDATA%\skoop\repos.json`, which `install.ps1` prefers over `manifests/repos.json` when cloning. `core/restore-backup.ps1` is a standalone, opt-in companion (used automatically for Vicinae, Pear Desktop, Firefox, Atuin, OpenCode, the SSH key and the repo list in the `tailscale` phase callback): it picks the newest timestamp for each app independently and merges them back, rather than expecting one coherent snapshot for all five. It never touches the remote host. Downloads use an `ssh`-to-`tar` stream with an `scp` fallback; Firefox cache folders are excluded because their deep paths exceed Windows' `MAX_PATH`, and ssh/scp pass `-o LogLevel=ERROR` so host-key notices can never be parsed as the remote home path. Only the `-Only` paths are probed for their newest timestamp (each probe is its own SSH round trip; the parallel per-app children would otherwise open seven connections each), and `-LogPath` names the per-run log — the parallel children receive `restore-<app>-<stamp>.log` so they never share a file. Downloads report progress every 2 s: `X MB (Y MB/s)` while transferring, plus a percentage once the tar size for that stamp is known — the size comes from `%LOCALAPPDATA%\skoop\restore\size-<app>-<stamp>.txt`, written after each successful download, never from a remote `du -sb` (that walks the whole profile first, delaying the transfer and thrashing a slow remote disk when the parallel children all do it). A `download: 100%` and `extract: starting/done` line close it out. Every ssh call uses `-n` plus `-o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3`: the four restore children are started with `-NoNewWindow` and share one console, and without `-n` their ssh processes contend over the console stdin handle and stall the session for a minute or more. Never assign `$script:LogPath` near the top of the script: in a script that *is* the `-LogPath` parameter, and clearing it silently falls back to a second-granularity default name that collides between processes. `-Only firefox|vicinae|atuin|pear|opencode|ssh|repos`, `-Stamp`, `-List`, `-DryRun`, `-NoBackup` and `-NoRestart` give control; Firefox must be closed (locked profile files), a running `vicinae-server` is stopped/restarted around the copy and a running Pear Desktop is stopped for its restore (a stale `lockfile` is removed). OpenCode's `auth/export.json` is imported with `opencode auth import` (the CLI must exist) and legacy `auth.json` files are copied back for older builds. Pear Desktop cookies are DPAPI-encrypted, so restoring under a different Windows user or on another machine may still require a Google sign-in; its app config/local storage are restored either way. Atuin is per-shell (no service to stop), but the restore deletes stale `*.db-wal` / `*.db-shm` first so a restored DB is not replayed against local journal data, and warns to close other Atuin shells; the Atuin archive contains the encryption key and command history, the Vicinae archive contains its database master key and the OpenCode archive contains exported credentials, so protect them. `Restore-Vicinae` writes `keychain/vicinae-master-key` back into Windows Credential Manager (generic credential `vicinae-master-key`, via `CredWriteW`) before the server restarts; snapshots without it leave the keychain alone and reset `data\vicinae.db*` / `clipboard.db*` when they are still SQLCipher-encrypted and no key exists (vicinae-server fatals on startup without it, so that history is lost rather than leaving a dead launcher). After restoring on a fresh machine, re-run `.\apps\vicinae\configure.ps1 -Restart` if the managed keybinds were changed outside the repo. `-NoVicinae` / `-NoAtuin` / `-NoPear` / `-NoOpenCode` skip those snapshots on the backup script. Firefox and Atuin are restored automatically through the Tailscale hook once per machine (markers `firefox-restore.done` / `atuin-restore.done`); `-ForceFirefoxRestore` / `-ForceAtuinRestore` repeat them and `-SkipFirefoxRestore` / `-SkipAtuinRestore` opt out. Atuin is only a file copy and does not need the app installed yet; Firefox is installed by Scoop before its early restore. Firefox is closed/relaunched around the copy and Atuin warns about other open shells.
+
+### Architecture Principles
+
+Code follows **Clean Architecture**: dependencies point inward (entities → use cases → adapters → frameworks). Business rules never depend on UI, DB, or framework details.
+
+#### SOLID
+
+- **S**: One reason to change per module
+- **O**: Extend behavior with new types, not edits to stable code
+- **L**: Subtypes must honor base contracts
+- **I**: Small, role-specific interfaces
+- **D**: Inner layers depend on abstractions, not concrete frameworks
+
+#### Frontend: feature layer
+
+Organize by feature under `features/<name>/` (components, hooks, api, types). Features may import `shared/`; `shared/` never imports features. Export only the public surface via `index.ts`.
+
+#### Deep modules
+
+Prefer modules with **simple interfaces and substantial hidden complexity**. Avoid shallow pass-through wrappers. Split only when a module hides real complexity — not to hit arbitrary file-size limits.
+
+#### Design patterns
+
+Use GoF patterns when they match a recurring problem — not for decoration. Catalog: https://refactoring.guru/design-patterns/catalog
+
+#### UI design: Apple HIG
+
+Design every UI against the [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) and its eight [design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles): Purpose, Agency, Responsibility, Familiarity, Flexibility, Simplicity, Craft, Delight. Get people straight to the task, make actions reversible, give clear feedback, explain every permission and data use, keep visuals and interactions consistent, and treat accessibility as a requirement from the start. Before building or reviewing a screen, read the matching [Foundations](https://developer.apple.com/design/human-interface-guidelines/foundations), [Patterns](https://developer.apple.com/design/human-interface-guidelines/patterns), and [Components](https://developer.apple.com/design/human-interface-guidelines/components) pages and follow their best practices. On Apple platforms, also follow each page's platform considerations and prefer system components. On other platforms, do not copy Apple-only conventions that conflict with the host platform. Icons stay on Phosphor (below).
+
+#### UI icons
+
+Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) for every icon in the UI. Pick the official package for the stack (React: `@phosphor-icons/react`, Vue: `@phosphor-icons/vue`, web: `@phosphor-icons/web`, or the matching port). Do not mix in another icon set.
+
+### Live progress reporting
+
+skoopub has no issue tracker configured (no `.cursor/loop.jsonc`; `LOOP.mdc` is intentionally not installed). Keep the owner informed while you work instead:
+
+- State the plan in one or two lines before starting, and report each phase change (plan → implement → verify).
+- Before any long command (Scoop phases, builds, restores, clones), say what it runs and roughly how long; run it non-interactively or in the background with output to a log instead of leaving a foreground or watch mode hanging.
+- After it finishes, report exit status, duration and the key lines; on failure quote the error and state the next step.
+- Keep updates short: state, evidence, next step. Never post secrets, tokens or full logs.
+
+<!-- k-init:karpathy-guidelines:start -->
+### Behavioral Guidelines
+
+Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+
+#### 1. Think Before Coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+#### 2. Simplicity First
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+#### 3. Surgical Changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+When editing existing code:
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+
+When your changes create orphans:
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+#### 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+---
+
+**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+<!-- k-init:karpathy-guidelines:end -->
+
+## Child DOX Index
+
+- [core/AGENTS.md](core/AGENTS.md) - shared orchestration: `bootstrap.ps1`, phase imports, storage selection, backup/restore and the split installer helpers.
+- [apps/AGENTS.md](apps/AGENTS.md) - one directory per managed application with its configure/CLI scripts and repo-managed configs.
+- [manifests/AGENTS.md](manifests/AGENTS.md) - `scoop.json` (source of truth), `phases.json` (ordered phases) and `repos.json` (registered checkouts).
+- [shell/AGENTS.md](shell/AGENTS.md) - the shared PowerShell profile fragment dot-sourced by both PowerShell editions.
+- [tests/AGENTS.md](tests/AGENTS.md) - assert-based self-checks for the installer wiring.
+- [docs/AGENTS.md](docs/AGENTS.md) - architecture, CLI reference and package inventory docs.
+- [.github/AGENTS.md](.github/AGENTS.md) - GitHub Actions workflows (the mouse release build).
