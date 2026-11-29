@@ -54,7 +54,12 @@ the two never collide.
   mid-install no longer reads as "not installed" once the shim is there) and
   `skoopub tailscale` (keep exactly one `tailscaled`, stop the duplicate a Scoop
   storage move leaves behind, skip its `/subproc` DNS children).
-- **v0.2.1** — system diagnostics: Windows build, admin state, free space.
+- **v0.2.1** — `skoopub scoop broken` / `skoopub scoop repair [--dry-run]`: the
+  install/repair logic for an app Scoop calls "isn't installed correctly" (a
+  version folder with no `current`, what a stopped run leaves). `repair` runs one
+  `scoop install` per app instead of the app being re-imported on every run;
+  `apps\scoop` and `<name>.disabled` are not packages.
+- **v0.2.2** — system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.
