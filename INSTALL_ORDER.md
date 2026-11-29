@@ -7,7 +7,11 @@ one phase** may run concurrently (default `-ThrottleLimit 4`); the script waits
 for all of them before the next phase or callback, so phase order is unchanged.
 `-ThrottleLimit 1` and Windows PowerShell 5.1 run app imports sequentially.
 This file mirrors the script; when the order changes, change the manifest or
-`install.ps1` first and then update this page.
+`core/setup/flow.ps1` first and then update this page.
+
+`install.ps1` is only the entry point (options, the piped cache, the repo
+lookup): the steps below live in `core/setup/flow.ps1`, the helpers they call in
+the other `core/setup/*.ps1` files (see `docs/ARCHITECTURE.md`).
 
 `core/bootstrap.ps1` is the older `-File` bootstrap and does not follow this list.
 
@@ -145,7 +149,9 @@ Why these boundaries matter:
   snapshots and private repos live behind the tailnet.
 - OpenCode and Firefox before their restores, because one needs `opencode auth
   import` and the other needs its profile in place.
-- Vicinae config/autostart after its restore, so the repo-managed keybinds win.
+- Vicinae config/autostart after its restore, so the repo-managed keybinds win;
+  the same two scripts also run right after phase 1 so Ctrl+Space works during
+  the downloads (both are idempotent, the later run wins).
 - YASB before the wallpaper step, because that step reuses the wallpaper clone.
 - Tray apps last, so nothing they spawn is disturbed by an Explorer restart.
 - A phase boundary is a barrier: buckets and every app import in that phase
