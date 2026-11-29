@@ -37,6 +37,7 @@ the two never collide.
 | P3 | state manager | checkpoints, retry, resume |
 | P4 | app configuration | port `apps/*/configure.ps1` |
 | P4 | backup/restore | port `core/cleanup-before-shutdown.ps1` / `restore-backup.ps1` |
+| done | `firefox status\|backup\|restore\|repair` | real 1 MB session: 31 tabs and 2 tab groups listed, backup round-trips, `repair` repoints a stale class and is idempotent |
 
 ## Release history
 
@@ -48,7 +49,12 @@ the two never collide.
   screen) from `apps/sharex/hotkeys.template.json`, restarting ShareX only when
   it is running. No flag means no change, because Windows cannot report whether a
   keyboard has the key.
-- **v0.2.0** — system diagnostics: Windows build, admin state, free space.
+- **v0.2.0** — native package and process state: `skoopub scoop installed`
+  (Scoop's installed apps without parsing `scoop list`, so a run stopped
+  mid-install no longer reads as "not installed" once the shim is there) and
+  `skoopub tailscale` (keep exactly one `tailscaled`, stop the duplicate a Scoop
+  storage move leaves behind, skip its `/subproc` DNS children).
+- **v0.2.1** — system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.
