@@ -4,6 +4,9 @@ apps/yasb/.env
 apps/yasb/yasb.log
 *.bak.*
 
+# Local agent skills (installed from private catalogs, never publish)
+.agents/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db
