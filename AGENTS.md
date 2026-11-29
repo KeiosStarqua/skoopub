@@ -203,6 +203,12 @@ Apps — `kbots`: kbots (local workflow orchestrator; personal bucket, builds fr
   is rejected, `git pull --rebase` and retry once.
 - Skip the commit/push only when the user explicitly asks you not to, or when the change
   is unverified and the user wants to review it first.
+- **Tag every Rust release.** Any edit to `src/main.rs` (or the crate metadata) ships as a
+  release: bump `version` in `Cargo.toml`, commit, then `git tag -a v<version> -m "<summary>"`
+  and `git push --follow-tags` so the branch and the tag land together. The tag is what
+  `.github/workflows/release.yml` builds `skoopub-x86_64-pc-windows-msvc.exe` and its
+  `.sha256` from. Never reuse, move or delete a tag that is already pushed; bump the
+  version instead (`release.yml` and `skoopub.ps1` both key off `v*`).
 
 ### Notes
 
