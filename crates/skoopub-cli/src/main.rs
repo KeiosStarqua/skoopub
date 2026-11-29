@@ -13,6 +13,7 @@ Usage:
   skoopub doctor      read-only system check
   skoopub firefox     back up and restore the open tabs and tab groups
   skoopub gh          is gh logged in, from its own config (no network)
+  skoopub komorebi    deploy the tiling config and arrange the open windows
   skoopub scoop       installed apps, without parsing `scoop list`
   skoopub sharex      ShareX hotkeys for a keyboard without PrtSc
   skoopub tailscale   keep exactly one tailscaled running
@@ -41,6 +42,7 @@ fn run() -> Result<ExitCode, String> {
         Some("tailscale") => skoopub_tailscale::run(&args[1..]),
         Some("firefox") => skoopub_firefox::run(&args[1..]),
         Some("gh") => skoopub_gh::run(&args[1..]),
+        Some("komorebi") => skoopub_komorebi::run(&args[1..]),
         Some("yasb") => skoopub_yasb::run(&args[1..]),
         Some("-V" | "--version" | "version") => {
             println!("skoopub {VERSION}");

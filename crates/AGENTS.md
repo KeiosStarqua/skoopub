@@ -20,6 +20,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 - `skoopub-firefox` - `firefox status|backup|restore|repair`: `profiles`, `sessions`, `lz4`, `json`, `session_view`, `recovery`.
 - `skoopub-gh` - `gh status|setup`: the stored account read from `hosts.yml` (never `gh auth status`), and the `gh auth login` + `gh auth setup-git` flow with a credential-helper check.
 - `skoopub-yasb` - `yasb deploy|wallpapers`: `.env` from `apps/yasb/.env.example` via `include_str!`, theme fetch/patch into `~/.config/yasb` (`patch_config`/`patch_styles` are pure and tested), YASB start/reload, and the detached wallpaper clone job.
+- `skoopub-komorebi` - `komorebi apply`: `whkdrc`/`komorebi.json` from `apps/komorebi` via `include_bytes!`, byte-identical compare and `.bak` on change, `komorebi --ffm` start or `komorebic replace-configuration`, then `komorebic enforce-workspace-rules` (the window-to-workspace move), whkd start/restart. The pin watcher and taskbar auto-hide stay in the PowerShell scripts.
 - `skoopub-storage`, `skoopub-engine` - committed skeletons, no code yet. Their behaviour is still `core/storage/select.ps1` and `core/setup/flow.ps1`; fill them in the roadmap order.
 
 ## Local Contracts

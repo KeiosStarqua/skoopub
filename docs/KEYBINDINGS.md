@@ -21,19 +21,21 @@ The desktop layer is [Komorebi](https://github.com/LGUG2Z/komorebi) (tiling) + [
 
 ## Workspaces
 
-Workspace rules assign apps on first appearance; you can still move windows manually. Workspace 1 uses the Columns layout, and `pin-terminal-layout.ps1` keeps Rio on the left and Firefox on the right.
+Workspace rules assign apps on first appearance; you can still move windows manually. At 1920×1080 the Terminal workspace stays terminal-only (Columns layout) and Firefox and Pear Desktop get a workspace each instead of sharing it; the rules are static, so the same layout applies at every resolution.
 
 | Workspace | Apps |
 |---|---|
-| 1 Terminal | Rio, WezTerm, Firefox |
-| 2 Development | Zed, VS Code, Pear Desktop / YouTube Music, YASB Themes |
-| 3 Browser | Chrome |
-| 4 Communication | Discord, Telegram |
-| 5 Files | Explorer |
-| 6 Media | Spotify, VLC |
-| 7–9 | Spare |
+| 1 Terminal | Rio, WezTerm |
+| 2 Firefox | Firefox |
+| 3 Pear | Pear Desktop / YouTube Music |
+| 4 Development | Zed, VS Code, YASB Themes |
+| 5 Chrome | Chrome |
+| 6 Communication | Discord, Telegram |
+| 7 Files | Explorer |
+| 8 Media | Spotify, VLC |
+| 9 | Spare |
 
-Workspace rules are loaded into Komorebi's global state; already-open windows are not moved. Relaunch the app or run `komorebic enforce-workspace-rules` to rearrange existing windows.
+Workspace rules are loaded into Komorebi's global state; already-open windows are not moved. Relaunch the app or run `komorebic enforce-workspace-rules` to rearrange existing windows (`skoopub komorebi apply` does both the config apply and the enforcement).
 
 ## YASB
 

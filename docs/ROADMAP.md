@@ -78,7 +78,17 @@ the two never collide.
   detached `skoopub yasb wallpapers` child that writes its own log and reloads the
   bar when the gallery is ready. Fonts stay with the PowerShell script until that
   is ported.
-- **v0.2.5** - system diagnostics: Windows build, admin state, free space.
+- **v0.2.5** — app configuration pulled ahead of order: `skoopub komorebi apply`
+  writes `~/.config/whkdrc` and `~/.config/komorebi.json` from
+  `apps/komorebi/*` (`include_bytes!`, byte-identical compare, timestamped `.bak`
+  of a changed file), starts `komorebi --ffm` when it is not running and otherwise
+  runs `komorebic replace-configuration`, then runs
+  `komorebic enforce-workspace-rules` so windows that were already open move into
+  the workspaces the rules name. whkd is started, and restarted when the hotkeys
+  changed. The workspace rules are now the 1920x1080 layout: Terminal only on 1,
+  Firefox on 2, Pear Desktop on 3. The Rio/Firefox pin watcher and the taskbar
+  auto-hide stay in the PowerShell scripts.
+- **v0.2.6** - system diagnostics: Windows build, admin state, free space.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.

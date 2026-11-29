@@ -12,8 +12,21 @@
           "layout": "Columns",
           "initial_workspace_rules": [
             { "kind": "Exe", "id": "rio.exe" },
-            { "kind": "Exe", "id": "wezterm-gui.exe" },
+            { "kind": "Exe", "id": "wezterm-gui.exe" }
+          ]
+        },
+        {
+          "name": "Firefox",
+          "layout": "BSP",
+          "initial_workspace_rules": [
             { "kind": "Exe", "id": "firefox.exe" }
+          ]
+        },
+        {
+          "name": "Pear",
+          "layout": "BSP",
+          "initial_workspace_rules": [
+            { "kind": "Exe", "id": "YouTube Music.exe" }
           ]
         },
         {
@@ -22,12 +35,11 @@
           "initial_workspace_rules": [
             { "kind": "Exe", "id": "zed.exe" },
             { "kind": "Exe", "id": "Code.exe" },
-            { "kind": "Exe", "id": "YouTube Music.exe" },
             { "kind": "Exe", "id": "yasb_themes.exe" }
           ]
         },
         {
-          "name": "Browser",
+          "name": "Chrome",
           "layout": "BSP",
           "initial_workspace_rules": [
             { "kind": "Exe", "id": "chrome.exe" }
@@ -56,8 +68,6 @@
             { "kind": "Exe", "id": "vlc.exe" }
           ]
         },
-        { "name": "unnamed", "layout": "BSP" },
-        { "name": "unnamed", "layout": "BSP" },
         { "name": "unnamed", "layout": "BSP" }
       ]
     }

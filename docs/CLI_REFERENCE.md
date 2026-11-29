@@ -103,12 +103,14 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Sets the Vicinae global toggle shortcut to Ctrl+Space via a repo-managed
   config import (existing Vicinae settings are preserved).
 - Deploys a conflict-free whkdrc and a Komorebi config (tight 3px workspace /
-  2px container padding plus initial-workspace rules: Rio/Firefox on 1,
-  Zed/VS Code/Pear Desktop/YASB Themes on 2, Columns on workspace 1) to ~/.config via
-  apps/komorebi/configure.ps1, then starts/reloads whkd (and Komorebi when needed)
-  and a watcher that keeps Rio left / Firefox right in the Terminal workspace. It
-  also auto-hides the Windows taskbar via apps/komorebi/set-taskbar-autohide.ps1 so
-  tiling windows use the full screen (YASB is the visible bar).
+  2px container padding plus initial-workspace rules: Rio/WezTerm on 1, Firefox
+  on 2, Pear Desktop on 3, Zed/VS Code/YASB Themes on 4, Chrome on 5, Columns on
+  workspace 1) to ~/.config via apps/komorebi/configure.ps1, then starts/reloads
+  whkd (and Komorebi when needed). `skoopub komorebi apply` is the native form:
+  same files, `komorebic replace-configuration`, then
+  `komorebic enforce-workspace-rules` so already-open windows move. The Windows
+  taskbar is auto-hidden via apps/komorebi/set-taskbar-autohide.ps1 so tiling
+  windows use the full screen (YASB is the visible bar).
 - Deploys the YASB status bar via apps/yasb/configure.ps1: it downloads the
   chosen theme's config.yaml/styles.css from the community YASB themes
   catalog (default dots windows, id d513044f-9218-46e1-ab62-c15705b80341;

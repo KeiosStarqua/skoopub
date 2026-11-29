@@ -1,0 +1,293 @@
+//! `skoopub komorebi apply`: deploy the repo-managed `whkdrc` and
+//! `komorebi.json`, start or reconfigure Komorebi, and then run
+//! `komorebic enforce-workspace-rules` so windows that were already open move
+//! into the workspaces the rules assign them.
+//!
+//! `initial_workspace_rules` only place a window when Komorebi first manages it;
+//! a window opened before Komorebi started stays on whatever workspace it was
+//! created on until the rules are enforced.
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+use std::thread::sleep;
+use std::time::Duration;
+
+use skoopub_core::{find_program, path_dirs, scoop_roots};
+use skoopub_windows::{local_stamp, processes_named, spawn_detached, terminate};
+
+/// The repo's config files, so a piped install needs no checkout on disk.
+const WHKDRC: &[u8] = include_bytes!("../../../apps/komorebi/whkdrc");
+const KOMOREBI_JSON: &[u8] = include_bytes!("../../../apps/komorebi/komorebi.json");
+
+const KOMOREBI_HELP: &str = "\
+skoopub komorebi - deploy the tiling config and arrange the open windows
+
+Usage:
+  skoopub komorebi apply [--dir <config>] [--no-backup] [--no-start] [--restart]
+  skoopub komorebi --help
+
+apply writes ~/.config/whkdrc and ~/.config/komorebi.json from apps/komorebi
+(a changed file gets a timestamped .bak), starts `komorebi --ffm` when it is not
+running and otherwise applies the config with `komorebic replace-configuration`,
+then runs `komorebic enforce-workspace-rules` so already-open windows move into
+the workspaces the rules assign them. whkd is started, and restarted when the
+hotkeys changed or --restart is given.
+
+The Rio/Firefox column watcher and the taskbar auto-hide stay in
+apps/komorebi/configure.ps1 and set-taskbar-autohide.ps1.";
+
+pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    match args.first().map(String::as_str) {
+        Some("apply") => apply(&args[1..]),
+        Some("-h" | "--help") | None => {
+            println!("{KOMOREBI_HELP}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Some(other) => Err(format!(
+            "unknown `skoopub komorebi` command `{other}` (try `skoopub komorebi --help`)"
+        )),
+    }
+}
+
+fn apply(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        println!("{KOMOREBI_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut dir = config_dir();
+    let mut no_backup = false;
+    let mut no_start = false;
+    let mut restart = false;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--dir" => dir = PathBuf::from(value(args, &mut index, "--dir")?),
+            "--no-backup" => no_backup = true,
+            "--no-start" => no_start = true,
+            "--restart" => restart = true,
+            other => {
+                return Err(format!(
+                    "unknown argument `{other}` for `skoopub komorebi apply` (try `skoopub komorebi --help`)"
+                ))
+            }
+        }
+        index += 1;
+    }
+
+    fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
+    let whkdrc = dir.join("whkdrc");
+    let config = dir.join("komorebi.json");
+    let hotkeys_changed = deploy(&whkdrc, WHKDRC, no_backup)?;
+    deploy(&config, KOMOREBI_JSON, no_backup)?;
+
+    if no_start {
+        println!("  not starting anything (--no-start)");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    if processes_named("komorebi.exe").is_empty() {
+        start_komorebi(&config);
+    } else if !config.is_file() {
+        println!("  {} is missing - Komorebi not reconfigured", config.display());
+    } else {
+        println!("  applying {}", config.display());
+        run_komorebic(&["replace-configuration", &config.display().to_string()]);
+    }
+
+    // Runs on a fresh start too: windows that existed before Komorebi managed
+    // them keep their old workspace until the rules are enforced.
+    if !processes_named("komorebi.exe").is_empty() {
+        println!("  moving open windows into their workspaces");
+        run_komorebic(&["enforce-workspace-rules"]);
+    }
+
+    ensure_whkd(hotkeys_changed, restart, &whkdrc);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn start_komorebi(config: &Path) {
+    let Some(exe) = tool("komorebi") else {
+        println!("  komorebi.exe not found - cannot start Komorebi");
+        return;
+    };
+    // Start komorebi.exe directly: `komorebic start` has no --ffm and would
+    // leave native X-Mouse on, which steals focus from YASB popups.
+    let mut command = Command::new(exe);
+    command.arg("--ffm");
+    if config.is_file() {
+        command.arg("-c").arg(config);
+    }
+    match spawn_detached(&mut command) {
+        Ok(_) => {
+            sleep(Duration::from_millis(900));
+            if processes_named("komorebi.exe").is_empty() {
+                println!("  Komorebi did not stay running - check its log");
+            } else {
+                println!("  started Komorebi with --ffm (managed windows only)");
+            }
+        }
+        Err(err) => println!("  cannot start Komorebi: {err}"),
+    }
+}
+
+fn ensure_whkd(hotkeys_changed: bool, restart: bool, whkdrc: &Path) {
+    if !processes_named("whkd.exe").is_empty() && (hotkeys_changed || restart) {
+        println!("  restarting whkd to load the new hotkeys");
+        for process in processes_named("whkd.exe") {
+            terminate(process.pid);
+        }
+        sleep(Duration::from_millis(500));
+    }
+
+    if processes_named("whkd.exe").is_empty() {
+        let Some(exe) = tool("whkd") else {
+            println!("  whkd not found - hotkeys are not active");
+            return;
+        };
+        let mut command = Command::new(exe);
+        match spawn_detached(&mut command) {
+            Ok(_) => {
+                sleep(Duration::from_secs(1));
+                println!("  starting whkd");
+            }
+            Err(err) => println!("  cannot start whkd: {err}"),
+        }
+    }
+
+    if processes_named("whkd.exe").is_empty() {
+        println!(
+            "  whkd did not stay running - check {} for syntax errors",
+            whkdrc.display()
+        );
+    } else {
+        println!("  hotkeys are active (whkdrc: {})", whkdrc.display());
+    }
+}
+
+fn run_komorebic(args: &[&str]) {
+    let Some(exe) = tool("komorebic") else {
+        println!("  komorebic not found - Komorebi not reconfigured");
+        return;
+    };
+    match Command::new(exe).args(args).output() {
+        Ok(out) => {
+            for line in String::from_utf8_lossy(&out.stdout).lines() {
+                if !line.trim().is_empty() {
+                    println!("    {line}");
+                }
+            }
+            if !out.status.success() {
+                for line in String::from_utf8_lossy(&out.stderr).lines() {
+                    if !line.trim().is_empty() {
+                        println!("    {line}");
+                    }
+                }
+                println!("  komorebic {} failed ({})", args[0], out.status);
+            }
+        }
+        Err(err) => println!("  cannot run komorebic: {err}"),
+    }
+}
+
+/// `PATH` first, then the Scoop shims, exactly like `apps/komorebi/configure.ps1`.
+fn tool(name: &str) -> Option<PathBuf> {
+    find_program(name, &path_dirs()).or_else(|| {
+        scoop_roots()
+            .into_iter()
+            .map(|root| root.join("shims").join(format!("{name}.exe")))
+            .find(|path| path.is_file())
+    })
+}
+
+/// Writes `content` unless the deployed file already matches byte for byte, and
+/// keeps one timestamped `.bak` of the file it replaces. Returns whether it wrote.
+fn deploy(path: &Path, content: &[u8], no_backup: bool) -> Result<bool, String> {
+    if let Ok(existing) = fs::read(path) {
+        if existing.as_slice() == content {
+            println!("  {}: up to date", path.display());
+            return Ok(false);
+        }
+        if !no_backup {
+            let backup = PathBuf::from(format!("{}.bak.{}", path.display(), local_stamp()));
+            fs::copy(path, &backup).map_err(|err| format!("{}: {err}", backup.display()))?;
+            println!("  backed up {}", backup.display());
+        }
+    }
+    fs::write(path, content).map_err(|err| format!("{}: {err}", path.display()))?;
+    println!("  installed {}", path.display());
+    Ok(true)
+}
+
+/// `[--flag <value>]` at `index`, advancing past the value.
+fn value(args: &[String], index: &mut usize, flag: &str) -> Result<String, String> {
+    *index += 1;
+    args.get(*index)
+        .cloned()
+        .ok_or_else(|| format!("{flag} needs a value (try `skoopub komorebi --help`)"))
+}
+
+fn config_dir() -> PathBuf {
+    match env::var_os("USERPROFILE") {
+        Some(home) => PathBuf::from(home).join(".config"),
+        None => env::var_os("APPDATA")
+            .map(|appdata| PathBuf::from(appdata).join("Komorebi"))
+            .unwrap_or_else(|| PathBuf::from(".")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!("skoopub-komorebi-{}-{tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn deploy_writes_once_then_leaves_the_file_alone() {
+        let dir = scratch("deploy");
+        let file = dir.join("komorebi.json");
+
+        assert!(deploy(&file, KOMOREBI_JSON, false).unwrap());
+        assert_eq!(fs::read(&file).unwrap(), KOMOREBI_JSON);
+        assert!(!deploy(&file, KOMOREBI_JSON, false).unwrap());
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn deploy_backs_up_a_changed_file_once() {
+        let dir = scratch("backup");
+        let file = dir.join("whkdrc");
+        fs::write(&file, b"old hotkeys").unwrap();
+
+        assert!(deploy(&file, WHKDRC, false).unwrap());
+        let backups: Vec<PathBuf> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.to_string_lossy().contains(".bak."))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(&backups[0]).unwrap(), b"old hotkeys");
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn no_backup_overwrites_in_place() {
+        let dir = scratch("nobackup");
+        let file = dir.join("whkdrc");
+        fs::write(&file, b"old hotkeys").unwrap();
+
+        assert!(deploy(&file, WHKDRC, true).unwrap());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

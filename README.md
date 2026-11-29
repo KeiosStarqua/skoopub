@@ -194,7 +194,7 @@ Per-app configuration: [Managed applications](docs/APPLICATIONS.md) · [PACKAGES
 | `PrtSc` | ShareX |
 | `n` / `z <dir>` | Nushell / zoxide jump |
 
-Workspace 1 Terminal · 2 Development · 3 Browser · 4 Communication · 5 Files · 6 Media · 7–9 spare.
+Workspace 1 Terminal · 2 Firefox · 3 Pear Desktop · 4 Development · 5 Chrome · 6 Communication · 7 Files · 8 Media · 9 spare.
 Full layout and rules: [Keybindings and workspaces](docs/KEYBINDINGS.md).
 
 ## Security and data lifecycle

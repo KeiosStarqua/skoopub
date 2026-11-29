@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-komorebi"
+version.workspace = true
+edition.workspace = true
+description = "Komorebi tiling: deploy the config and move open windows into their workspaces"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }
