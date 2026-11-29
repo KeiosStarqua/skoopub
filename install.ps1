@@ -458,6 +458,11 @@ if ($env:SKOOP_LOG_PATH) { $LogPath = $env:SKOOP_LOG_PATH }
 if ($env:SKOOP_NO_LOG -eq '1') { $NoLog = $true }
 if ($env:SKOOP_THROTTLE -match '^\d+$') { $ThrottleLimit = [int]$env:SKOOP_THROTTLE }
 
+# Fail loudly from the very first step. Without this the storage init below ran
+# under the default 'Continue', so a path error left $env:SCOOP unset and the
+# run carried on into a broken Scoop install instead of stopping.
+$ErrorActionPreference = 'Stop'
+
 # One transcript per run; the pwsh re-launch stops here and appends from the child.
 $script:SkoopLogActive = $false
 function Start-SkoopLog
@@ -541,12 +546,16 @@ if (-not $script:InstallScriptPath)
 
 # --- Storage selection (before logging, downloads and package installs) ------
 function Initialize-SkoopStorage {
-    $selector = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'core\storage\select.ps1')) {
-        Join-Path $PSScriptRoot 'core\storage\select.ps1'
-    } else {
-        Join-Path $env:LOCALAPPDATA 'skoop\core\storage\select.ps1'
+    $selector = $null
+    if ($PSScriptRoot) {
+        $localSelector = Join-Path $PSScriptRoot 'core\storage\select.ps1'
+        if (Test-Path -LiteralPath $localSelector) { $selector = $localSelector }
     }
-    if (-not (Test-Path -LiteralPath $selector)) {
+    if (-not $selector) {
+        $cachedSelector = Join-Path $env:LOCALAPPDATA 'skoop\core\storage\select.ps1'
+        if (Test-Path -LiteralPath $cachedSelector) { $selector = $cachedSelector }
+    }
+    if (-not $selector) {
         Write-Host '    storage selector unavailable - keeping default paths' -ForegroundColor Yellow
         return
     }
@@ -574,6 +583,7 @@ function Initialize-SkoopStorage {
         Select-Object -First 1
     function Set-SkoopStorageHere {
         param([string]$Root, [switch]$Fresh)
+        if (-not $Root) { throw 'storage root is empty' }
         $paths = [ordered]@{
             SCOOP                 = Join-Path $Root 'scoop'
             SCOOP_GLOBAL          = Join-Path $Root 'scoop-global'
@@ -639,14 +649,26 @@ function Initialize-SkoopStorage {
     # A persisted choice wins over re-scoring: do not change disks mid-install
     # or between the pwsh handoff and the resumed run.
     if (-not $StorageRoot -and $config -and $config.root -and (Test-StorageWritable -Path $config.root))
-    { $StorageRoot = $config.root 
+    { $StorageRoot = $config.root
     }
 
     $selected = Select-ScoopStorage -MinFreeGB $MinFreeGB -AllowGameDrives:$AllowGameDrives -Interactive:$SelectStorage -OverrideRoot $StorageRoot
+    if (-not $selected -or -not $selected.Root) {
+        Write-Host '    storage selection returned no usable root - keeping default paths' -ForegroundColor Yellow
+        return
+    }
     Set-SkoopStorageHere -Root $selected.Root -Fresh
 }
 
-Initialize-SkoopStorage
+try
+{
+    Initialize-SkoopStorage
+} catch
+{
+    # Storage choice is an optimisation; never take the whole install down for
+    # it. Fall back to Scoop's default locations and say so.
+    Write-Host "    storage selection failed - keeping default paths: $($_.Exception.Message)" -ForegroundColor Yellow
+}
 if ($DiagnoseStorage) { return }
 Start-SkoopLog
 
@@ -1861,7 +1883,7 @@ function Test-UniKeyInstalled
 function Find-ScoopShims
 {
     param([switch]$RootOnly)
-    $roots = if ($RootOnly) {
+    $roots = if ($RootOnly -and $env:SCOOP) {
         @($env:SCOOP)
     } else {
         @($env:SCOOP, (Join-Path $env:USERPROFILE 'scoop'), (Join-Path $env:ProgramData 'scoop'))
@@ -2280,6 +2302,7 @@ if (Test-Path $mouseConfig)
         } catch
         {
             Write-Host "    Mouse DPI setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+            Write-Host "    if the release predates the 'dpi' command, run .\apps\mouse\configure.ps1 -Build" -ForegroundColor DarkGray
         }
     }
 } else

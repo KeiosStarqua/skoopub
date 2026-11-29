@@ -59,6 +59,21 @@ if (-not (Test-Path -LiteralPath $exe)) {
 }
 if (-not (Test-Path -LiteralPath $exe)) { throw "skoopub-mouse executable not found at $exe" }
 
+# The published exe can be older than the repo: `dpi` landed after mouse-v0.2.0.
+# Detect it up front so the failure names the real cause instead of a bare
+# "unknown command: dpi".
+if ($Command -eq 'dpi') {
+    $help = ''
+    try { $help = (& $exe help 2>$null | Out-String) } catch { }
+    if ($help -notmatch 'skoopub-mouse\s+dpi') {
+        $installed = ''
+        $versionFile = Join-Path $installDir 'version.txt'
+        if (Test-Path -LiteralPath $versionFile) { $installed = (Get-Content -LiteralPath $versionFile -Raw).Trim() }
+        if (-not $installed) { $installed = 'unknown version' }
+        throw "the installed skoopub-mouse ($installed) has no 'dpi' command; rebuild it with .\apps\mouse\configure.ps1 -Build or install a newer mouse-v* release"
+    }
+}
+
 $exeArgs = @($Command)
 switch ($Command) {
     'diagnose' {
@@ -95,3 +110,6 @@ if ($Command -eq 'fix' -and -not $Interactive) {
 }
 
 & $exe @exeArgs
+# A native exe's exit code does not throw on PowerShell 5.1, so a failed `dpi`
+# would otherwise look like a success.
+if ($LASTEXITCODE -ne 0) { throw "skoopub-mouse $Command failed with exit code $LASTEXITCODE" }
