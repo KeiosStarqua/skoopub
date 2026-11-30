@@ -135,7 +135,8 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   replaces the taskbar, tiling and workspaces, so it cannot run beside
   Komorebi/whkd/YASB. `seelen` installs extras/seelen-ui with Scoop on first use,
   stops Komorebi/whkd/YASB, removes their Skoop Startup shortcuts, registers
-  Skoop Seelen, auto-hides the Windows taskbar and starts it. `komorebi` stops
+  Skoop Seelen, auto-hides the Windows taskbar and starts it (through Explorer
+  when skoopub is elevated, so Seelen runs as the normal user). `komorebi` stops
   Seelen, removes its shortcut, re-registers the Komorebi/YASB shortcuts,
   auto-hides the Windows taskbar and re-runs `skoopub komorebi apply` +
   `skoopub yasb deploy`. Nothing is uninstalled and install.ps1 keeps Komorebi +

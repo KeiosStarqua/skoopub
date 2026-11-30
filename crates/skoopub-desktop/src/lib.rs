@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs, scoop_roots};
 use skoopub_windows::registry::{RegKey, HKEY_CURRENT_USER};
+use skoopub_windows::system::is_elevated;
 use skoopub_windows::{
     create_shortcut, processes_named, spawn_detached_silent, terminate,
 };
@@ -34,7 +35,9 @@ Usage:
 seelen installs extras/seelen-ui when it is not installed (--no-install skips
 that), stops Komorebi, whkd and YASB, removes their Skoop Startup shortcuts,
 registers a \"Skoop Seelen\" shortcut instead, auto-hides the Windows taskbar
-and starts Seelen UI (which draws its own bar in that space).
+and starts Seelen UI (which draws its own bar in that space). When skoopub
+itself runs elevated, Seelen is started through Explorer so it gets the normal
+user token and does not show its \"Running as Administrator\" warning.
 
 komorebi stops Seelen UI and removes its shortcut, registers the Skoop Komorebi
 and Skoop YASB Startup shortcuts, auto-hides the Windows taskbar (restarting
@@ -262,7 +265,20 @@ fn stop(image: &str) {
 }
 
 fn start_seelen(exe: &Path) {
-    if let Err(err) = spawn_detached_silent(exe, &[]) {
+    if is_elevated() {
+        // A child inherits this process's token, and Seelen warns when it runs
+        // elevated. Explorer owns the normal-user token, so it starts the exe
+        // for us; a Seelen started earlier by this elevated process is replaced.
+        for process in processes_named("seelen-ui.exe") {
+            terminate(process.pid);
+        }
+        sleep(Duration::from_millis(500));
+        if let Err(err) = Command::new("explorer.exe").arg(exe).spawn() {
+            println!("  cannot start Seelen UI through Explorer: {err}");
+            return;
+        }
+        println!("  starting Seelen UI without elevation (through Explorer)");
+    } else if let Err(err) = spawn_detached_silent(exe, &[]) {
         println!("  cannot start Seelen UI: {err}");
         return;
     }

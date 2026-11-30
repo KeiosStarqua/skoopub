@@ -55,9 +55,12 @@ fn last_error(context: &str) -> String {
     format!("{context}: Windows error {}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0))
 }
 
-/// Whether the current process token is in the Administrators alias.
+/// Whether the current process token is in the Administrators alias. The alias
+/// is `S-1-5-32-544`, so it needs the BUILTIN domain RID *and* the admin RID;
+/// with one sub-authority the SID is `S-1-5-544` and never matches.
 #[cfg(windows)]
 pub fn is_elevated() -> bool {
+    const SECURITY_BUILTIN_DOMAIN_RID: u32 = 0x20;
     const DOMAIN_ALIAS_RID_ADMINS: u32 = 0x220;
     let authority = SidIdentifierAuthority {
         value: [0, 0, 0, 0, 0, 5],
@@ -66,9 +69,9 @@ pub fn is_elevated() -> bool {
     let ok = unsafe {
         AllocateAndInitializeSid(
             &authority,
-            1,
+            2,
+            SECURITY_BUILTIN_DOMAIN_RID,
             DOMAIN_ALIAS_RID_ADMINS,
-            0,
             0,
             0,
             0,
