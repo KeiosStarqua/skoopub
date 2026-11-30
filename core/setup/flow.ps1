@@ -719,6 +719,20 @@ if (Test-Path $yasbConfig)
     Write-Ok 'apps/yasb/configure.ps1 not found - skipping'
 }
 
+# --- 17a. Apply the desktop shell configured in the native crate -------------
+# DEFAULT_SHELL lives in skoopub-desktop; install.ps1 does not hardcode a shell.
+if ($skoopubExe)
+{
+    Write-Step 'Applying the default desktop shell'
+    try
+    {
+        & $skoopubExe desktop default 
+    } catch
+    {
+        Write-Host "    Default desktop shell failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
 # --- 17b. Clear wallpaper restrictions and set a desktop wallpaper -----------
 # Runs after the YASB step so the aesthetic-wallpapers clone already exists.
 if ($NoWallpaper)

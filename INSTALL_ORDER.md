@@ -168,6 +168,9 @@ reported and the remaining phases still run.
 10. YASB theme, fonts and the wallpaper clone, then start the bar
     (`apps/yasb/configure.ps1`; the theme font install and the first-run reload
     are not in `skoopub yasb deploy`).
+10a. `skoopub desktop default` applies the shell configured by `DEFAULT_SHELL`
+    in the Rust desktop crate (Seelen UI): it installs Seelen on first use,
+    stops Komorebi/whkd/YASB and registers the Skoop Seelen Startup shortcut.
 11. Wallpaper restrictions + a random desktop wallpaper (`skoopub theme
     wallpaper [--path <file>]`, needs the YASB clone).
 12. Nushell `n` shortcut: `skoopub nushell` writes the launcher, then

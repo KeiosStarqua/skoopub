@@ -6,8 +6,9 @@
 //! shortcuts and starts the chosen one. It never uninstalls anything, so
 //! switching back is one command.
 //!
-//! Seelen UI is installed on first use (`scoop install seelen-ui`) because it is
-//! opt-in: Komorebi + YASB stays what a fresh bootstrap gives you.
+//! Seelen UI is installed on first use (`scoop install seelen-ui`). It is the
+//! bootstrap default: `install.ps1` calls `skoopub desktop default`, which
+//! applies `DEFAULT_SHELL` below. Flip that one value to change the default.
 
 use std::env;
 use std::fs;
@@ -30,6 +31,7 @@ Usage:
   skoopub desktop status
   skoopub desktop seelen [--no-install] [--no-start]
   skoopub desktop komorebi [--no-start]
+  skoopub desktop default [--no-install] [--no-start]
   skoopub desktop --help
 
 seelen installs extras/seelen-ui when it is not installed (--no-install skips
@@ -42,6 +44,10 @@ user token and does not show its \"Running as Administrator\" warning.
 komorebi stops Seelen UI and removes its shortcut, registers the Skoop Komorebi
 and Skoop YASB Startup shortcuts, auto-hides the Windows taskbar (restarting
 Explorer once), then runs `skoopub komorebi apply` and `skoopub yasb deploy`.
+
+default applies DEFAULT_SHELL, the shell a fresh install gets: install.ps1 calls
+it after the Komorebi/YASB config steps, so the bootstrap default lives in Rust
+instead of the installer. It takes the same flags as `seelen`.
 
 --no-start only changes what starts at the next sign-in; nothing is stopped or
 launched now. The Rio/Firefox pin watcher keeps its own shortcut in both modes
@@ -87,6 +93,10 @@ impl Side {
     }
 }
 
+/// The shell a fresh install applies. `install.ps1` calls `desktop default`,
+/// so this is the single place the bootstrap default is configured.
+const DEFAULT_SHELL: Side = Side::Seelen;
+
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("status") if args.len() == 1 => {
@@ -95,6 +105,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         Some("seelen") => switch(Side::Seelen, &args[1..]),
         Some("komorebi") => switch(Side::Komorebi, &args[1..]),
+        Some("default") => switch(DEFAULT_SHELL, &args[1..]),
         Some("-h" | "--help") | None => {
             println!("{DESKTOP_HELP}");
             Ok(ExitCode::SUCCESS)
@@ -467,6 +478,11 @@ mod tests {
     #[test]
     fn an_unknown_layout_is_reported_not_guessed() {
         assert!(enable_autohide(&mut [0u8; 8]).is_err());
+    }
+
+    #[test]
+    fn bootstrap_default_is_seelen() {
+        assert!(matches!(DEFAULT_SHELL, Side::Seelen));
     }
 
     #[test]

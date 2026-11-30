@@ -19,7 +19,7 @@ The authoritative package list is [`manifests/scoop.json`](../manifests/scoop.js
 |---|---|---|
 | Komorebi / whkd | `apps/komorebi/configure.ps1` | Tiling, 3px/2px gaps, 3px borders, hover-to-focus, workspace rules, taskbar auto-hide; [KEYBINDINGS.md](KEYBINDINGS.md) |
 | YASB | `apps/yasb/configure.ps1` | Theme downloaded from the community catalog (no theme files committed); wallpaper widget and gallery |
-| Seelen UI | `skoopub desktop seelen` | Opt-in full shell; replaces Komorebi + YASB. Installed on first use, Skoop Startup shortcut, back with `skoopub desktop komorebi` |
+| Seelen UI | `skoopub desktop default` (or `seelen`) | Bootstrap default full shell; replaces Komorebi + YASB. Installed on first use, Skoop Startup shortcut, back with `skoopub desktop komorebi` |
 | Wallpapers | `apps/yasb/setup-wallpapers.ps1`, `install.ps1` | Shallow clone of `D3Ext/aesthetic-wallpapers`; random wallpaper, Fill mode |
 | Dark mode | `core/set-dark-mode.ps1` | Apps + system theme, no-op when already dark |
 | UniKey | `apps/unikey/configure.ps1` | Unicode + VNI, Vietnamese on, no startup dialog; `-Export` / `-Restore` |
