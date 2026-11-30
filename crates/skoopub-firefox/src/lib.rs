@@ -20,6 +20,7 @@ Usage:
   skoopub firefox backup [--out <dir>] [--profile <dir>]
   skoopub firefox restore [--from <file>] [--profile <dir>]
   skoopub firefox repair [--dry-run]           repoint stale shell classes
+  skoopub firefox repair-profiles [--dry-run]  open the restored profile after a restore
   skoopub firefox policy [--no-backup]         deploy the enterprise policy, set as default
   skoopub firefox --help
 
@@ -28,7 +29,14 @@ backup copies every session file into a timestamped folder next to a readable
 tabs.txt, so the tabs survive any profile move. restore copies a session into
 the profile Firefox actually opens and sets browser.startup.page=3 so it
 reopens the windows and tabs. Close Firefox before restoring: it rewrites its
-session on exit.";
+session on exit.
+
+repair-profiles fixes the profile selection after a snapshot restore, which
+brings profiles.ini and installs.ini from another install: their Install
+entries name profiles that are not here, so Firefox creates a fresh empty
+profile instead of opening the restored one (no logins, no extensions). The
+profiles whose folder is missing are dropped, one restored profile becomes the
+default and every Install entry points at it. Close Firefox first.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     if args.is_empty() || args.iter().any(|arg| arg == "-h" || arg == "--help") {
@@ -37,6 +45,16 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     if args[0] == "policy" {
         return policy::run(&args[1..]);
+    }
+    if args[0] == "repair-profiles" {
+        if let Some(bad) = args[1..].iter().find(|arg| arg.as_str() != "--dry-run") {
+            return Err(format!(
+                "unknown argument `{bad}` for `skoopub firefox repair-profiles` (try `skoopub firefox --help`)"
+            ));
+        }
+        let root = profiles::firefox_root()
+            .ok_or("no Firefox profile folder (%APPDATA%\\Mozilla\\Firefox)")?;
+        return profiles::repair_selection(&root, args[1..].iter().any(|arg| arg == "--dry-run"));
     }
     let command = args[0].as_str();
     let (profile_arg, rest) = take_option(&args[1..], "--profile");

@@ -47,7 +47,7 @@ Controls:
 
 It probes only the apps you ask for, downloads the newest timestamp per app independently (ssh-to-tar with an scp fallback), and merges the files back:
 
-- Firefox into `%APPDATA%\Mozilla\Firefox` (close Firefox first).
+- Firefox into `%APPDATA%\Mozilla\Firefox` (close Firefox first). The snapshot's `profiles.ini`/`installs.ini` come from another install, so afterwards `skoopub firefox repair-profiles` drops the profiles that are not in the snapshot and points every install entry at the restored default; without it Firefox opens a fresh empty profile with no logins or extensions.
 - Vicinae into `%LOCALAPPDATA%\vicinae`; the master key is written back to Credential Manager before the server restarts. Snapshots without a key cannot open an encrypted database, so Vicinae warns and that history is reset.
 - Atuin into `%USERPROFILE%\.atuin`; stale `*.db-wal` / `*.db-shm` are removed first. Close other Atuin shells.
 - Pear Desktop userData under `%APPDATA%`; cookies are DPAPI-encrypted, so another Windows user or machine may still ask for a Google sign-in.

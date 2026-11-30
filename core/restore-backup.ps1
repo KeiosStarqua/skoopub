@@ -184,6 +184,16 @@ function Write-Warn {
     Write-Log ("WARNING: " + $Message)
 }
 
+function Get-SkoopubExe {
+    # The profile-selection repair is native; a machine without skoopub.exe
+    # keeps the old behaviour.
+    $found = Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { return $found.Source }
+    $cached = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (Test-Path -LiteralPath $cached) { return $cached }
+    return $null
+}
+
 function Resolve-SshUser {
     $cacheFile = Join-Path $env:LOCALAPPDATA 'skoop\backup-user'
     $resolved = $null
@@ -527,6 +537,16 @@ function Restore-Firefox {
         }
         Write-Log ("restore " + $name + " -> " + $dest)
         if (-not $DryRun) { Copy-Item -LiteralPath $src -Destination $dest -Force }
+    }
+
+    # The snapshot's profiles.ini/installs.ini come from another install, so the
+    # restored profile is not the one Firefox opens: it creates an empty one.
+    if (-not $DryRun) {
+        $skoopub = Get-SkoopubExe
+        if ($skoopub) {
+            & $skoopub firefox repair-profiles
+            if ($LASTEXITCODE -ne 0) { Write-Warn 'skoopub firefox repair-profiles failed (non-fatal)' }
+        }
     }
 }
 
