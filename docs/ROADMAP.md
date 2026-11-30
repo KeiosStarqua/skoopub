@@ -108,6 +108,12 @@ the two never collide.
   Win32 call is `cfg(windows)` so the workspace also builds and tests off
   Windows. No PowerShell behaviour was deleted: the installer stays
   authoritative until each command is verified on a real Windows machine.
+- **v0.8.5** — `skoopub vicinae restore`: stops `vicinae-server` **and** its
+  `node.exe` extension helper (a live node.exe blocked the previous copy), writes
+  the snapshot master key to Credential Manager before copying, and keeps the
+  local `vicinae.db*` / `clipboard.db*` when the snapshot key is missing or not
+  32 bytes. `core/restore-backup.ps1` calls it when the exe is present. The
+  build path also puts the mingw `bin` on PATH, because `dlltool` is not shimmed.
 - **v0.8.0** — install-path fix: `skoopub tailscale sign-in [--timeout <s>]`
   runs `tailscale up --qr` in the current console and polls `status --json`,
   which removes the startup race that made the PowerShell QR window report

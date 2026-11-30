@@ -32,7 +32,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 - `skoopub-backup` - pure backup/restore planner: per-app snapshot layouts, newest-stamp lookup, exclude rules, ssh/tar command builders and the `.done` marker paths. Staging, remote streams and auth wipes stay in PowerShell.
 - `skoopub-git`, `skoopub-rio`, `skoopub-marimo` - author identity, Rio config and the marimo theme merge; each deploys byte-identical config with `.bak` on change.
 - `skoopub-starship` - prompt config and the Clink Lua loader; `skoopub-nushell` - the cmd `n` alias launcher (its AutoRun registry write stays in PowerShell).
-- `skoopub-zed`, `skoopub-vicinae`, `skoopub-unikey` - Zed settings deploy, Vicinae keybinds/imports + autostart, UniKey DWORD baseline and `.reg` backups. Registry/shortcut writes go through `skoopub-windows`.
+- `skoopub-zed`, `skoopub-vicinae`, `skoopub-unikey` - Zed settings deploy, Vicinae keybinds/imports + autostart + `restore` (stops server and its node helper, writes the snapshot master key before copying, keeps the local database when the key is unusable), UniKey DWORD baseline and `.reg` backups. Registry/shortcut writes go through `skoopub-windows`.
 - `skoopub-theme` - `theme dark|wallpaper`: dark-mode transition, policy clearing, random wallpaper pick and `SystemParametersInfo`. `skoopub-shell` - the two PowerShell profile hooks and the execution-policy decision; the pwsh re-launch stays in PowerShell.
 - `skoopub-repos` - `repos scan|clone`: manifest merge from `~/repos` and git clone command building; background clone reporting stays in PowerShell.
 - `skoopub-herdr` - `herdr setup-ssh`: Tailnet peer discovery and `herdr machine add` over Tailscale SSH; the interactive picker in `install.ps1` stays there.

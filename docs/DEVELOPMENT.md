@@ -34,7 +34,7 @@ cargo build --release --locked     # target\release\skoopub.exe
 .\skoopub.ps1 -Version 0.8.0 -BuildIfMissing -EnsureOnly   # prepare the checkout's version
 ```
 
-`crates/skoopub-cli` is the only crate that produces a binary; the rest are libraries it links. A new command is a new crate plus one line in `crates/skoopub-cli/src/main.rs`. Crate boundaries: [../crates/AGENTS.md](../crates/AGENTS.md).
+`crates/skoopub-cli` is the only crate that produces a binary; the rest are libraries it links. A new command is a new crate plus one line in `crates/skoopub-cli/src/main.rs`. Crate boundaries: [../crates/AGENTS.md](../crates/AGENTS.md). The GNU toolchain needs the mingw `bin` on PATH (`dlltool` is not shimmed); `skoopub.ps1 -BuildIfMissing` adds it.
 
 `install.ps1` never requires the Rust toolchain or the exe. It does call `Ensure-SkoopubExe` before the phases: the exact `Cargo.toml` version from the release, else `skoopub.ps1 -BuildIfMissing` builds it from the checkout (installing rustup + mingw when missing). A failure is non-fatal and the PowerShell steps stay the fallback. Migration order and acceptance criteria: [ROADMAP.md](ROADMAP.md).
 

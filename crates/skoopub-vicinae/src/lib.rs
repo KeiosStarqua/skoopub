@@ -13,11 +13,16 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs, scoop_roots};
-use skoopub_windows::{local_stamp, processes_named, spawn_detached, terminate};
+use skoopub_windows::{
+    credential_write, local_stamp, processes_named, spawn_detached, terminate,
+};
 
 /// Repo-managed import, so a piped install needs no checkout on disk.
 const KEYBINDS: &str = include_str!("../../../apps/vicinae/keybinds.json");
 const IMPORT_FILE: &str = "./keybinds.json";
+/// Vicinae's QKeychain entry, and the length SQLCipher expects.
+const MASTER_KEY: &str = "vicinae-master-key";
+const MASTER_KEY_LEN: usize = 32;
 
 /// Every Herdr pane marker that must not reach a long-lived launcher process.
 pub(crate) const HERDR_ENV: [&str; 6] = [
@@ -35,18 +40,24 @@ skoopub vicinae - deploy the Ctrl+Space shortcut and start the server at login
 Usage:
   skoopub vicinae configure [--config-dir <dir>] [--no-backup] [--restart]
   skoopub vicinae autostart [--no-launch] [--remove] [--restart]
+  skoopub vicinae restore --snapshot <dir> [--stamp <s>] [--no-backup] [--dry-run]
   skoopub vicinae --help
 
 configure copies apps/vicinae/keybinds.json into the config directory and adds
 \"./keybinds.json\" to settings.json's imports without overwriting GUI edits.
 autostart creates or repairs the per-user Startup shortcut to the Scoop server
 and launches it with the HERDR_* markers cleared, so terminals opened from
-Vicinae are not nested Herdr panes.";
+Vicinae are not nested Herdr panes.
+restore stops vicinae-server and its node.exe helper, writes the snapshot's
+keychain/vicinae-master-key to Credential Manager, then copies config, data and
+state. Without a usable key an encrypted snapshot database is left out, so the
+local database is kept instead of replacing it with one that cannot be opened.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("configure") => configure(&args[1..]),
         Some("autostart") => autostart(&args[1..]),
+        Some("restore") => restore(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{VICINAE_HELP}");
             Ok(ExitCode::SUCCESS)
@@ -303,6 +314,223 @@ fn autostart(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// What to do with the snapshot's `data\vicinae.db*`:
+/// copy them only when the snapshot key was applied (or they are plaintext).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DbAction {
+    Copy,
+    Keep,
+}
+
+fn db_action(encrypted: bool, key_ready: bool) -> DbAction {
+    if !encrypted || key_ready {
+        DbAction::Copy
+    } else {
+        DbAction::Keep
+    }
+}
+
+fn restore(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        println!("{VICINAE_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut snapshot = None;
+    let mut stamp = local_stamp();
+    let mut no_backup = false;
+    let mut dry_run = false;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--snapshot" => snapshot = Some(PathBuf::from(value(args, &mut index, "--snapshot")?)),
+            "--stamp" => stamp = value(args, &mut index, "--stamp")?,
+            "--no-backup" => no_backup = true,
+            "--dry-run" => dry_run = true,
+            other => {
+                return Err(format!(
+                    "unknown argument `{other}` for `skoopub vicinae restore` (try `skoopub vicinae --help`)"
+                ))
+            }
+        }
+        index += 1;
+    }
+    let Some(snapshot) = snapshot else {
+        return Err(
+            "`skoopub vicinae restore` needs --snapshot <dir> (the extracted vicinae folder)"
+                .to_string(),
+        );
+    };
+    if !snapshot.is_dir() {
+        return Err(format!("Vicinae snapshot not found: {}", snapshot.display()));
+    }
+
+    // Write the key before the copy: a database restored without its key is
+    // unreadable, which is how a failed copy used to leave Vicinae dead.
+    let key_ready = apply_key(&snapshot, dry_run);
+    let encrypted = is_encrypted(&snapshot.join("data").join("vicinae.db"));
+    let action = db_action(encrypted, key_ready);
+    if action == DbAction::Keep {
+        println!("    keeping the local Vicinae database (the snapshot has no usable key)");
+    }
+
+    // The extension manager leaves a node.exe running under data\node; that is
+    // what blocked robocopy from overwriting the live tree.
+    let stopped = stop_app();
+    if stopped && !dry_run {
+        println!("    stopped vicinae-server and its helper processes");
+    }
+
+    let base = data_base();
+    for name in ["config", "data", "state"] {
+        let src = snapshot.join(name);
+        if !src.is_dir() {
+            continue;
+        }
+        let dest = base.join(name);
+        if dry_run {
+            println!("    would restore vicinae/{name} -> {}", dest.display());
+            continue;
+        }
+        if dest.exists() && !no_backup {
+            backup_tree(&dest, &stamp)?;
+        }
+        let skip_db = name == "data" && action == DbAction::Keep;
+        copy_tree(&src, &dest, skip_db)?;
+        println!("    restore vicinae/{name} -> {}", dest.display());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Apply `keychain/vicinae-master-key`. `true` means the database in the
+/// snapshot can be opened with the key now in Credential Manager.
+fn apply_key(snapshot: &Path, dry_run: bool) -> bool {
+    let key_file = snapshot.join("keychain").join(MASTER_KEY);
+    if !key_file.is_file() {
+        println!("    snapshot has no Vicinae master key (older snapshot)");
+        return false;
+    }
+    let key = match fs::read(&key_file) {
+        Ok(key) => key,
+        Err(err) => {
+            println!("    could not read {}: {err}", key_file.display());
+            return false;
+        }
+    };
+    if key.len() != MASTER_KEY_LEN {
+        println!(
+            "    snapshot master key has {} bytes (expected {MASTER_KEY_LEN}); leaving the keychain alone",
+            key.len()
+        );
+        return false;
+    }
+    if dry_run {
+        println!("    would restore the Vicinae master key");
+        return true;
+    }
+    match credential_write(MASTER_KEY, &key) {
+        Ok(()) => {
+            println!("    restored the Vicinae master key");
+            true
+        }
+        Err(err) => {
+            println!("    could not write the Vicinae master key: {err}");
+            false
+        }
+    }
+}
+
+/// Stop `vicinae-server.exe` and the extension-manager `node.exe` under
+/// `data\node`; returns whether anything was stopped.
+fn stop_app() -> bool {
+    let node_root = data_base()
+        .join("data")
+        .join("node")
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    let mut stopped = false;
+    for process in processes_named("node.exe") {
+        let path = process.path.to_ascii_lowercase();
+        if !path.is_empty() && path.starts_with(&node_root) && terminate(process.pid) {
+            stopped = true;
+        }
+    }
+    for process in processes_named("vicinae-server.exe") {
+        if terminate(process.pid) {
+            stopped = true;
+        }
+    }
+    if stopped {
+        sleep(Duration::from_millis(800));
+    }
+    stopped
+}
+
+/// A SQLCipher database does not start with the plaintext SQLite header.
+fn is_encrypted(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 16];
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    match file.read_exact(&mut head) {
+        Ok(()) => head != *b"SQLite format 3\0",
+        Err(_) => false,
+    }
+}
+
+fn is_db_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "vicinae.db"
+        || lower.starts_with("vicinae.db-")
+        || lower == "clipboard.db"
+        || lower.starts_with("clipboard.db-")
+}
+
+fn copy_tree(src: &Path, dst: &Path, skip_db: bool) -> Result<(), String> {
+    fs::create_dir_all(dst).map_err(|err| format!("{}: {err}", dst.display()))?;
+    let entries = fs::read_dir(src).map_err(|err| format!("{}: {err}", src.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("{}: {err}", src.display()))?;
+        let name = entry.file_name();
+        if skip_db && is_db_file(&name.to_string_lossy()) {
+            continue;
+        }
+        let from = entry.path();
+        let to = dst.join(&name);
+        let kind = entry
+            .file_type()
+            .map_err(|err| format!("{}: {err}", from.display()))?;
+        if kind.is_dir() {
+            copy_tree(&from, &to, skip_db)?;
+        } else {
+            fs::copy(&from, &to)
+                .map_err(|err| format!("{} -> {}: {err}", from.display(), to.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn backup_tree(path: &Path, stamp: &str) -> Result<(), String> {
+    let dest = PathBuf::from(format!("{}.bak.{stamp}", path.display()));
+    if dest.exists() {
+        println!("    backup already exists: {}", dest.display());
+        return Ok(());
+    }
+    copy_tree(path, &dest, false)?;
+    println!("    backed up {} -> {}", path.display(), dest.display());
+    Ok(())
+}
+
+fn data_base() -> PathBuf {
+    env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("AppData").join("Local"))
+        })
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("vicinae")
+}
+
 fn restart_server() {
     let running = processes_named("vicinae-server.exe");
     if !running.is_empty() {
@@ -384,14 +612,7 @@ fn backup(path: &Path) -> Result<(), String> {
 }
 
 fn config_dir() -> PathBuf {
-    env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| {
-            env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("AppData").join("Local"))
-        })
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("vicinae")
-        .join("config")
+    data_base().join("config")
 }
 
 fn startup_dir() -> PathBuf {
@@ -547,6 +768,64 @@ mod tests {
         fs::write(&exe, b"x").unwrap();
         assert_eq!(server_in_roots(&[root.clone()]), Some(exe.clone()));
         assert_eq!(server_in_roots(&[dir.join("empty")]), None);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_encrypted_database_without_a_key_is_kept() {
+        assert_eq!(db_action(true, false), DbAction::Keep);
+        assert_eq!(db_action(true, true), DbAction::Copy);
+        assert_eq!(db_action(false, false), DbAction::Copy);
+    }
+
+    #[test]
+    fn database_files_include_the_sqlite_sidecars() {
+        for name in [
+            "vicinae.db",
+            "vicinae.db-wal",
+            "vicinae.db-shm",
+            "clipboard.db",
+            "CLIPBOARD.DB-WAL",
+        ] {
+            assert!(is_db_file(name), "{name}");
+        }
+        assert!(!is_db_file("vicinae.db.bak"));
+        assert!(!is_db_file("metadata.json"));
+    }
+
+    #[test]
+    fn an_encrypted_header_is_detected() {
+        let dir = scratch("enc");
+        let plain = dir.join("plain.db");
+        fs::write(&plain, b"SQLite format 3\0rest").unwrap();
+        let cipher = dir.join("cipher.db");
+        fs::write(&cipher, b"not a plaintext header").unwrap();
+        assert!(!is_encrypted(&plain));
+        assert!(is_encrypted(&cipher));
+        assert!(!is_encrypted(&dir.join("missing.db")));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn keeping_the_database_leaves_its_files_out_of_the_copy() {
+        let dir = scratch("copy");
+        let src = dir.join("data");
+        let dst = dir.join("dest");
+        fs::create_dir_all(src.join("node")).unwrap();
+        fs::write(src.join("vicinae.db"), b"x").unwrap();
+        fs::write(src.join("vicinae.db-wal"), b"x").unwrap();
+        fs::write(src.join("metadata.json"), b"{}").unwrap();
+        fs::write(src.join("node").join("keep.txt"), b"x").unwrap();
+
+        copy_tree(&src, &dst, true).unwrap();
+        assert!(!dst.join("vicinae.db").exists());
+        assert!(!dst.join("vicinae.db-wal").exists());
+        assert!(dst.join("metadata.json").exists());
+        assert!(dst.join("node").join("keep.txt").exists());
+
+        let full = dir.join("full");
+        copy_tree(&src, &full, false).unwrap();
+        assert!(full.join("vicinae.db").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

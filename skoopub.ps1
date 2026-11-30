@@ -96,13 +96,17 @@ function Invoke-LocalBuild([string]$Wanted, [string]$Destination) {
         throw "no source checkout next to the script - run this from the repo root, or publish a v$Wanted release"
     }
 
+    # Scoop root: hosts the toolchain and the mingw bin. Optional when cargo
+    # already exists but Scoop does not.
+    $scoop = $null
+    foreach ($root in @($env:SCOOP, (Join-Path $env:USERPROFILE 'scoop'), (Join-Path $env:ProgramData 'scoop'))) {
+        if (-not $root) { continue }
+        $candidate = Join-Path $root 'shims\scoop.cmd'
+        if (Test-Path -LiteralPath $candidate) { $scoop = $candidate; break }
+    }
+    $scoopRoot = if ($scoop) { Split-Path (Split-Path $scoop -Parent) -Parent } else { $null }
+
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-        $scoop = $null
-        foreach ($root in @($env:SCOOP, (Join-Path $env:USERPROFILE 'scoop'), (Join-Path $env:ProgramData 'scoop'))) {
-            if (-not $root) { continue }
-            $candidate = Join-Path $root 'shims\scoop.cmd'
-            if (Test-Path -LiteralPath $candidate) { $scoop = $candidate; break }
-        }
         if (-not $scoop) {
             throw "cargo is not installed and Scoop was not found - install rustup + mingw, or publish a v$Wanted release"
         }
@@ -111,7 +115,6 @@ function Invoke-LocalBuild([string]$Wanted, [string]$Destination) {
         # Write-Host keeps the progress visible when this script is captured.
         & $scoop install rustup mingw 2>&1 | ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) { throw "scoop install rustup mingw failed (exit $LASTEXITCODE)" }
-        $scoopRoot = Split-Path (Split-Path $scoop -Parent) -Parent
         # cargo lives under CARGO_HOME (storage.json can move it) or the Scoop
         # persist dir; the rustup manifest adds neither to this process's PATH.
         $bins = @()
@@ -128,6 +131,16 @@ function Invoke-LocalBuild([string]$Wanted, [string]$Destination) {
         if ($LASTEXITCODE -ne 0) {
             & cmd /c 'rustup default stable-x86_64-pc-windows-gnu 2>&1' | ForEach-Object { Write-Host $_ }
             if ($LASTEXITCODE -ne 0) { throw "rustup default failed (exit $LASTEXITCODE)" }
+        }
+    }
+
+    # The GNU toolchain links with gcc (a Scoop shim) and dlltool (not shimmed),
+    # so a crate that ships import libs fails without the mingw bin on PATH.
+    if ($scoopRoot) {
+        $mingwBin = Join-Path $scoopRoot 'apps\mingw\current\bin'
+        if ((Test-Path -LiteralPath (Join-Path $mingwBin 'dlltool.exe')) -and
+            (($env:Path -split ';') -notcontains $mingwBin)) {
+            $env:Path = "$mingwBin;$env:Path"
         }
     }
 

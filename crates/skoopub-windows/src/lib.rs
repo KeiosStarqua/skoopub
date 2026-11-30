@@ -135,12 +135,13 @@ extern "system" {
     fn QueryServiceConfigW(service: Handle, buf: *mut u8, len: u32, needed: *mut u32) -> i32;
     fn CloseServiceHandle(handle: Handle) -> i32;
     fn CredReadW(target: *const u16, kind: u32, flags: u32, credential: *mut *mut Credential) -> i32;
-    fn CredWriteW(credential: *mut Credential, flags: u32) -> i32;
+    fn CredWriteW(credential: *const Credential, flags: u32) -> i32;
     fn CredFree(buffer: *mut c_void);
 }
 
 /// A generic credential from Windows Credential Manager (advapi32 layout).
 #[cfg(windows)]
+#[allow(dead_code)] // every field is written for the OS, not read here
 #[repr(C)]
 struct Credential {
     flags: u32,
@@ -554,4 +555,62 @@ pub fn terminate(pid: u32) -> bool {
 #[cfg(not(windows))]
 pub fn terminate(_pid: u32) -> bool {
     false
+}
+
+/// Body of a Windows generic credential (`Credential Manager`), if it exists.
+#[cfg(windows)]
+pub fn credential_read(target: &str) -> Option<Vec<u8>> {
+    let name = wide(target);
+    let mut pointer: *mut Credential = std::ptr::null_mut();
+    if unsafe { CredReadW(name.as_ptr(), 1, 0, &mut pointer) } == 0 || pointer.is_null() {
+        return None;
+    }
+    let credential = unsafe { &*pointer };
+    let body = if credential.blob.is_null() || credential.blob_size == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(credential.blob, credential.blob_size as usize) }
+            .to_vec()
+    };
+    unsafe { CredFree(pointer as *mut c_void) };
+    Some(body)
+}
+
+#[cfg(not(windows))]
+pub fn credential_read(_target: &str) -> Option<Vec<u8>> {
+    None
+}
+
+/// Create or replace a Windows generic credential with `data` as its body.
+#[cfg(windows)]
+pub fn credential_write(target: &str, data: &[u8]) -> Result<(), String> {
+    let name = wide(target);
+    let mut body = data.to_vec();
+    let credential = Credential {
+        flags: 0,
+        kind: 1,
+        target_name: name.as_ptr(),
+        comment: std::ptr::null(),
+        last_written_low: 0,
+        last_written_high: 0,
+        blob_size: body.len() as u32,
+        blob: body.as_mut_ptr(),
+        persist: 3,
+        attribute_count: 0,
+        attributes: std::ptr::null_mut(),
+        target_alias: std::ptr::null(),
+        user_name: std::ptr::null(),
+    };
+    if unsafe { CredWriteW(&credential, 0) } == 0 {
+        return Err(format!(
+            "CredWriteW({target}) failed: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn credential_write(_target: &str, _data: &[u8]) -> Result<(), String> {
+    Err("Windows Credential Manager requires Windows".to_string())
 }

@@ -631,6 +631,19 @@ function Test-SqliteEncrypted {
 function Restore-Vicinae {
     param([string] $StageRoot, [string] $TheStamp)
 
+    # Native path (crates/skoopub-vicinae): stops vicinae-server and its
+    # node.exe helper before the copy, writes the snapshot master key first and
+    # keeps the local database when that key cannot be applied. Exit 2 means an
+    # older skoopub.exe without the command, so the PowerShell flow below runs.
+    $skoopub = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (-not $DryRun -and (Test-Path -LiteralPath $skoopub)) {
+        $nativeArgs = @('vicinae', 'restore', '--snapshot', (Join-Path $StageRoot 'vicinae'), '--stamp', $TheStamp)
+        if ($NoBackup) { $nativeArgs += '--no-backup' }
+        & $skoopub @nativeArgs
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($LASTEXITCODE -ne 2) { throw "skoopub vicinae restore failed (exit $LASTEXITCODE)." }
+    }
+
     $base = Join-Path $env:LOCALAPPDATA 'vicinae'
     foreach ($name in @('config', 'data', 'state')) {
         $src = Join-Path (Join-Path $StageRoot 'vicinae') $name
