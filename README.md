@@ -53,16 +53,14 @@ The install still runs: pipe the script **as text** into `iex`. Execution policy
 `.ps1` files, not to commands typed or piped into the shell, so this always bypasses the block —
 no admin rights and no policy change needed.
 
-From the internet (the quick-start command above already does this):
+One block to copy — use whichever line fits, the other is a comment:
 
 ```powershell
+# From the internet:
 irm https://raw.githubusercontent.com/KeiosStarqua/skoopub/main/install.ps1 | iex
-```
 
-From a clone, when `.\install.ps1` is refused:
-
-```powershell
-Get-Content .\install.ps1 -Raw | iex
+# From a clone instead (comment the line above, uncomment this one):
+# Get-Content .\install.ps1 -Raw | iex
 ```
 
 Both feed the script straight to `Invoke-Expression`. Execution policy is a convenience guard,
