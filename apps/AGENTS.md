@@ -8,7 +8,7 @@ One directory per managed application, holding that application's scripts, repo-
 
 - `apps/<app>/` - everything specific to that app: `configure.ps1`, `setup.ps1`, `verify.ps1`, `uninstall.ps1`, templates and helpers.
 - `apps/mouse/` - Rust wheel diagnostics source and its CLI wrapper.
-- `apps/net-agent/` - standalone Rust crate (`net-agent.exe`): café hardware + LAN seat collection; its own `[workspace]` and a `rust-toolchain.toml` pinned to the GNU toolchain, so the root workspace and `crates/` stay untouched.
+- `apps/net-agent/` - standalone Rust crate (`net-agent.exe`): café hardware + LAN seat collection (`hardware` / `detect` / `report`), plus `push`, which POSTs `{"at":<unix>,"report":<report json>}` as JSON to `--url` (or `NET_AGENT_URL`) every `--interval-secs` (default 30, `--once` for a single tick that exits 1 on failure) via hand-declared WinHTTP in `src/http.rs`, and `setup.ps1`, which registers the per-user `\Skoop\NetAgentHeartbeat` scheduled task (AtLogOn, no execution limit, restarts on failure) with `-Status` / `-Remove` / `-NoStart`; its own `[workspace]` and a `rust-toolchain.toml` pinned to the GNU toolchain, so the root workspace and `crates/` stay untouched. Nothing calls `push` or `setup.ps1` from the installers yet.
 - `apps/web/` - static consent landing page for the café agent; single `index.html`, no build step, no tracking; the form posts to a configurable `FORM_ENDPOINT` (mailto fallback when empty).
 - `apps/yasb/`, `apps/komorebi/`, `apps/rio/`, `apps/zed/`, `apps/starship/` - repo-managed configs deployed to `%APPDATA%` / `%LOCALAPPDATA%` / `~`.
 
