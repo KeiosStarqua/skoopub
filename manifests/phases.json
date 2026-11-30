@@ -85,6 +85,11 @@
                 "unikey",
                 "kbots"
             ]
+        },
+        {
+            "Name": "line",
+            "Description": "LINE messaging app (winget)",
+            "Winget": [ "LINE.LINE" ]
         }
     ]
 }

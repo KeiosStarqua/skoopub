@@ -92,6 +92,14 @@ vscode, zed, opencode-desktop, lazygit, rustup, mingw, bun.
 firefox, sharex, grok-bot, pear-desktop, chatgpt, blender, yasb, komorebi, whkd,
 cava, ollama-full, unikey, kbots.
 
+## Phase 6 — `line` (winget)
+
+`LINE.LINE`, the LINE messaging app, because no Scoop bucket carries it. Each id
+on a phase's `Winget` list is skipped when `winget list --id <id> --exact` finds
+it, otherwise installed with `winget install -e --id <id>`, and timed in the
+same `package times:` table. A missing `winget` (App Installer absent) marks the
+phase failed without aborting the run.
+
 Each phase adds its buckets first, then imports its apps in the order above —
 concurrently on PowerShell 7 (up to `-ThrottleLimit`, so completion order can
 differ from the list). Apps already installed are left out (`-ForceInstall`
@@ -167,8 +175,9 @@ Why these boundaries matter:
 ## Where to change the order
 
 - Package order: `manifests/phases.json` (phase and app order). It is the
-  machine-readable plan — there is no separate `install-plan.json` or DAG, and
-  `core/scoop-phases.ps1` rejects unassigned, duplicated or unknown apps.
+  machine-readable plan - there is no separate `install-plan.json` or DAG, and
+  `core/scoop-phases.ps1` rejects unassigned, duplicated or unknown apps. A
+  `Winget` list on a phase adds winget installs after that phase's Scoop apps.
 - Step order: the numbered `# --- N.` sections in `install.ps1`; keep the help
   text, `README.md`, `AGENTS.md` and this file in sync.
 - Concurrency inside a phase: `-ThrottleLimit` on `install.ps1` /

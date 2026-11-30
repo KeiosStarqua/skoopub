@@ -157,7 +157,8 @@ flowchart TD
     C --> D[Phase 3 — Shell<br/>Nushell · Atuin · zoxide · Starship]
     D --> E[Phase 4 — Development<br/>Zed · VS Code · Rust · Bun]
     E --> F[Phase 5 — Applications<br/>Firefox · Ollama · Blender · ShareX]
-    F --> G[Desktop configuration · shutdown hook]
+    F --> F2[Phase 6 — LINE<br/>winget install]
+    F2 --> G[Desktop configuration · shutdown hook]
     G --> H[Workspace ready]
 ```
 
@@ -178,10 +179,12 @@ failure handling are in [INSTALL_ORDER.md](INSTALL_ORDER.md); the layout is in
 | Networking | Tailscale, GitHub CLI |
 | Desktop | Komorebi, whkd, YASB |
 | Productivity | ShareX, Firefox, UniKey, marimo |
+| Communication | LINE (winget) |
 | Media | Pear Desktop, cava, Blender |
 | Hardware & recovery | LibreScroll, `skoopub-mouse`, backup/restore |
 
-The authoritative list, with versions and phases, is [`manifests/scoop.json`](manifests/scoop.json).
+The authoritative list, with versions and phases, is [`manifests/scoop.json`](manifests/scoop.json);
+LINE is the winget install in [`manifests/phases.json`](manifests/phases.json).
 Per-app configuration: [Managed applications](docs/APPLICATIONS.md) · [PACKAGES.md](docs/PACKAGES.md).
 
 ## Keyboard shortcuts

@@ -6,7 +6,7 @@ Assert-based self-checks for the installer, with no Pester dependency.
 
 ## Ownership
 
-- `check-install.ps1` - parses every installer file, checks that `install.ps1` loads exactly the `core/setup/*.ps1` files that exist, that the flow only calls defined functions, and that every app in `scoop.json` sits in exactly one phase.
+- `check-install.ps1` - parses every installer file, checks that `install.ps1` loads exactly the `core/setup/*.ps1` files that exist, that the flow only calls defined functions, that every app in `scoop.json` sits in exactly one phase, and that every phase declares Scoop apps or unique winget ids.
 
 ## Local Contracts
 

@@ -16,8 +16,9 @@ time measured on the reference machine.
 - `—` means not measured: the package was already installed during the logged run,
   or the run was interrupted. Both are noted in the table.
 
-Scoop is the only package manager: `manifests/scoop.json` decides *what*, this
-document only reports what that ends up costing.
+Scoop is the package manager for everything it carries: `manifests/scoop.json`
+decides *what*; this document only reports what that ends up costing. LINE is
+the exception, installed from winget by the `line` phase in `manifests/phases.json`.
 
 ## Phase 1 — core-terminal
 
@@ -130,12 +131,13 @@ pulled in as Zed's installer dependency) are installed but are not in
 
 ## Not installed by Scoop
 
-Both are downloaded straight from GitHub by `install.ps1`:
+`install.ps1` downloads the first two straight from GitHub and installs LINE with winget:
 
 | Software | Where it lands | Size |
 |---|---|---|
 | `skoopub-mouse` | `%LOCALAPPDATA%\skoop\mouse` | 0.5 MB (+ Rust toolchain to build it, `-Build`) |
 | LibreScroll | `%LOCALAPPDATA%\skoop\librescoll\<tag>` | not installed on this machine, so not measured |
+| LINE (`LINE.LINE`) | winget's own install location | not measured |
 
 ## Other space the setup uses
 

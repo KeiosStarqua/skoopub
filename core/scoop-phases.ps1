@@ -13,6 +13,9 @@
     Each app in a phase is imported from its own generated manifest so its
     install time can be reported; buckets are added on the first app only, so
     the first phase does not clone buckets that only the heavy phase uses.
+    A phase may also list Winget installer ids for apps Scoop does not carry
+    (`winget install -e --id <id>`); those run after that phase's Scoop imports
+    and are skipped when `winget list --id` already finds them.
     Phase 1 failures abort; later phase failures are reported and the remaining
     phases still run, so the essentials are never lost to a slow download.
 
@@ -53,6 +56,11 @@ function Get-SkoopPhasePlan {
     $assigned = @{}
     foreach ($phase in $phases) {
         if (-not $phase.Name) { throw "A phase in $PhasesPath has no Name." }
+        # A phase without a list parses as $null, and @($null) yields one null entry,
+        # which would look like an app/id named ''. Normalize to empty arrays.
+        $phase | Add-Member -NotePropertyName Apps -NotePropertyValue @($phase.Apps | Where-Object { $_ }) -Force
+        $phase | Add-Member -NotePropertyName Buckets -NotePropertyValue @($phase.Buckets | Where-Object { $_ }) -Force
+        $phase | Add-Member -NotePropertyName Winget -NotePropertyValue @($phase.Winget | Where-Object { $_ }) -Force
         foreach ($name in @($phase.Apps)) {
             if (-not $appsByName.ContainsKey($name)) {
                 throw "Phase '$($phase.Name)' lists '$name', which is not in $ManifestPath."
@@ -65,6 +73,11 @@ function Get-SkoopPhasePlan {
         foreach ($bucketName in @($phase.Buckets)) {
             if (-not $bucketsByName.ContainsKey($bucketName)) {
                 throw "Phase '$($phase.Name)' lists bucket '$bucketName', which is not in $ManifestPath."
+            }
+        }
+        foreach ($id in @($phase.Winget)) {
+            if (-not ($id -is [string]) -or $id -notmatch '^[A-Za-z0-9._-]+$') {
+                throw "Phase '$($phase.Name)' has an invalid Winget id: '$id'."
             }
         }
     }
@@ -246,7 +259,10 @@ function Invoke-SkoopPhases {
         $timer = [System.Diagnostics.Stopwatch]::StartNew()
         $timings = @()
         if ($pending.Count -eq 0) {
-            Write-Host '    all apps already installed - skipping scoop import' -ForegroundColor DarkGray
+            # A winget-only phase has no Scoop apps, so the skip message would lie.
+            if (@($phase.Apps).Count -gt 0) {
+                Write-Host '    all apps already installed - skipping scoop import' -ForegroundColor DarkGray
+            }
             $timer.Stop()
             $timer = $null
         } else {
@@ -384,6 +400,46 @@ function Invoke-SkoopPhases {
                 }
             }
             $timer.Stop()
+        }
+
+        # Winget packages that have no Scoop manifest. `winget list --id` exits
+        # non-zero when the package is absent, which is the already-installed
+        # check without parsing winget's localized output.
+        foreach ($wingetId in @($phase.Winget)) {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $wingetOk = $true
+            $wingetError = ''
+            # winget draws progress on stderr; under the caller's Stop preference
+            # that becomes a terminating NativeCommandError.
+            $previousEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                $wingetExe = Get-Command winget -ErrorAction SilentlyContinue
+                if (-not $wingetExe) {
+                    throw 'winget not found - update App Installer from the Microsoft Store, then re-run'
+                }
+                & $wingetExe.Source list --id $wingetId --exact --accept-source-agreements *> $null
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host ('      {0} - already installed' -f $wingetId) -ForegroundColor DarkGray
+                } else {
+                    Write-Host ('      {0} - installing with winget' -f $wingetId) -ForegroundColor DarkGray
+                    & $wingetExe.Source install -e --id $wingetId --accept-package-agreements --accept-source-agreements
+                    if ($LASTEXITCODE -ne 0) {
+                        $wingetOk = $false
+                        $wingetError = "winget install exited $LASTEXITCODE"
+                    }
+                }
+            } catch {
+                $wingetOk = $false
+                $wingetError = $_.Exception.Message
+            } finally {
+                $ErrorActionPreference = $previousEap
+            }
+            $watch.Stop()
+            Write-Host ('      {0} - {1} ({2:n1}s)' -f $wingetId, $(if ($wingetOk) { 'done' } else { 'failed' }), $watch.Elapsed.TotalSeconds) -ForegroundColor DarkGray
+            if ($wingetError) { Write-Host "    $wingetError" -ForegroundColor Yellow }
+            $timings += [pscustomobject]@{ Name = $wingetId; Seconds = $watch.Elapsed.TotalSeconds; Ok = $wingetOk }
+            if (-not $wingetOk -and $exit -eq 0) { $exit = 1 }
         }
 
         if ($timings.Count -gt 0) {

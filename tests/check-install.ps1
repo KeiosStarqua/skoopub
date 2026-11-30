@@ -6,8 +6,9 @@
 .DESCRIPTION
     Asserts the things a bad edit breaks silently: every installer file parses,
     every dot-sourced helper that install.ps1 loads exists, the functions the
-    flow calls are defined, and every app in manifests/scoop.json is assigned to
-    exactly one phase. Run it after touching install.ps1 or core/setup/:
+    flow calls are defined, every app in manifests/scoop.json is assigned to
+    exactly one phase, and every phase declares Scoop apps or winget ids. Run it
+    after touching install.ps1 or core/setup/:
 
         powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\check-install.ps1
 #>
@@ -112,6 +113,17 @@ Check 'every manifests/scoop.json app is in exactly one phase' {
         Write-Host "     duplicate: $($dupes -join ', '); unknown: $($unknown -join ', '); unassigned: $($unassigned -join ', ')" -ForegroundColor Yellow
     }
     return (-not ($dupes -or $unknown -or $unassigned))
+}
+
+Check 'every phase declares Scoop apps or winget ids, with unique winget ids' {
+    $phases = @((Get-Content -Raw (Join-Path $root 'manifests\phases.json') | ConvertFrom-Json).phases)
+    $empty = @($phases | Where-Object { @($_.Apps | Where-Object { $_ }).Count -eq 0 -and @($_.Winget | Where-Object { $_ }).Count -eq 0 } | ForEach-Object { [string]$_.Name })
+    $wingetIds = @($phases | ForEach-Object { @($_.Winget) } | Where-Object { $_ })
+    $dupes = @($wingetIds | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object Name)
+    if ($empty -or $dupes) {
+        Write-Host "     empty phases: $($empty -join ', '); duplicate winget ids: $($dupes -join ', ')" -ForegroundColor Yellow
+    }
+    return (-not ($empty -or $dupes))
 }
 
 Write-Host ''
