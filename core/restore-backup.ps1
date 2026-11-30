@@ -645,6 +645,32 @@ function Restore-Vicinae {
     }
 
     $base = Join-Path $env:LOCALAPPDATA 'vicinae'
+
+    # The extension manager keeps data\node\<version>\node.exe running, so a copy
+    # of `data` fails (robocopy 8) and would abort before the key below is
+    # written: the restored database then stays encrypted with the old key and
+    # vicinae-server fatals on startup.
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -like (Join-Path $base 'data\node\*') } |
+        ForEach-Object {
+            Write-Log ("stopping vicinae node helper " + $_.ProcessId)
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+
+    Initialize-CredentialApi
+    $stageRootVicinae = Join-Path $StageRoot 'vicinae'
+    $keyFile = Join-Path (Join-Path $stageRootVicinae 'keychain') 'vicinae-master-key'
+    if (Test-Path -LiteralPath $keyFile) {
+        $masterKey = [System.IO.File]::ReadAllBytes($keyFile)
+        if ($masterKey.Length -ne 32) {
+            throw ("Vicinae master key in the snapshot has unexpected size " + $masterKey.Length + " (expected 32).")
+        }
+        # Key first, like the native crate: a partial copy must never leave the
+        # snapshot database next to a key that cannot open it.
+        Write-Log 'restore vicinae master key -> Windows Credential Manager'
+        if (-not $DryRun) { [SkoopCredential]::Write('vicinae-master-key', $masterKey) }
+    }
+
     foreach ($name in @('config', 'data', 'state')) {
         $src = Join-Path (Join-Path $StageRoot 'vicinae') $name
         if (-not (Test-Path -LiteralPath $src)) { continue }
@@ -659,17 +685,7 @@ function Restore-Vicinae {
         if (-not $DryRun) { Copy-Tree -Source $src -Destination $dest }
     }
 
-    Initialize-CredentialApi
-    $stageRootVicinae = Join-Path $StageRoot 'vicinae'
-    $keyFile = Join-Path (Join-Path $stageRootVicinae 'keychain') 'vicinae-master-key'
-    if (Test-Path -LiteralPath $keyFile) {
-        $masterKey = [System.IO.File]::ReadAllBytes($keyFile)
-        if ($masterKey.Length -ne 32) {
-            throw ("Vicinae master key in the snapshot has unexpected size " + $masterKey.Length + " (expected 32).")
-        }
-        Write-Log 'restore vicinae master key -> Windows Credential Manager'
-        if (-not $DryRun) { [SkoopCredential]::Write('vicinae-master-key', $masterKey) }
-    } else {
+    if (-not (Test-Path -LiteralPath $keyFile)) {
         Write-Log 'snapshot has no Vicinae master key (older snapshot); leaving the keychain alone'
         $dbDir = Join-Path $base 'data'
         if (-not $DryRun -and (Test-Path -LiteralPath (Join-Path $dbDir 'vicinae.db')) -and
