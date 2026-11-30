@@ -50,6 +50,14 @@ function Start-TailscaleDaemon
     # shortcut keeps Windows' notification-area identity (and icon) intact.
     # Login is interactive (tray icon or `tailscale up`), so it is left to you.
     Write-Step 'Starting Tailscale'
+    # Native first: `skoopub tailscale` stops duplicate daemons and starts the
+    # tray from the same shortcut. The steps below stay the fallback and also
+    # cover a tray the native command did not manage to start.
+    $skoopub = Get-SkoopubExe
+    if ($skoopub)
+    {
+        & $skoopub tailscale
+    }
     $appDir = $null
     foreach ($root in @($env:SCOOP, (Join-Path $env:USERPROFILE 'scoop'), (Join-Path $env:ProgramData 'scoop')))
     {

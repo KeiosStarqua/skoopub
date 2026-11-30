@@ -225,6 +225,12 @@ function Start-TailscaleTray {
     # the "Authentication Needed" notification visible.
     param([string]$AppDir)
 
+    # Native first: `skoopub tailscale` starts the tray from the same Scoop Apps
+    # shortcut; the checks below stay the fallback and still restart a tray that
+    # runs from an older versioned folder.
+    $native = Get-SkoopubExe
+    if ($native) { & $native tailscale }
+
     $wanted = if ($AppDir) { Join-Path $AppDir 'tailscale-ipn.exe' } else { $null }
     $running = @(Get-Process -Name 'tailscale-ipn' -ErrorAction SilentlyContinue)
     $stale = @()

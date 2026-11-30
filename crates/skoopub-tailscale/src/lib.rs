@@ -11,14 +11,14 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use skoopub_core::{field, find_program, path_dirs, scoop_root_with, scoop_roots};
-use skoopub_windows::{query_service, tailscaled_processes, terminate};
+use skoopub_windows::{processes_named, query_service, spawn_detached, tailscaled_processes, terminate};
 
 const TAILSCALE_HELP: &str = "\
-skoopub tailscale - sign in, tag this device, keep one tailscaled running
+skoopub tailscale - sign in, tag this device, keep one tailscaled and the tray up
 
 Usage:
-  skoopub tailscale                           stop the duplicate daemons
-  skoopub tailscale --dry-run                 report what would be stopped
+  skoopub tailscale                           stop duplicate daemons, start the tray
+  skoopub tailscale --dry-run                 report what would be stopped/started
   skoopub tailscale sign-in [--timeout <s>]   run `tailscale up --qr` and wait
   skoopub tailscale tag [--tag <tag>]         advertise an ACL tag (idempotent)
   skoopub tailscale --help
@@ -37,7 +37,12 @@ Moving Scoop to another disk leaves a second tailscaled next to the service's
 own. The two fight over the state file and DNS, so `tailscale status` reports
 NoState and tailnet names stop resolving. The service's daemon wins, then the
 one under the active Scoop root. tailscaled spawns `tailscaled /subproc`
-children for DNS: those are helpers, not daemons, and are left alone.";
+children for DNS: those are helpers, not daemons, and are left alone.
+
+The tray (tailscale-ipn.exe) is the client that stays on the IPC socket, so it
+is started from its Scoop Apps Start Menu shortcut when it is not running: the
+shortcut keeps the notification-area icon and its sign-in notification, and a
+pending login is not cancelled the moment a one-shot `tailscale` call exits.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
@@ -114,6 +119,7 @@ fn run_daemons(args: &[String]) -> Result<ExitCode, String> {
     if !dry_run {
         field("stopped", &stopped.to_string());
     }
+    field("tray", &start_tray(dry_run));
 
     let mut attention = false;
     println!();
@@ -183,6 +189,7 @@ fn sign_in(args: &[String]) -> Result<ExitCode, String> {
     }
 
     println!("==> Signing in to Tailscale (scan the QR code below)");
+    println!("    tray {}", start_tray(false));
     let _ = io::stdout().flush();
     // shortcut: the QR renders in the console the installer already runs in
     // (pwsh 7 inside Rio/Herdr); a legacy conhost CP437 window would mangle it.
@@ -413,6 +420,76 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
+/// The tray is the client that stays on the IPC socket: without it every
+/// one-shot `tailscale` call is the only client, and the login it starts is
+/// cancelled as soon as that call exits ("Tailscale is starting", NoState).
+fn start_tray(dry_run: bool) -> String {
+    if let Some(running) = processes_named("tailscale-ipn").first() {
+        return format!("already running (pid {})", running.pid);
+    }
+    // Prefer the Scoop Apps shortcut over the exe: it keeps the identity
+    // Windows uses for the notification-area icon and its sign-in notification.
+    let Some(target) = tray_shortcut().filter(|path| path.is_file()).or_else(tray_exe) else {
+        return "not installed".to_string();
+    };
+    if dry_run {
+        return format!("would start {}", target.display());
+    }
+    if let Err(err) = spawn_detached(&mut launch_command(&target)) {
+        return format!("could not start {}: {err}", target.display());
+    }
+    // The shortcut launch is asynchronous and can take seconds; report the pid
+    // when it shows up, but do not call a slow tray a failure.
+    match wait_tray(10) {
+        Some(pid) => format!("started (pid {pid}) from {}", target.display()),
+        None => format!("started from {} (tailscale-ipn is slow to appear)", target.display()),
+    }
+}
+
+/// A `.lnk` cannot be spawned directly; `start` runs it through ShellExecute.
+fn launch_command(target: &Path) -> Command {
+    let shortcut = target
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"));
+    if shortcut {
+        let mut command = Command::new("cmd");
+        command.args(["/c", "start", ""]).arg(target);
+        command
+    } else {
+        Command::new(target)
+    }
+}
+
+fn wait_tray(seconds: u64) -> Option<u32> {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    loop {
+        if let Some(found) = processes_named("tailscale-ipn").first() {
+            return Some(found.pid);
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        sleep(Duration::from_millis(250));
+    }
+}
+
+fn tray_shortcut() -> Option<PathBuf> {
+    let appdata = env::var_os("APPDATA")?;
+    Some(tray_shortcut_in(Path::new(&appdata)))
+}
+
+fn tray_shortcut_in(appdata: &Path) -> PathBuf {
+    appdata.join("Microsoft/Windows/Start Menu/Programs/Scoop Apps/Tailscale.lnk")
+}
+
+fn tray_exe() -> Option<PathBuf> {
+    scoop_roots()
+        .into_iter()
+        .map(|root| root.join("apps/tailscale/current/tailscale-ipn.exe"))
+        .find(|path| path.is_file())
+}
+
 struct Daemon {
     pid: u32,
     path: String,
@@ -534,5 +611,24 @@ mod tests {
     fn tag_prefix_is_added_once() {
         assert_eq!(with_tag_prefix("public-client"), "tag:public-client");
         assert_eq!(with_tag_prefix("tag:public-client"), "tag:public-client");
+    }
+
+    #[test]
+    fn the_tray_shortcut_is_the_scoop_apps_one() {
+        let path = tray_shortcut_in(Path::new("AppData/Roaming"));
+        assert!(path.ends_with("Start Menu/Programs/Scoop Apps/Tailscale.lnk"));
+    }
+
+    #[test]
+    fn a_shortcut_goes_through_start_and_an_exe_directly() {
+        use std::ffi::OsStr;
+        assert_eq!(
+            launch_command(Path::new("Tailscale.lnk")).get_program(),
+            OsStr::new("cmd")
+        );
+        assert_eq!(
+            launch_command(Path::new("tailscale-ipn.exe")).get_program(),
+            OsStr::new("tailscale-ipn.exe")
+        );
     }
 }

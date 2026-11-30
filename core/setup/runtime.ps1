@@ -82,6 +82,17 @@ function Ensure-SkoopubExe
     }
 }
 
+function Get-SkoopubExe
+{
+    # Native commands are used when the exe is installed; the PowerShell flow
+    # stays the fallback for a machine that has no skoopub.exe yet.
+    $found = Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { return $found.Source }
+    $cached = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (Test-Path -LiteralPath $cached) { return $cached }
+    return $null
+}
+
 function Get-SkoopReLaunchArgs
 {
     param([switch]$SkipMenu)

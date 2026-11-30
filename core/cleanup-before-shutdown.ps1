@@ -1003,11 +1003,22 @@ function Remove-OpenCodeAuth {
     }
 }
 
+function Resolve-SkoopubExe {
+    # Native commands are used when the exe is installed; the PowerShell flow
+    # stays the fallback for a machine that has no skoopub.exe yet.
+    $cmd = Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    if ($env:LOCALAPPDATA) {
+        $cached = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+        if (Test-Path -LiteralPath $cached) { return $cached }
+    }
+    return $null
+}
+
 function Resolve-TailscaleCli {
     # The official Windows installer does not add tailscale.exe to PATH.
     $cmd = Get-Command tailscale -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
-
     $candidates = @()
     if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe' }
     if (${env:ProgramFiles(x86)}) { $candidates += Join-Path ${env:ProgramFiles(x86)} 'Tailscale\tailscale.exe' }
@@ -1038,12 +1049,23 @@ function Ensure-TailscaleForBackup {
     }
     if (& $isRunning) { return $true }
 
-    Write-Log 'Tailscale is not running (NoState) - starting it from the Scoop Apps shortcut'
+    Write-Log 'Tailscale is not running (NoState) - starting the tray'
+    # Native first: `skoopub tailscale` stops duplicate daemons and starts the
+    # tray from the Scoop Apps shortcut. The Start-Process fallbacks below stay
+    # for a machine without the exe.
+    $skoopub = Resolve-SkoopubExe
+    if ($skoopub) {
+        try {
+            & $skoopub tailscale | ForEach-Object { Write-Log ('skoopub tailscale: ' + $_) }
+        } catch {
+            Write-Log ('skoopub tailscale failed: ' + $_.Exception.Message)
+        }
+    }
     $scoopRoot = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }
     $trayExe = Join-Path $scoopRoot 'apps\tailscale\current\tailscale-ipn.exe'
     $shortcut = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Windows\Start Menu\Programs\Scoop Apps\Tailscale.lnk'
-    $started = $false
-    if (Test-Path -LiteralPath $shortcut) {
+    $started = [bool](Get-Process -Name 'tailscale-ipn' -ErrorAction SilentlyContinue)
+    if (-not $started -and (Test-Path -LiteralPath $shortcut)) {
         try {
             Start-Process -FilePath $shortcut
             Write-Log 'started the Tailscale tray from its Scoop Apps shortcut'
