@@ -9,6 +9,7 @@ mod lz4;
 mod policy;
 mod profiles;
 mod recovery;
+mod reinstall;
 mod session_view;
 mod sessions;
 
@@ -22,6 +23,9 @@ Usage:
   skoopub firefox repair [--dry-run]           repoint stale shell classes
   skoopub firefox repair-profiles [--dry-run]  open the restored profile after a restore
   skoopub firefox policy [--no-backup]         deploy the enterprise policy, set as default
+  skoopub firefox reinstall [--script <restore-backup.ps1>] [--stamp <s>] [--user <u>]
+                            [--no-restore] [--no-start]
+                                               reinstall the pinned build, restore the profile
   skoopub firefox --help
 
 Firefox stores the open windows, tabs and tab groups in mozLz4 session files.
@@ -36,7 +40,13 @@ brings profiles.ini and installs.ini from another install: their Install
 entries name profiles that are not here, so Firefox creates a fresh empty
 profile instead of opening the restored one (no logins, no extensions). The
 profiles whose folder is missing are dropped, one restored profile becomes the
-default and every Install entry points at it. Close Firefox first.";
+default and every Install entry points at it. Close Firefox first.
+
+reinstall is the native apps/firefox/reinstall.ps1: it stops Firefox, uninstalls
+the Scoop package and its leftover tree, installs the version pinned in
+manifests/scoop.json, deploys the policy, restores the newest profile snapshot
+(core/restore-backup.ps1 -Only firefox), repairs the profile selection and
+starts Firefox. Back up first: the restore overwrites the profiles.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     if args.is_empty() || args.iter().any(|arg| arg == "-h" || arg == "--help") {
@@ -45,6 +55,9 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     if args[0] == "policy" {
         return policy::run(&args[1..]);
+    }
+    if args[0] == "reinstall" {
+        return reinstall::run(&args[1..]);
     }
     if args[0] == "repair-profiles" {
         if let Some(bad) = args[1..].iter().find(|arg| arg.as_str() != "--dry-run") {

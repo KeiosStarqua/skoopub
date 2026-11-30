@@ -133,6 +133,7 @@ name = "skoopub-firefox"
 version = "0.8.15"
 dependencies = [
  "skoopub-core",
+ "skoopub-windows",
 ]
 
 [[package]]
