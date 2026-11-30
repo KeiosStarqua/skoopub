@@ -358,22 +358,13 @@ function Wait-TailscaleSignIn {
     param([string]$Cli, [int]$TimeoutSeconds = 600, [switch]$WatchProcess)
     $deadline = if ($TimeoutSeconds -gt 0) { (Get-Date).AddSeconds($TimeoutSeconds) } else { $null }
     $nextReport = (Get-Date).AddSeconds(20)
-    # Rio takes a moment to launch pwsh and then tailscale.exe. Without this
-    # grace period the first poll saw no `up --qr` process and reported failure
-    # while the QR window was still opening.
-    $signInGrace = (Get-Date).AddSeconds(15)
-    $seenSignIn = $false
     while ($true) {
         if (Test-TailscaleConnected $Cli) { return $true }
-        if ($WatchProcess) {
-            if (Test-TailscaleSignInProcess) {
-                $seenSignIn = $true
-            } elseif ($seenSignIn -or (Get-Date) -ge $signInGrace) {
-                # The QR window exited (cancelled or failed). Give the backend a
-                # moment, then stop instead of waiting out the whole timeout.
-                Start-Sleep -Seconds 5
-                return (Test-TailscaleConnected $Cli)
-            }
+        if ($WatchProcess -and -not (Test-TailscaleSignInProcess)) {
+            # The QR window exited (cancelled or failed). Give the backend a
+            # moment, then stop instead of waiting out the whole timeout.
+            Start-Sleep -Seconds 5
+            return (Test-TailscaleConnected $Cli)
         }
         if ($deadline -and (Get-Date) -ge $deadline) { return $false }
         if ((Get-Date) -ge $nextReport) {
