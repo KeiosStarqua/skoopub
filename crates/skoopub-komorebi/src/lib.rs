@@ -6,6 +6,9 @@
 //! `initial_workspace_rules` only place a window when Komorebi first manages it;
 //! a window opened before Komorebi started stays on whatever workspace it was
 //! created on until the rules are enforced.
+//!
+//! A start is verified with `komorebic state`, never with the process list: the
+//! process exists while its socket is dead, and a second instance exits at once.
 
 use std::env;
 use std::fs;
@@ -15,7 +18,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs, scoop_roots};
-use skoopub_windows::{local_stamp, processes_named, spawn_detached, terminate};
+use skoopub_windows::{local_stamp, processes_named, spawn_detached_silent, terminate};
 
 /// The repo's config files, so a piped install needs no checkout on disk.
 const WHKDRC: &[u8] = include_bytes!("../../../apps/komorebi/whkdrc");
@@ -34,6 +37,10 @@ running and otherwise applies the config with `komorebic replace-configuration`,
 then runs `komorebic enforce-workspace-rules` so already-open windows move into
 the workspaces the rules assign them. whkd is started, and restarted when the
 hotkeys changed or --restart is given.
+
+A start counts only when `komorebic state` answers: the process list lies for a
+second instance and for a daemon whose socket is dead (that one is restarted).
+When it does not come up apply exits 1 and names the command to debug it.
 
 The Rio/Firefox column watcher and the taskbar auto-hide stay in
 apps/komorebi/configure.ps1 and set-taskbar-autohide.ps1.";
@@ -87,24 +94,44 @@ fn apply(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    if processes_named("komorebi.exe").is_empty() {
-        start_komorebi(&config);
-    } else if !config.is_file() {
-        println!("  {} is missing - Komorebi not reconfigured", config.display());
-    } else {
-        println!("  applying {}", config.display());
-        run_komorebic(&["replace-configuration", &config.display().to_string()]);
+    let mut running = !processes_named("komorebi.exe").is_empty();
+    if running && !daemon_responds() {
+        // A killed or doubled start leaves the process alive behind a socket
+        // that refuses connections, so the process list alone is not health.
+        println!("  Komorebi is running but not answering - restarting it");
+        for process in processes_named("komorebi.exe") {
+            terminate(process.pid);
+        }
+        sleep(Duration::from_millis(500));
+        running = false;
     }
 
-    // Runs on a fresh start too: windows that existed before Komorebi managed
-    // them keep their old workspace until the rules are enforced.
-    if !processes_named("komorebi.exe").is_empty() {
+    if running {
+        if config.is_file() {
+            println!("  applying {}", config.display());
+            run_komorebic(&["replace-configuration", &config.display().to_string()]);
+        } else {
+            println!("  {} is missing - Komorebi not reconfigured", config.display());
+        }
+    } else {
+        start_komorebi(&config);
+    }
+
+    let up = daemon_responds();
+    if up {
+        // Runs on a fresh start too: windows that existed before Komorebi managed
+        // them keep their old workspace until the rules are enforced.
         println!("  moving open windows into their workspaces");
         run_komorebic(&["enforce-workspace-rules"]);
     }
 
     ensure_whkd(hotkeys_changed, restart, &whkdrc);
-    Ok(ExitCode::SUCCESS)
+    if up {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        println!("  Komorebi is not running - tiling and hotkeys stay inactive");
+        Ok(ExitCode::FAILURE)
+    }
 }
 
 fn start_komorebi(config: &Path) {
@@ -114,21 +141,44 @@ fn start_komorebi(config: &Path) {
     };
     // Start komorebi.exe directly: `komorebic start` has no --ffm and would
     // leave native X-Mouse on, which steals focus from YASB popups.
-    let mut command = Command::new(exe);
-    command.arg("--ffm");
+    let mut args = vec!["--ffm".to_string()];
     if config.is_file() {
-        command.arg("-c").arg(config);
+        args.push("-c".to_string());
+        args.push(config.display().to_string());
     }
-    match spawn_detached(&mut command) {
-        Ok(_) => {
-            sleep(Duration::from_millis(900));
-            if processes_named("komorebi.exe").is_empty() {
-                println!("  Komorebi did not stay running - check its log");
-            } else {
-                println!("  started Komorebi with --ffm (managed windows only)");
-            }
+    if let Err(err) = spawn_detached_silent(&exe, &args) {
+        println!("  cannot start Komorebi: {err}");
+        return;
+    }
+
+    // Binding the socket takes ~1.5 s, so wait for the daemon itself rather
+    // than for the process: a second instance exits and a dead socket stays up.
+    for _ in 0..20 {
+        sleep(Duration::from_millis(500));
+        if daemon_responds() {
+            println!("  started Komorebi with --ffm (managed windows only)");
+            return;
         }
-        Err(err) => println!("  cannot start Komorebi: {err}"),
+        if processes_named("komorebi.exe").is_empty() {
+            break;
+        }
+    }
+    println!(
+        "  Komorebi did not answer - run `komorebi --ffm -c {}` in a console to see why",
+        config.display()
+    );
+}
+
+/// The daemon's own liveness check. Without `komorebic` (an old install) the
+/// process list is all there is.
+fn daemon_responds() -> bool {
+    match tool("komorebic") {
+        Some(exe) => Command::new(exe)
+            .arg("state")
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false),
+        None => !processes_named("komorebi.exe").is_empty(),
     }
 }
 
@@ -146,8 +196,7 @@ fn ensure_whkd(hotkeys_changed: bool, restart: bool, whkdrc: &Path) {
             println!("  whkd not found - hotkeys are not active");
             return;
         };
-        let mut command = Command::new(exe);
-        match spawn_detached(&mut command) {
+        match spawn_detached_silent(&exe, &[]) {
             Ok(_) => {
                 sleep(Duration::from_secs(1));
                 println!("  starting whkd");

@@ -103,6 +103,38 @@ struct SystemTime {
 }
 
 #[cfg(windows)]
+#[repr(C)]
+struct StartupInfoW {
+    cb: u32,
+    reserved: *mut u16,
+    desktop: *mut u16,
+    title: *mut u16,
+    x: u32,
+    y: u32,
+    x_size: u32,
+    y_size: u32,
+    x_chars: u32,
+    y_chars: u32,
+    fill_attribute: u32,
+    flags: u32,
+    show_window: u16,
+    reserved2: u16,
+    reserved2_ptr: *mut u8,
+    stdin: Handle,
+    stdout: Handle,
+    stderr: Handle,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct ProcessInformation {
+    process: Handle,
+    thread: Handle,
+    process_id: u32,
+    thread_id: u32,
+}
+
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetLocalTime(time: *mut SystemTime);
@@ -118,6 +150,18 @@ extern "system" {
     ) -> i32;
     fn TerminateProcess(process: Handle, code: u32) -> i32;
     fn CloseHandle(handle: Handle) -> i32;
+    fn CreateProcessW(
+        application: *const u16,
+        command_line: *mut u16,
+        process_attributes: *mut c_void,
+        thread_attributes: *mut c_void,
+        inherit_handles: i32,
+        creation_flags: u32,
+        environment: *mut c_void,
+        current_directory: *const u16,
+        startup_info: *mut StartupInfoW,
+        process_information: *mut ProcessInformation,
+    ) -> i32;
 }
 
 #[cfg(windows)]
@@ -355,6 +399,89 @@ pub fn spawn_detached(command: &mut std::process::Command) -> Result<u32, String
     use std::os::windows::process::CommandExt;
     command.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
     command
+        .spawn()
+        .map(|child| child.id())
+        .map_err(|err| err.to_string())
+}
+
+/// `spawn_detached` for a daemon: the child inherits none of our handles, so a
+/// caller that captures this process's output is not held open until the
+/// daemon exits (`Command::spawn` always passes the caller's handles on).
+#[cfg(windows)]
+pub fn spawn_detached_silent(exe: &std::path::Path, args: &[String]) -> Result<u32, String> {
+    let wide = |text: &str| -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    };
+    let application = wide(&exe.to_string_lossy());
+    let mut line = quote_arg(&exe.to_string_lossy());
+    for arg in args {
+        line.push(' ');
+        line.push_str(&quote_arg(arg));
+    }
+    let mut line = wide(&line);
+    let mut startup: StartupInfoW = unsafe { std::mem::zeroed() };
+    startup.cb = std::mem::size_of::<StartupInfoW>() as u32;
+    let mut process: ProcessInformation = unsafe { std::mem::zeroed() };
+    let created = unsafe {
+        CreateProcessW(
+            application.as_ptr(),
+            line.as_mut_ptr(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            0,
+            DETACHED_PROCESS | CREATE_NO_WINDOW,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            &mut startup,
+            &mut process,
+        )
+    };
+    if created == 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    let pid = process.process_id;
+    unsafe {
+        CloseHandle(process.thread);
+        CloseHandle(process.process);
+    }
+    Ok(pid)
+}
+
+/// A `CreateProcessW` command line quotes an argument only when it needs it,
+/// doubling backslashes that precede the closing quote.
+#[cfg(windows)]
+fn quote_arg(arg: &str) -> String {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_string();
+    }
+    let mut quoted = String::from("\"");
+    let mut backslashes = 0;
+    for c in arg.chars() {
+        match c {
+            '\\' => {
+                backslashes += 1;
+                quoted.push(c);
+            }
+            '"' => {
+                quoted.extend(std::iter::repeat('\\').take(backslashes + 1));
+                quoted.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                backslashes = 0;
+                quoted.push(c);
+            }
+        }
+    }
+    quoted.extend(std::iter::repeat('\\').take(backslashes));
+    quoted.push('"');
+    quoted
+}
+
+#[cfg(not(windows))]
+pub fn spawn_detached_silent(exe: &std::path::Path, args: &[String]) -> Result<u32, String> {
+    std::process::Command::new(exe)
+        .args(args)
         .spawn()
         .map(|child| child.id())
         .map_err(|err| err.to_string())
