@@ -20,52 +20,33 @@ and automated workspace recovery — rebuilt from one repository on any machine.
 
 ## Quick start
 
-One command in PowerShell — no admin required:
+On a machine you are authorized to configure, paste this one line in PowerShell (Windows
+PowerShell 5.1 or PowerShell 7). No admin rights and no prior setup:
 
 ```powershell
-irm https://raw.githubusercontent.com/KeiosStarqua/skoopub/main/install.ps1 | iex
+Set-ExecutionPolicy Bypass -Scope Process -Force; irm https://raw.githubusercontent.com/KeiosStarqua/skoopub/main/install.ps1 | iex
 ```
 
-Or from a clone:
-
-```powershell
-git clone https://github.com/KeiosStarqua/skoopub.git
-cd skoopub
-.\install.ps1
-```
+`-Scope Process` lifts script restrictions for this PowerShell session only — the command writes
+no persistent execution-policy setting. The installer dot-sources its helper scripts in that same
+session and starts its PowerShell 7 continuation with its own bypass, so the whole flow runs
+under the temporary policy.
 
 **Requirements:** Windows 10/11 or Server 2016+, PowerShell 5.1+, internet access.
 
 > [!WARNING]
-> The piped command executes downloaded code. The installer changes system settings and,
-> with Tailscale connected, can restore credentials (SSH key, GitHub, OpenCode, Firefox logins).
-> Run it only on machines you own or are allowed to provision. Read the full
+> The command executes downloaded code. The installer changes system settings and, with Tailscale
+> connected, can restore credentials (SSH key, GitHub, OpenCode, Firefox logins). Run it only on
+> machines you own or are allowed to provision. Read the full
 > [security and trust model](docs/SECURITY.md).
 
-A bare `.\install.ps1` runs the full setup without asking. `-Menu` opens the optional selector,
+If Group Policy enforces an execution policy, this command cannot override it; Skoopub does not
+attempt to defeat administrator-enforced policy — ask the machine owner instead. Execution policy
+is a guard, not a security boundary; only run scripts you trust.
+
+A bare install runs the full setup without asking. `-Menu` opens the optional selector,
 `-EssentialsOnly` stops after the terminal and Tailscale, and `--help` lists every option.
 Details and scenarios: [Quick start](docs/QUICKSTART.md).
-
-### On a locked-down / public PC
-
-Group Policy can lock execution policy so `Set-ExecutionPolicy` (even `Bypass`) is ignored.
-The install still runs: pipe the script **as text** into `iex`. Execution policy applies to
-`.ps1` files, not to commands typed or piped into the shell, so this always bypasses the block —
-no admin rights and no policy change needed.
-
-One block to copy — use whichever line fits, the other is a comment:
-
-```powershell
-# From the internet:
-irm https://raw.githubusercontent.com/KeiosStarqua/skoopub/main/install.ps1 | iex
-
-# From a clone instead (comment the line above, uncomment this one):
-# Get-Content .\install.ps1 -Raw | iex
-```
-
-Both feed the script straight to `Invoke-Expression`. Execution policy is a convenience guard,
-not a security boundary — it does not make untrusted code safe. Only run scripts you trust;
-see [SECURITY.md](docs/SECURITY.md).
 
 ## Command center
 
