@@ -46,6 +46,27 @@ A bare `.\install.ps1` runs the full setup without asking. `-Menu` opens the opt
 `-EssentialsOnly` stops after the terminal and Tailscale, and `--help` lists every option.
 Details and scenarios: [Quick start](docs/QUICKSTART.md).
 
+### If scripts are blocked
+
+Windows may refuse to run `.ps1` files with *"running scripts is disabled on this system"*.
+Paste this once in PowerShell to allow scripts for your user (no admin needed), then run the
+install command above:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Bypass -Force
+Get-ExecutionPolicy -Scope CurrentUser   # should print: Bypass
+```
+
+The installer itself sets `RemoteSigned` on later runs; this block opts all the way out.
+To restore the default afterwards:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Restricted -Force
+```
+
+Execution policy is a convenience guard, not a security boundary — it does not make untrusted
+code safe. Only run scripts you trust; see [SECURITY.md](docs/SECURITY.md).
+
 ## Command center
 
 <details open>
