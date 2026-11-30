@@ -59,6 +59,7 @@
             "Apps": [
                 "vscode",
                 "zed",
+                "opencode-desktop",
                 "lazygit",
                 "rustup",
                 "mingw",

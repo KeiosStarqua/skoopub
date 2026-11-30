@@ -145,7 +145,7 @@ Buckets: `main`, `extras`, `nerd-fonts` (Scoop Nerd Fonts), `zeldrisho` (communi
 Apps — `main`: git, pwsh, herdr, herdr-core, 7zip, charm-gum, nu, btop-lhm, mise, uv, ripgrep, fd, bat, fzf, jq,
 gh, less, starship, clink, delta, zoxide, atuin, rustup, mingw, bun, cursor-cli,
 opencode.
-Apps — `extras`: firefox, vscode, lazygit, sharex, tailscale, zed, grok-bot, pear-desktop, vicinae, chatgpt,
+Apps — `extras`: firefox, vscode, lazygit, sharex, tailscale, zed, opencode-desktop (OpenCode's desktop app, next to the `main` `opencode` CLI), grok-bot, pear-desktop, vicinae, chatgpt,
 blender, yasb (YASB Windows taskbar replacement), komorebi (tiling window manager),
 whkd (hotkey daemon for komorebi), rio / alacritty / wezterm (the three GPU-accelerated terminals, all installed in phase 1),
 ollama-full (local LLM CLI + daemon/tray app; the `main` bucket's `ollama` is CLI-only).

@@ -79,6 +79,7 @@ CLI tools, prompt and history search.
 |---|---|---|---|---|
 | `vscode` | extras | Visual Studio Code | 1088.5 MB | 29.2 s |
 | `zed` | extras | Zed editor (auto-update off) | 256.5 MB | 38.8 s |
+| `opencode-desktop` | extras | OpenCode desktop app (GUI for the `opencode` CLI) | 879.2 MB | — (not in the logged run) |
 | `lazygit` | extras | Terminal git UI | 20.4 MB | 1.8 s |
 | `rustup` | main | Rust toolchain (GNU default) | 12.2 MB | 78.5 s |
 | `mingw` | main | MinGW-w64 GCC (Rust GNU target, `kbots` build) | 752.8 MB | 87.9 s |
@@ -114,7 +115,7 @@ are downloaded — pull those yourself into `%USERPROFILE%\.ollama`.
 
 | Measure | Value |
 |---|---|
-| Packages from `manifests/scoop.json` | 50 |
+| Packages from `manifests/scoop.json` | 51 |
 | Installed size, all packages | ≈ 13.5 GB |
 | Installed size, without `ollama-full` | ≈ 9.6 GB |
 | Phase 1 wall time (warm) | 34.6 s |

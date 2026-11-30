@@ -80,7 +80,7 @@ jq, less, btop-lhm, mise, uv, gh, opencode, cursor-cli.
 
 ## Phase 4 — `editors`
 
-vscode, zed, lazygit, rustup, mingw, bun.
+vscode, zed, opencode-desktop, lazygit, rustup, mingw, bun.
 
 ## Phase 5 — `apps` (`unikey` is skipped when it is already installed)
 
