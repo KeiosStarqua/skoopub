@@ -7,6 +7,7 @@ apps/yasb/yasb.log
 
 # Local agent skills (installed from private catalogs, never publish)
 .agents/
+.serena/
 
 # OS / editor noise
 .DS_Store
