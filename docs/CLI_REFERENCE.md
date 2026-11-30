@@ -135,11 +135,12 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   replaces the taskbar, tiling and workspaces, so it cannot run beside
   Komorebi/whkd/YASB. `seelen` installs extras/seelen-ui with Scoop on first use,
   stops Komorebi/whkd/YASB, removes their Skoop Startup shortcuts, registers
-  Skoop Seelen and starts it. `komorebi` stops Seelen, removes its shortcut,
-  re-registers the Komorebi/YASB shortcuts, auto-hides the Windows taskbar and
-  re-runs `skoopub komorebi apply` + `skoopub yasb deploy`. Nothing is
-  uninstalled and install.ps1 keeps Komorebi + YASB as the fresh-machine
-  default; `--no-start` only changes what starts at the next sign-in.
+  Skoop Seelen, auto-hides the Windows taskbar and starts it. `komorebi` stops
+  Seelen, removes its shortcut, re-registers the Komorebi/YASB shortcuts,
+  auto-hides the Windows taskbar and re-runs `skoopub komorebi apply` +
+  `skoopub yasb deploy`. Nothing is uninstalled and install.ps1 keeps Komorebi +
+  YASB as the fresh-machine default; `--no-start` only changes what starts at
+  the next sign-in.
 - Clears wallpaper-change policies (NoChangingWallPaper, NoDispBackgroundPage
   and a forced Wallpaper/WallpaperStyle value) for the current user and, when
   elevated, machine-wide, then sets a desktop wallpaper from the cloned

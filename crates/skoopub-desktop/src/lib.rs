@@ -32,9 +32,9 @@ Usage:
   skoopub desktop --help
 
 seelen installs extras/seelen-ui when it is not installed (--no-install skips
-that), stops Komorebi, whkd and YASB, removes their Skoop Startup shortcuts and
-registers a \"Skoop Seelen\" shortcut instead, then starts Seelen UI. Seelen draws
-its own taskbar and hides the Windows one, so the taskbar setting is left to it.
+that), stops Komorebi, whkd and YASB, removes their Skoop Startup shortcuts,
+registers a \"Skoop Seelen\" shortcut instead, auto-hides the Windows taskbar
+and starts Seelen UI (which draws its own bar in that space).
 
 komorebi stops Seelen UI and removes its shortcut, registers the Skoop Komorebi
 and Skoop YASB Startup shortcuts, auto-hides the Windows taskbar (restarting
@@ -201,6 +201,9 @@ fn switch(side: Side, args: &[String]) -> Result<ExitCode, String> {
 
     match side {
         Side::Seelen => {
+            // Seelen draws its own taskbar; hide the Windows one the same way
+            // the Komorebi side does, instead of hoping Seelen flips it in time.
+            set_taskbar_autohide();
             if let Some(exe) = &seelen {
                 start_seelen(exe);
             }
