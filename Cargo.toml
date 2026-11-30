@@ -7,7 +7,7 @@ members = ["crates/*"]
 exclude = ["apps/mouse"]
 
 [workspace.package]
-version = "0.8.8"
+version = "0.8.9"
 edition = "2021"
 
 [workspace.dependencies]

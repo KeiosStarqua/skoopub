@@ -158,7 +158,16 @@ fn switch(side: Side, args: &[String]) -> Result<ExitCode, String> {
     println!("switching the desktop shell to {}", side.label());
 
     let seelen = if matches!(side, Side::Seelen) {
-        ensure_seelen(no_install)?
+        let exe = ensure_seelen(no_install)?;
+        if exe.is_none() {
+            // Refuse before touching the other side's startup shortcuts: a
+            // machine with no shell registered at all is worse than a clear error.
+            return Err(
+                "seelen-ui.exe is not installed (drop --no-install or run `scoop install extras/seelen-ui`)"
+                    .to_string(),
+            );
+        }
+        exe
     } else {
         None
     };
@@ -192,10 +201,9 @@ fn switch(side: Side, args: &[String]) -> Result<ExitCode, String> {
 
     match side {
         Side::Seelen => {
-            let exe = seelen.ok_or(
-                "seelen-ui.exe is not installed (drop --no-install or run `scoop install extras/seelen-ui`)",
-            )?;
-            start_seelen(&exe);
+            if let Some(exe) = &seelen {
+                start_seelen(exe);
+            }
             Ok(ExitCode::SUCCESS)
         }
         Side::Komorebi => {
