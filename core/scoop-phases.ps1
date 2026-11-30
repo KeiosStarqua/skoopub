@@ -212,6 +212,9 @@ function Invoke-SkoopPhases {
         an explicit -ExcludeApps such as an existing UniKey). Apps within one
         phase are imported in parallel on PowerShell 7 (bounded by
         -ThrottleLimit); 1 means sequential, and 5.1 always runs sequentially.
+        -ResumeFrom skips every phase before the named checkpoint, so a re-run
+        continues where `skoopub state resume` left off; a name that matches no
+        phase (the '-' sentinel) skips them all.
     #>
     [CmdletBinding()]
     param(
@@ -225,7 +228,8 @@ function Invoke-SkoopPhases {
         [scriptblock]$AfterPhase,
         [string]$StopAfterPhase = '',
         [int]$ThrottleLimit = 4,
-        [switch]$RootOnly
+        [switch]$RootOnly,
+        [string]$ResumeFrom = ''
     )
 
     $plan = Get-SkoopPhasePlan -ManifestPath $ManifestPath -PhasesPath $PhasesPath
@@ -251,6 +255,15 @@ function Invoke-SkoopPhases {
 
     foreach ($phase in $plan.Phases) {
         $index++
+        # `skoopub state resume` named the first phase without a checkpoint, so
+        # everything before it already ran (a name no phase matches skips all).
+        if ($ResumeFrom) {
+            if ($phase.Name -eq $ResumeFrom) { $ResumeFrom = '' }
+            else {
+                Write-Host ('    {0} - checkpointed, skipping' -f $phase.Name) -ForegroundColor DarkGray
+                continue
+            }
+        }
         $label = if ($phase.Description) { '{0} - {1}' -f $phase.Name, $phase.Description } else { [string]$phase.Name }
         Write-Host ('==> Phase {0}/{1}: {2}' -f $index, $plan.Phases.Count, $label) -ForegroundColor Cyan
 

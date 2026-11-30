@@ -343,7 +343,40 @@ Ensure-SkoopubExe
 # phase: phase 1 is the terminal + Herdr TUI, phase 2 installs and signs in to
 # Tailscale, and the heavy downloads come last. The per-phase manifests are
 # generated at run time so scoop.json stays the single source of truth.
+#
+# `skoopub state` owns the checkpoints: each finished phase is recorded with
+# `state mark --step <phase>` in %LOCALAPPDATA%\skoop\state.json, and
+# `state resume --phases` names the first phase without one. A pwsh handoff, a
+# crash or a re-run after a finished install therefore continues at that phase
+# instead of importing it again. An empty answer with a state file present means
+# every phase is checkpointed, so resume lands on a name no phase matches.
+$stateExe = Get-SkoopubExe
+$resumeFrom = ''
+$stateFile = Join-Path $env:LOCALAPPDATA 'skoop\state.json'
+if ($stateExe)
+{
+    try
+    {
+        $resumeFrom = ((& $stateExe state resume --phases $phasesManifest) | Out-String).Trim()
+    } catch
+    {
+        Write-Host "    state resume failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+    if ($resumeFrom)
+    {
+        Write-Ok "resuming at phase: $resumeFrom"
+        # Phase 1's callback is where pwsh normally takes over; when it is
+        # already checkpointed, do it here or the run stays on Windows PowerShell.
+        $null = Invoke-PwshReLaunch -SkipMenu
+    } elseif (Test-Path -LiteralPath $stateFile)
+    {
+        $resumeFrom = '-'
+        Write-Ok 'every phase is checkpointed - skipping the phase imports'
+    }
+}
+
 $phaseResult = Invoke-SkoopPhases -Scoop $scoop -ManifestPath $manifest -PhasesPath $phasesManifest `
+    -ResumeFrom $resumeFrom `
     -ExcludeApps $(if ($skipUniKey)
     { @('unikey') 
     } else
@@ -361,6 +394,9 @@ $phaseResult = Invoke-SkoopPhases -Scoop $scoop -ManifestPath $manifest -PhasesP
     {
         'core-terminal'
         {
+            # Checkpoint before the handoff below exits this process: the child
+            # would otherwise repeat phase 1 and its one-time setup.
+            if ($stateExe) { $null = & $stateExe state mark --step $phase.Name }
             # pwsh now exists (phase 1 installs it), so the rest of the run moves
             # to a Herdr tab (or a separate pwsh window) and this process exits.
             # Bring Rio/Herdr up first when a tab handoff is planned, otherwise
@@ -381,6 +417,9 @@ $phaseResult = Invoke-SkoopPhases -Scoop $scoop -ManifestPath $manifest -PhasesP
             Invoke-TailscaleSetup
         }
     }
+    # Only a phase whose callback finished is checkpointed, so a failed sign-in
+    # or restore is retried on the next run (core-terminal marked itself above).
+    if ($stateExe -and $phase.Name -ne 'core-terminal') { $null = & $stateExe state mark --step $phase.Name }
 }
 
 if ($EssentialsOnly)
