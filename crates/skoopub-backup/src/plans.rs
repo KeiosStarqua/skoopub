@@ -167,6 +167,11 @@ fn matches_any(patterns: &[&str], name: &str) -> bool {
     patterns.iter().any(|p| wildcard(p, name))
 }
 
+/// The same matcher, shared with the storage auth wipe's `auth.*.json` rule.
+pub(crate) fn wildcard_match(pattern: &str, name: &str) -> bool {
+    wildcard(pattern, name)
+}
+
 fn wildcard(pattern: &str, name: &str) -> bool {
     let p = pattern.as_bytes();
     let n = name.as_bytes();

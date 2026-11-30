@@ -3,14 +3,16 @@
     Run the Firefox/Vicinae/Atuin/Pear Desktop/OpenCode backup and auth cleanup on shutdown only when the last one is old.
 
 .DESCRIPTION
-    Used as the scheduled-task action for SkoopCleanupOnShutdown. If a successful
-    cleanup finished within -MaxAgeMinutes (default 10), it does nothing, so a
-    recent manual cleanup is not repeated during shutdown. Otherwise it runs
-    core/cleanup-before-shutdown.ps1. Every decision is appended to
-    %LOCALAPPDATA%\skoop\backup\shutdown-guard.log for debugging.
+    Used as the scheduled-task action for SkoopCleanupOnShutdown when the task was
+    registered before skoopub.exe existed. It delegates to the native
+    `skoopub backup cleanup` command (which owns the last-cleanup check) when the
+    exe resolves, and otherwise skips the work when a successful cleanup finished
+    within -MaxAgeMinutes (default 10) or runs core/cleanup-before-shutdown.ps1.
+    Every decision is appended to %LOCALAPPDATA%\skoop\backup\shutdown-guard.log
+    for debugging.
 
 .PARAMETER User
-    SSH user forwarded to the cleanup script. Defaults to $env:SKOOP_BACKUP_USER.
+    SSH user forwarded to the cleanup command. Defaults to $env:SKOOP_BACKUP_USER.
 
 .PARAMETER MaxAgeMinutes
     Skip cleanup when the last successful one is younger than this (default 10).
@@ -19,7 +21,8 @@
     Ignore the timestamp and always run cleanup.
 
 .PARAMETER CleanupPath
-    Cleanup script (defaults to cleanup-before-shutdown.ps1 next to this file).
+    PowerShell cleanup script used when skoopub.exe is missing (defaults to
+    cleanup-before-shutdown.ps1 next to this file).
 
 .EXAMPLE
     .\core\shutdown-cleanup-guard.ps1 -User keios
@@ -48,6 +51,32 @@ function Write-GuardLog {
 }
 
 Write-GuardLog ("shutdown guard triggered; maxAge=" + $MaxAgeMinutes + "min, force=" + $Force)
+
+# The native command owns the snapshots, the upload, the wipe and the
+# last-cleanup check; this script only has to hand it the same flags. The
+# PowerShell cleanup below stays for a machine without skoopub.exe.
+$skoopubExe = $null
+$skoopubCommand = Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($skoopubCommand) {
+    $skoopubExe = $skoopubCommand.Source
+} elseif ($env:LOCALAPPDATA) {
+    $cached = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (Test-Path -LiteralPath $cached) { $skoopubExe = $cached }
+}
+if ($skoopubExe) {
+    $nativeArgs = 'backup cleanup --max-age-minutes ' + $MaxAgeMinutes
+    if ($User) { $nativeArgs += ' --user "' + $User + '"' }
+    if ($Force) { $nativeArgs += ' --force' }
+    Write-GuardLog ('native cleanup: ' + $skoopubExe + ' ' + $nativeArgs)
+    # cmd /c merges stderr so PS 5.1 does not turn a warning into a terminating
+    # NativeCommandError under $ErrorActionPreference = 'Stop'.
+    $output = & cmd /c ('"' + $skoopubExe + '" ' + $nativeArgs + ' 2>&1') | Out-String
+    foreach ($entry in @($output -split '\r?\n' | Where-Object { $_.Trim() })) {
+        Write-GuardLog ('cleanup: ' + $entry.Trim())
+    }
+    Write-GuardLog ('cleanup finished with exit code ' + $LASTEXITCODE)
+    return
+}
 
 if (-not $Force -and (Test-Path -LiteralPath $markerPath)) {
     try {

@@ -51,18 +51,45 @@ pub fn remote_snapshot_dir(app: App, stamp: &str, remote_base: &str) -> String {
     )
 }
 
-fn quote_args(args: &[&str]) -> String {
-    args.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ")
+/// `<remote home>/<remote path>/<stamp>/<folder>` with POSIX separators. The
+/// runtime layer passes this as one `ssh` argument, so no local quoting.
+pub fn upload_dir(remote_home: &str, remote_path: &str, stamp: &str, folder: &str) -> String {
+    format!(
+        "{}/{}/{stamp}/{folder}",
+        remote_home.trim_end_matches('/'),
+        remote_path.trim_matches('/')
+    )
+}
+
+/// The argv the runtime layer spawns: flags, then the peer. Rendering it as a
+/// string is only for the log lines above.
+pub fn ssh_argv(peer: &str) -> Vec<String> {
+    let mut args: Vec<String> = SSH_FLAGS.iter().map(|s| s.to_string()).collect();
+    args.push(peer.to_string());
+    args
+}
+
+pub fn scp_argv() -> Vec<String> {
+    SCP_FLAGS.iter().map(|s| s.to_string()).collect()
+}
+
+fn quote_args<I, S>(args: I) -> String
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter()
+        .map(|a| format!("\"{}\"", a.as_ref()))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn ssh_prefix(peer: &str) -> String {
-    let mut args: Vec<&str> = SSH_FLAGS.to_vec();
-    args.push(peer);
-    format!("ssh {}", quote_args(&args))
+    format!("ssh {}", quote_args(ssh_argv(peer)))
 }
 
 fn scp_prefix() -> String {
-    format!("scp {}", quote_args(&SCP_FLAGS))
+    format!("scp {}", quote_args(scp_argv()))
 }
 
 /// The documented tar stream. `Download` is the restore side
@@ -209,5 +236,37 @@ mod tests {
         let got = ssh_tar_command(App::Ssh, STAMP, PEER, HOME, Direction::Download);
         assert_eq!(got.matches("\"keios@acer-ubuntu\"").count(), 1);
         assert_eq!(got.matches("\"cd '").count(), 1);
+    }
+
+    #[test]
+    fn upload_dir_joins_the_snapshot_path_with_posix_separators() {
+        assert_eq!(
+            upload_dir("/home/keios/", "skoop-backups/firefox", STAMP, "firefox"),
+            "/home/keios/skoop-backups/firefox/2026-11-29-120000/firefox"
+        );
+        assert_eq!(
+            upload_dir("/home/keios", "/skoop-backups/custom/", STAMP, "custom-foo"),
+            "/home/keios/skoop-backups/custom/2026-11-29-120000/custom-foo"
+        );
+        assert_eq!(
+            ssh_argv(PEER),
+            vec![
+                "-n",
+                "-o",
+                "StrictHostKeyChecking=accept-new",
+                "-o",
+                "ConnectTimeout=10",
+                "-o",
+                "LogLevel=ERROR",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ServerAliveInterval=15",
+                "-o",
+                "ServerAliveCountMax=3",
+                PEER,
+            ]
+        );
+        assert_eq!(scp_argv().len(), 8);
     }
 }

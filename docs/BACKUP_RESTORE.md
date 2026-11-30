@@ -18,7 +18,7 @@ Each app gets its own timestamp, so a failed upload never mixes snapshots.
 
 ## Shutdown cleanup
 
-`core/install-shutdown-hook.ps1` registers the per-user `SkoopCleanupOnShutdown` task; `core/cleanup-before-shutdown.ps1` runs on shutdown/logoff:
+`core/install-shutdown-hook.ps1` registers the per-user `SkoopCleanupOnShutdown` task, which runs `skoopub backup cleanup --user <ssh-user> --max-age-minutes 10`; `core/shutdown-cleanup-guard.ps1` delegates to the same command and `core/cleanup-before-shutdown.ps1` is the fallback when no `skoopub.exe` resolves. On shutdown/logoff it:
 
 1. Starts Tailscale when needed and waits for the remote host to resolve.
 2. Stages and uploads each snapshot, verifies the upload, then removes the local copy's secrets.
@@ -35,6 +35,7 @@ Controls:
 | `-BackupPath <path>` | Stage an extra file/directory as `custom-<name>` |
 | `-WipeStorageAuth` | Also remove auth/token files under the second-disk Scoop persist folder |
 
+The same switches exist in kebab-case on the native command (`skoopub backup cleanup --help`: `--dry-run`, `--backup-only`, `--no-ssh`, `--no-pear`, `--no-opencode`, `--backup-path`, `--wipe-storage-auth`, `--max-age-minutes`); the guard script and the shutdown task use it when `skoopub.exe` resolves.
 `-User` / `SKOOP_BACKUP_USER` selects the SSH user; `install.ps1` caches it in `%LOCALAPPDATA%\skoop\backup-user`, so unattended runs need no prompt. `skoop-cleanup` in a managed shell runs the same script.
 
 **Limit:** a crash, power loss or hard reset skips the task. The shutdown hook is a convenience, not a guarantee; keep anything irreplaceable in the remote backup or a separate backup.

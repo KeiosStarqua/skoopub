@@ -1,9 +1,11 @@
 //! Backup/restore logic ported from `core/cleanup-before-shutdown.ps1` and
 //! `core/restore-backup.ps1`: the seven snapshot layouts, their staging and
 //! restore path plans, newest-stamp selection, marker names and the ssh/tar
-//! transfer command strings. `plan`/`newest` are pure; `restore` runs the
-//! PowerShell snapshot copy per app with the markers and the Firefox close.
+//! transfer command strings. `plan`/`newest` are pure; `cleanup` is the native
+//! shutdown backup + sign-in wipe; `restore` runs the PowerShell snapshot copy
+//! per app with the markers and the Firefox close.
 
+mod cleanup;
 mod plans;
 mod remote;
 mod restore;
@@ -207,13 +209,15 @@ pub fn backup_user_path(base: &Path) -> PathBuf {
 }
 
 const HELP: &str = "\
-skoopub backup - snapshot planning and the once-per-machine restore
+skoopub backup - snapshot planning, the shutdown cleanup and the restore
 
 Usage: skoopub backup <command> [app|all]
 
 Commands:
   plan [app|all]   print staged sources and restore destinations
   newest <app>     print the newest snapshot stamp under ~/skoop-backups
+  cleanup          back up Firefox/Vicinae/Atuin/Pear/OpenCode/SSH/repos and wipe
+                   local sign-ins (see `skoopub backup cleanup --help`)
   restore          run core/restore-backup.ps1 with the restore markers
                    (see `skoopub backup restore --help`)
   --help           show this help
@@ -235,7 +239,7 @@ fn apps_from_args(args: &[String]) -> Result<Vec<App>, String> {
         .collect()
 }
 
-fn read_firefox_profiles(paths: &LocalPaths) -> Vec<PathBuf> {
+pub(crate) fn read_firefox_profiles(paths: &LocalPaths) -> Vec<PathBuf> {
     let base = paths.firefox_base();
     match fs::read_to_string(base.join("profiles.ini")) {
         Ok(text) => firefox_profile_dirs(&text, &base),
@@ -312,6 +316,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         }
         "restore" => restore::run(&args[1..]),
+        "cleanup" => cleanup::run(&args[1..]),
         other => {
             eprintln!("skoopub backup: unknown command '{other}'\n{HELP}");
             Ok(code(2))

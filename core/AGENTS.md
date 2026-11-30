@@ -10,7 +10,7 @@ Shared orchestration for both bootstraps and for the per-app scripts: Scoop phas
 - `scoop-phases.ps1` - validates `manifests/phases.json`, imports buckets and apps per phase, installs the phase's `Winget` ids, verifies each install. `Get-SkoopInstalledApps` asks `skoopub scoop installed` when the exe resolves and keeps the directory scan for `-RootOnly`.
 - `storage/` - `select.ps1`, the NTFS volume picker and `skoopub` root resolver.
 - `set-dark-mode.ps1` - single place for the OS theme.
-- `cleanup-before-shutdown.ps1`, `install-shutdown-hook.ps1`, `shutdown-cleanup-guard.ps1` - the per-user shutdown backup and wipe.
+- `cleanup-before-shutdown.ps1`, `install-shutdown-hook.ps1`, `shutdown-cleanup-guard.ps1` - the per-user shutdown backup and wipe: the hook registers `skoopub backup cleanup --user <u> --max-age-minutes <n>` and the guard delegates to it when the exe resolves; `cleanup-before-shutdown.ps1` is the fallback implementation for a machine without the exe.
 - `restore-backup.ps1` - standalone snapshot restore companion.
 - `register-repos.ps1` - refreshes `manifests/repos.json` from `~/repos`.
 - `collect-environment-notes.ps1`, `setup/` - environment capture and the split installer helpers.

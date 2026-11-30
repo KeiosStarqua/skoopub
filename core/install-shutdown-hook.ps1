@@ -4,9 +4,11 @@
 
 .DESCRIPTION
     Triggers on Windows event 1074 (shutdown initiated) in the System log and, when
-    available, 4647 (logoff) in the Security log. The action runs
+    available, 4647 (logoff) in the Security log. The action runs the native
+    `skoopub backup cleanup` command (same flags as the guard: --user,
+    --max-age-minutes, --force) when skoopub.exe resolves; otherwise it runs
     core/shutdown-cleanup-guard.ps1, which skips the work when a full cleanup
-    already finished within -MaxAgeMinutes; otherwise it runs
+    already finished within -MaxAgeMinutes and otherwise runs
     core/cleanup-before-shutdown.ps1 with -User. Nothing is changed until the
     remote backup verifies.
 
@@ -19,7 +21,8 @@
     Scheduled task name (default 'SkoopCleanupOnShutdown').
 
 .PARAMETER ScriptPath
-    Guard script to run (defaults to shutdown-cleanup-guard.ps1 next to this file).
+    Force the PowerShell guard instead of the native command (defaults to
+    shutdown-cleanup-guard.ps1 next to this file).
 
 .PARAMETER MaxAgeMinutes
     Skip cleanup when the last successful run is younger than this (default 10).
@@ -48,6 +51,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$nativeExe = $null
+if (-not $PSBoundParameters.ContainsKey('ScriptPath')) {
+    $command = Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command) {
+        $nativeExe = $command.Source
+    } elseif ($env:LOCALAPPDATA) {
+        $cached = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+        if (Test-Path -LiteralPath $cached) { $nativeExe = $cached }
+    }
+}
 if (-not $ScriptPath) { $ScriptPath = Join-Path $PSScriptRoot 'shutdown-cleanup-guard.ps1' }
 
 if ($Remove) {
@@ -61,13 +74,13 @@ if ($Remove) {
     return
 }
 
-if (-not (Test-Path -LiteralPath $ScriptPath)) {
-    throw "Cleanup script not found: $ScriptPath"
-}
 if (-not $User -or -not $User.Trim()) {
     throw 'SSH user is required. Pass -User <name> or set $env:SKOOP_BACKUP_USER.'
 }
 $User = $User.Trim()
+if (-not $nativeExe -and -not (Test-Path -LiteralPath $ScriptPath)) {
+    throw "Cleanup script not found: $ScriptPath"
+}
 
 function New-EventTrigger {
     param([string] $LogName, [string] $EventId)
@@ -90,9 +103,17 @@ try {
 
 $powershell = (Get-Command powershell.exe -ErrorAction SilentlyContinue).Source
 if (-not $powershell) { $powershell = (Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe') }
-$arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $ScriptPath + '" -User "' + $User + '" -MaxAgeMinutes ' + $MaxAgeMinutes
-if ($Force) { $arguments += ' -Force' }
-$action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments
+if ($nativeExe) {
+    $arguments = 'backup cleanup --user "' + $User + '" --max-age-minutes ' + $MaxAgeMinutes
+    if ($Force) { $arguments += ' --force' }
+    $action = New-ScheduledTaskAction -Execute $nativeExe -Argument $arguments
+    $runner = $nativeExe + ' backup cleanup'
+} else {
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $ScriptPath + '" -User "' + $User + '" -MaxAgeMinutes ' + $MaxAgeMinutes
+    if ($Force) { $arguments += ' -Force' }
+    $action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments
+    $runner = $ScriptPath
+}
 
 $account = $env:USERDOMAIN + '\' + $env:USERNAME
 $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
@@ -103,5 +124,5 @@ $settings = New-ScheduledTaskSettingsSet `
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers `
     -Principal $principal -Settings $settings -Force | Out-Null
 
-Write-Host "Registered '$TaskName': runs shutdown-cleanup-guard.ps1 -User $User on shutdown/logoff (skip when last cleanup < $MaxAgeMinutes min old)." -ForegroundColor Green
-Write-Host 'Note: a shutdown can terminate the task before a slow upload finishes; the script deletes auth only after the backup verifies.' -ForegroundColor Yellow
+Write-Host "Registered '$TaskName': runs $runner -User $User on shutdown/logoff (skip when last cleanup < $MaxAgeMinutes min old)." -ForegroundColor Green
+Write-Host 'Note: a shutdown can terminate the task before a slow upload finishes; auth is removed only after the backup verifies.' -ForegroundColor Yellow
