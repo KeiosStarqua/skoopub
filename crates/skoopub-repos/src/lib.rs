@@ -376,10 +376,12 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
             println!("  DRYRUN: git {}", args.join(" "));
             continue;
         }
-        let status = Command::new(&git)
+        let mut child = Command::new(&git)
             .args(&args)
-            .status()
+            .spawn()
             .map_err(|err| format!("could not start git: {err}"))?;
+        let status = skoopub_core::progress::wait(&mut child, &repo.name)
+            .map_err(|err| format!("could not wait for git: {err}"))?;
         if !status.success() || target_state(&repos_dir, &repo.name) != TargetState::GitCheckout {
             println!("  clone failed for {} (non-fatal)", repo.name);
         } else {

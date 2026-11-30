@@ -132,7 +132,7 @@ fn setup(args: &[String]) -> Result<ExitCode, String> {
             return Ok(ExitCode::SUCCESS);
         }
         println!("logging in: gh auth login (follow the prompts)");
-        let status = Command::new(&gh)
+        let mut child = Command::new(&gh)
             .args([
                 "auth",
                 "login",
@@ -143,8 +143,10 @@ fn setup(args: &[String]) -> Result<ExitCode, String> {
                 "--skip-ssh-key",
                 "-c",
             ])
-            .status()
+            .spawn()
             .map_err(|err| format!("could not start {}: {err}", gh.display()))?;
+        let status = skoopub_core::progress::wait(&mut child, "gh auth login")
+            .map_err(|err| format!("could not wait for gh auth login: {err}"))?;
         if !status.success() {
             return Err(format!(
                 "gh auth login failed (exit {})",
@@ -158,10 +160,12 @@ fn setup(args: &[String]) -> Result<ExitCode, String> {
         .unwrap_or_else(|| "(token)".to_string());
     field("account", &account);
 
-    let status = Command::new(&gh)
+    let mut child = Command::new(&gh)
         .args(["auth", "setup-git"])
-        .status()
+        .spawn()
         .map_err(|err| format!("could not start {}: {err}", gh.display()))?;
+    let status = skoopub_core::progress::wait(&mut child, "gh auth setup-git")
+        .map_err(|err| format!("could not wait for gh auth setup-git: {err}"))?;
     if !status.success() {
         return Err(format!(
             "gh auth setup-git failed (exit {})",

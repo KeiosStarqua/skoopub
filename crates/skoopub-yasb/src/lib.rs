@@ -301,7 +301,13 @@ fn clone_repo(target: &Path, log: &mut Log) -> bool {
     } else {
         command.stdout(Stdio::inherit()).stderr(Stdio::inherit());
     }
-    match command.status() {
+    let waited = command
+        .spawn()
+        .map_err(|err| err.to_string())
+        .and_then(|mut child| {
+            skoopub_core::progress::wait(&mut child, "wallpapers").map_err(|err| err.to_string())
+        });
+    match waited {
         Ok(status) if status.success() => true,
         Ok(status) => {
             log.say(&format!("git clone failed ({status})"));

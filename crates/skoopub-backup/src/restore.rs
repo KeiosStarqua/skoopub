@@ -198,7 +198,7 @@ fn restore(options: &Options) -> ExitCode {
             failed_mandatory |= *mandatory;
             continue;
         };
-        let status = child.wait();
+        let status = skoopub_core::progress::wait(child, &format!("{} restore", app.label()));
         if matches!(status, Ok(status) if status.success()) {
             write_marker(*app);
             println!("    {} restore finished", app.label());

@@ -15,7 +15,7 @@ CI and run on a public Windows PC with no Rust installed.
 Parent owns the workspace manifest, version, release profile and tag rules.
 
 - `skoopub-cli` - `main.rs`, clap owns the command list, help, version and dispatch; each command crate keeps its own flags and `--help` text. The only `[[bin]]`.
-- `skoopub-core` - Scoop root discovery, `find_program`, `field`, `VERSION`.
+- `skoopub-core` - Scoop root discovery, `find_program`, `field`, `VERSION` and `progress`: `wait` prints an elapsed line every 2 s while a child runs, `bytes` formats the one `N% (x / y MB, z MB/s)` stream line. Every long Rust command reports through these two helpers.
 - `skoopub-windows` - the only crate with `unsafe`: process/service inspection, WinHTTP `http_get`, `spawn_detached` (inherits the caller's handles), `spawn_detached_silent` (raw `CreateProcessW`, no inheritance - for a daemon whose caller may capture output), `local_stamp`; plus `volumes` (fixed NTFS discovery), `registry` (safe string/DWORD access, uninstall lookup), `shortcut` (COM `.lnk` create/read), `system` (elevation, `WM_SETTINGCHANGE`, wallpaper), `archive` (SHA-256 and zip extraction) and `shell` (My Documents). Every Win32 call is `cfg(windows)` with a portable stub so the workspace tests off Windows.
 - `skoopub-doctor` - `doctor`: OS, tools on PATH, TEMP write probe.
 - `skoopub-sharex` - `sharex --no-printscreen`; owns `apps/sharex/hotkeys.template.json` via `include_str!`.
@@ -44,6 +44,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 ## Local Contracts
 
 - Dependency direction: `cli` → feature crates → `core` / `windows`. No library may depend on `skoopub-cli`, and no circular dependencies.
+- A command that waits over two seconds reports through `skoopub_core::progress::wait` (child process) or `progress::bytes` (byte stream); do not leave a blocking `.status()`/`.wait()` silent.
 - Each command crate exposes `pub fn run(args: &[String]) -> Result<ExitCode, String>`; `doctor` exposes `pub fn run() -> ExitCode`. Everything else stays private or `pub(crate)`.
 - Exit codes are behaviour: `0` ok, `1` a check failed, `2` bad usage. Keep messages and help text byte-identical when refactoring.
 - `unsafe`, Win32 `extern "system"` bindings and `#[repr(C)]` structs belong in `skoopub-windows` only.

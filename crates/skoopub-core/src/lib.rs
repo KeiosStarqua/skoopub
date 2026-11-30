@@ -6,6 +6,8 @@ use std::path::PathBuf;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+pub mod progress;
+
 const PATHEXT: [&str; 5] = ["", ".exe", ".cmd", ".bat", ".ps1"];
 
 /// The roots to consider, in the order that decides a winner: an explicit

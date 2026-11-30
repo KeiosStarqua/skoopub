@@ -97,13 +97,15 @@ fn repair(args: &[String]) -> Result<ExitCode, String> {
         println!("installing {name}");
         // The shim is a .cmd, so it needs cmd /c. Pass the path as its own
         // argument: a pre-quoted string reaches cmd as literal `\"...\"`.
-        let status = Command::new("cmd")
+        let mut child = Command::new("cmd")
             .arg("/c")
             .arg(&scoop)
             .arg("install")
             .arg(name)
-            .status()
+            .spawn()
             .map_err(|err| format!("could not start {}: {err}", scoop.display()))?;
+        let status = skoopub_core::progress::wait(&mut child, name)
+            .map_err(|err| format!("could not wait for {name}: {err}"))?;
         if !status.success() {
             println!("{name}: scoop install failed");
             failed += 1;
@@ -276,13 +278,15 @@ fn install(args: &[String]) -> Result<ExitCode, String> {
     println!("installing {spec}");
     // The shim is a .cmd, so it needs cmd /c. Pass the path as its own
     // argument: a pre-quoted string reaches cmd as literal `\"...\"`.
-    let status = Command::new("cmd")
+    let mut child = Command::new("cmd")
         .arg("/c")
         .arg(&provider.shim)
         .arg("install")
         .arg(&spec)
-        .status()
+        .spawn()
         .map_err(|err| format!("could not start {}: {err}", provider.shim.display()))?;
+    let status = skoopub_core::progress::wait(&mut child, &spec)
+        .map_err(|err| format!("could not wait for {spec}: {err}"))?;
     if status.success() {
         Ok(ExitCode::SUCCESS)
     } else {
@@ -301,10 +305,12 @@ fn invoke(args: &[String]) -> Result<ExitCode, String> {
     ];
     let program = find_program(&args[0], &dirs)
         .ok_or_else(|| format!("{} is not installed in {}", args[0], provider.root.display()))?;
-    let status = Command::new(&program)
+    let mut child = Command::new(&program)
         .args(&args[1..])
-        .status()
+        .spawn()
         .map_err(|err| format!("could not start {}: {err}", program.display()))?;
+    let status = skoopub_core::progress::wait(&mut child, &args[0])
+        .map_err(|err| format!("could not wait for {}: {err}", args[0]))?;
     Ok(if status.success() {
         ExitCode::SUCCESS
     } else {

@@ -151,12 +151,14 @@ fn scoop_shim(root: &Path) -> Option<PathBuf> {
 
 fn scoop(shim: &Path, args: &[&str]) -> Result<(), String> {
     // The shim is a .cmd, so it needs cmd /c.
-    let status = Command::new("cmd")
+    let mut child = Command::new("cmd")
         .arg("/c")
         .arg(shim)
         .args(args)
-        .status()
+        .spawn()
         .map_err(|err| format!("could not start {}: {err}", shim.display()))?;
+    let status = skoopub_core::progress::wait(&mut child, &format!("scoop {}", args.join(" ")))
+        .map_err(|err| format!("could not wait for scoop: {err}"))?;
     if status.success() {
         Ok(())
     } else {

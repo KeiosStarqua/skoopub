@@ -141,6 +141,12 @@ fn stream(tar: &Path, local: &Path, peer: &str, dir: &str, log: &Log) -> Result<
         .map(|name| name.to_string_lossy().to_string())
         .ok_or_else(|| format!("{} has no folder name", local.display()))?;
     let total = dir_size(local);
+    log.line(format!(
+        "stream command: tar -czf - -C \"{}\" {} | ssh {} tar -xzf - -C '{dir}'",
+        parent.display(),
+        leaf,
+        ssh_argv(peer).join(" ")
+    ));
 
     let mut producer = Command::new(tar)
         .arg("-czf")
@@ -170,30 +176,13 @@ fn stream(tar: &Path, local: &Path, peer: &str, dir: &str, log: &Log) -> Result<
 
     let started = Instant::now();
     let mut last = Instant::now();
-    let mut last_percent = u64::MAX;
+    let label = format!("{leaf} upload");
     let pumped = pump(source, sink, |sent| {
         if last.elapsed() < Duration::from_secs(2) {
             return;
         }
         last = Instant::now();
-        let elapsed = started.elapsed().as_secs_f64().max(1.0);
-        let megabytes = sent as f64 / 1_048_576.0;
-        if total > 0 {
-            let percent = ((sent * 100) / total.max(1)).min(99);
-            if percent != last_percent {
-                last_percent = percent;
-                log.line(format!(
-                    "{leaf} upload: {percent}% ({megabytes:.1} / {:.1} MB, {:.1} MB/s)",
-                    total as f64 / 1_048_576.0,
-                    megabytes / elapsed
-                ));
-            }
-        } else {
-            log.line(format!(
-                "{leaf} upload: {megabytes:.1} MB ({:.1} MB/s)",
-                megabytes / elapsed
-            ));
-        }
+        log.line(skoopub_core::progress::bytes(&label, sent, total, started));
     });
 
     let produced = producer.wait_with_output();

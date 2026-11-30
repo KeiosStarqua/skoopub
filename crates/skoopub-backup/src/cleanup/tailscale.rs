@@ -129,7 +129,9 @@ pub(crate) fn ensure(target_host: &str, log: &Log) -> bool {
         return false;
     }
 
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(90);
+    let mut last = started;
     loop {
         if running(&cli) && resolves(target_host) {
             log.line(format!("Tailscale is running and {target_host} resolves"));
@@ -137,6 +139,13 @@ pub(crate) fn ensure(target_host: &str, log: &Log) -> bool {
         }
         if Instant::now() >= deadline {
             break;
+        }
+        if last.elapsed() >= Duration::from_secs(2) {
+            last = Instant::now();
+            log.line(format!(
+                "waiting for Tailscale: {}s",
+                started.elapsed().as_secs()
+            ));
         }
         sleep(Duration::from_secs(3));
     }

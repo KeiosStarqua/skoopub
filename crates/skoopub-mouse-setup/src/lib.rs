@@ -170,7 +170,7 @@ fn build_locally(target: &Path, version_file: &Path) -> Result<ExitCode, String>
     println!("==> building {manifest} (x86_64-pc-windows-gnu)");
     let previous_toolchain = env::var("RUSTUP_TOOLCHAIN").ok();
     env::set_var("RUSTUP_TOOLCHAIN", "stable-x86_64-pc-windows-gnu");
-    let status = Command::new(&cargo)
+    let spawn = Command::new(&cargo)
         .args([
             "build",
             "--release",
@@ -179,12 +179,14 @@ fn build_locally(target: &Path, version_file: &Path) -> Result<ExitCode, String>
             "--manifest-path",
             manifest,
         ])
-        .status();
+        .spawn();
     match previous_toolchain {
         Some(toolchain) => env::set_var("RUSTUP_TOOLCHAIN", toolchain),
         None => env::remove_var("RUSTUP_TOOLCHAIN"),
     }
-    let status = status.map_err(|err| format!("could not start cargo: {err}"))?;
+    let mut child = spawn.map_err(|err| format!("could not start cargo: {err}"))?;
+    let status = skoopub_core::progress::wait(&mut child, "cargo build")
+        .map_err(|err| format!("could not wait for cargo: {err}"))?;
     if !status.success() {
         return fail(&format!("cargo build failed with exit {status}"));
     }
