@@ -40,6 +40,11 @@ const IID_IPERSISTFILE: Guid = Guid {
     data4: [0xC0, 0, 0, 0, 0, 0, 0, 0x46],
 };
 
+/// `IPersistFile` slots after the ten `IPersist`/`IUnknown` entries:
+/// Save is 6; calling 5 (Load) on a fresh link returns ERROR_FILE_NOT_FOUND.
+const IPERSISTFILE_LOAD: usize = 5;
+const IPERSISTFILE_SAVE: usize = 6;
+
 #[cfg(windows)]
 #[link(name = "ole32")]
 extern "system" {
@@ -149,7 +154,7 @@ pub fn create_shortcut(
         let file = ComGuard { ptr: persist };
         unsafe {
             let save: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32 =
-                std::mem::transmute(slot(persist, 5));
+                std::mem::transmute(slot(persist, IPERSISTFILE_SAVE));
             let hr = save(persist, wide(&path.to_string_lossy()).as_ptr(), 1);
             if hr != 0 {
                 return Err(format!("IPersistFile::Save: HRESULT {hr:#x}"));
@@ -196,7 +201,7 @@ pub fn shortcut_target(path: &Path) -> Option<String> {
     let file = ComGuard { ptr: persist };
     unsafe {
         let load: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32 =
-            std::mem::transmute(slot(persist, 4));
+            std::mem::transmute(slot(persist, IPERSISTFILE_LOAD));
         if load(persist, wide(&path.to_string_lossy()).as_ptr(), 0) != 0 {
             return None;
         }
@@ -294,4 +299,27 @@ pub fn unblock_file(path: &Path) -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn unblock_file(_path: &Path) -> Result<(), String> {
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn create_then_read_a_shortcut() {
+        let dir = std::env::temp_dir().join(format!("skoopub-lnk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("target.exe");
+        std::fs::write(&target, b"x").unwrap();
+        let link = dir.join("probe.lnk");
+
+        create_shortcut(&link, &target, "args", &dir, "probe", 7).unwrap();
+        assert_eq!(
+            shortcut_target(&link).as_deref(),
+            Some(target.to_string_lossy().as_ref())
+        );
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

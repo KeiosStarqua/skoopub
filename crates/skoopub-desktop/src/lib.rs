@@ -235,10 +235,8 @@ fn ensure_seelen(no_install: bool) -> Result<Option<PathBuf>, String> {
     // The shim is a .cmd, so it needs cmd /c.
     let status = Command::new("cmd")
         .arg("/c")
-        .arg(format!(
-            "\"{}\" install extras/seelen-ui",
-            provider.shim.display()
-        ))
+        .arg(&provider.shim)
+        .args(["install", "extras/seelen-ui"])
         .status()
         .map_err(|err| format!("could not start {}: {err}", provider.shim.display()))?;
     if !status.success() {

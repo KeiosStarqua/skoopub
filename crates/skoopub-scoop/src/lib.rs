@@ -95,11 +95,13 @@ fn repair(args: &[String]) -> Result<ExitCode, String> {
             continue;
         }
         println!("installing {name}");
-        // The shim is a .cmd, so it needs cmd /c; Scoop purges the broken tree
-        // itself and a failed install is reported, never hidden.
+        // The shim is a .cmd, so it needs cmd /c. Pass the path as its own
+        // argument: a pre-quoted string reaches cmd as literal `\"...\"`.
         let status = Command::new("cmd")
             .arg("/c")
-            .arg(format!("\"{}\" install {}", scoop.display(), name))
+            .arg(&scoop)
+            .arg("install")
+            .arg(name)
             .status()
             .map_err(|err| format!("could not start {}: {err}", scoop.display()))?;
         if !status.success() {
@@ -272,10 +274,13 @@ fn install(args: &[String]) -> Result<ExitCode, String> {
     }
     let provider = detect().ok_or("scoop.cmd not found in the Scoop roots or on PATH")?;
     println!("installing {spec}");
-    // The shim is a .cmd, so it needs cmd /c. A failed install is reported.
+    // The shim is a .cmd, so it needs cmd /c. Pass the path as its own
+    // argument: a pre-quoted string reaches cmd as literal `\"...\"`.
     let status = Command::new("cmd")
         .arg("/c")
-        .arg(format!("\"{}\" install {}", provider.shim.display(), spec))
+        .arg(&provider.shim)
+        .arg("install")
+        .arg(&spec)
         .status()
         .map_err(|err| format!("could not start {}: {err}", provider.shim.display()))?;
     if status.success() {
