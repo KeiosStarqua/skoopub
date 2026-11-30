@@ -605,6 +605,8 @@ if (Get-Command rustup -ErrorAction SilentlyContinue)
 # The pre-phase call is the main path; this one covers a machine that could not
 # download or build earlier, so the next run starts on the native engine.
 Ensure-SkoopubExe
+# Pick up an exe this retry just produced, so the steps below use it too.
+$skoopubExe = Get-SkoopubExe
 
 # --- 12. Let ShareX own the PrtSc key ---------------------------------------
 if ($skoopubExe -or (Test-Path $sharexFix))
