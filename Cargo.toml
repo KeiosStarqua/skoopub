@@ -7,13 +7,14 @@ members = ["crates/*"]
 exclude = ["apps/mouse"]
 
 [workspace.package]
-version = "0.8.7"
+version = "0.8.8"
 edition = "2021"
 
 [workspace.dependencies]
 skoopub-backup = { path = "crates/skoopub-backup" }
 skoopub-default = { path = "crates/skoopub-default" }
 skoopub-core = { path = "crates/skoopub-core" }
+skoopub-desktop = { path = "crates/skoopub-desktop" }
 skoopub-windows = { path = "crates/skoopub-windows" }
 skoopub-firefox = { path = "crates/skoopub-firefox" }
 skoopub-scoop = { path = "crates/skoopub-scoop" }

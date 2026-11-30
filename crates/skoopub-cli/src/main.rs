@@ -11,6 +11,7 @@ use skoopub_core::VERSION;
 const COMMANDS: &[(&str, &str)] = &[
     ("backup", "snapshot layout, plan and newest-stamp lookup for backup/restore"),
     ("default", "make a browser the Windows default through the Settings UI"),
+    ("desktop", "switch between Seelen UI and Komorebi + YASB"),
     ("engine", "DAG scheduler for install steps (library; --help only)"),
     ("firefox", "back up and restore the open tabs and tab groups"),
     ("gh", "is gh logged in, from its own config (no network)"),
@@ -99,6 +100,7 @@ fn run() -> Result<ExitCode, String> {
         "doctor" => Ok(skoopub_doctor::run()),
         "scoop" => skoopub_scoop::run(&rest),
         "default" => skoopub_default::run(&rest),
+        "desktop" => skoopub_desktop::run(&rest),
         "engine" => skoopub_engine::run(&rest),
         "sharex" => skoopub_sharex::run(&rest),
         "state" => skoopub_state::run(&rest),

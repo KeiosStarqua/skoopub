@@ -14,6 +14,7 @@ clap = { workspace = true }
 skoopub-backup = { workspace = true }
 skoopub-core = { workspace = true }
 skoopub-default = { workspace = true }
+skoopub-desktop = { workspace = true }
 skoopub-doctor = { workspace = true }
 skoopub-engine = { workspace = true }
 skoopub-firefox = { workspace = true }

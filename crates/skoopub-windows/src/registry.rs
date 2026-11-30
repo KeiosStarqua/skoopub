@@ -11,6 +11,7 @@ pub const HKEY_LOCAL_MACHINE: HKEY = 0x8000_0002usize as HKEY;
 const KEY_READ: u32 = 0x0002_0019;
 const KEY_WRITE: u32 = 0x0002_0006;
 const REG_SZ: u32 = 1;
+const REG_BINARY: u32 = 3;
 const REG_DWORD: u32 = 4;
 const ERROR_SUCCESS: i32 = 0;
 const ERROR_FILE_NOT_FOUND: i32 = 2;
@@ -262,6 +263,80 @@ impl RegKey {
                     REG_DWORD,
                     bytes.as_ptr(),
                     bytes.len() as u32,
+                )
+            };
+            if status == ERROR_SUCCESS {
+                Ok(())
+            } else {
+                Err(format!("cannot write {name}: Windows error {status}"))
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (name, value);
+            Err("registry access is Windows only".to_string())
+        }
+    }
+
+    /// A `REG_BINARY` value, e.g. the Explorer taskbar's `StuckRects3\Settings`.
+    pub fn binary(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        #[cfg(windows)]
+        {
+            let name_w = wide(name);
+            let mut kind = 0u32;
+            let mut len = 0u32;
+            let status = unsafe {
+                RegQueryValueExW(
+                    self.0,
+                    name_w.as_ptr(),
+                    std::ptr::null_mut(),
+                    &mut kind,
+                    std::ptr::null_mut(),
+                    &mut len,
+                )
+            };
+            if status == ERROR_FILE_NOT_FOUND {
+                return Ok(None);
+            }
+            if status != ERROR_SUCCESS || kind != REG_BINARY {
+                return Err(format!("cannot read {name}: Windows error {status}"));
+            }
+            let mut bytes = vec![0u8; len as usize];
+            let status = unsafe {
+                RegQueryValueExW(
+                    self.0,
+                    name_w.as_ptr(),
+                    std::ptr::null_mut(),
+                    &mut kind,
+                    bytes.as_mut_ptr(),
+                    &mut len,
+                )
+            };
+            if status != ERROR_SUCCESS {
+                return Err(format!("cannot read {name}: Windows error {status}"));
+            }
+            bytes.truncate(len as usize);
+            Ok(Some(bytes))
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = name;
+            Err("registry access is Windows only".to_string())
+        }
+    }
+
+    pub fn set_binary(&self, name: &str, value: &[u8]) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            let name_w = wide(name);
+            let status = unsafe {
+                RegSetValueExW(
+                    self.0,
+                    name_w.as_ptr(),
+                    0,
+                    REG_BINARY,
+                    value.as_ptr(),
+                    value.len() as u32,
                 )
             };
             if status == ERROR_SUCCESS {

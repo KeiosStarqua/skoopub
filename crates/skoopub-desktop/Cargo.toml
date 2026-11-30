@@ -1,0 +1,11 @@
+[package]
+name = "skoopub-desktop"
+version.workspace = true
+edition.workspace = true
+description = "Switch the desktop shell between Seelen UI and Komorebi + YASB"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-scoop = { workspace = true }
+skoopub-windows = { workspace = true }

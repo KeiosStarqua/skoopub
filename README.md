@@ -100,6 +100,8 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 | Re-apply Rio | `.\apps\rio\configure.ps1` |
 | Reload tiling + hotkeys | `.\apps\komorebi\configure.ps1 -Restart` |
 | Reload the status bar | `.\apps\yasb\configure.ps1 -Restart` |
+| Switch to Seelen UI | `.\skoopub.ps1 desktop seelen` |
+| Switch back to Komorebi + YASB | `.\skoopub.ps1 desktop komorebi` |
 | Re-apply UniKey | `.\apps\unikey\configure.ps1` |
 | Set dark mode | `.\core\set-dark-mode.ps1` |
 | Connect a tailnet machine in Herdr | `.\apps\herdr\setup-ssh.ps1` |
@@ -141,7 +143,7 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 - **Fast bootstrap** — the terminal, PowerShell 7 and Herdr land before the heavy downloads.
 - **Smart storage** — the installer picks a healthy disk, persists it and migrates Scoop when asked.
 - **Terminal-first shell** — Rio, Herdr, Nushell, zoxide, Atuin, Starship and fzf wired together.
-- **Managed desktop** — Komorebi tiling, YASB bar, Vicinae launcher, themes and wallpapers.
+- **Managed desktop** — Komorebi tiling, YASB bar, Vicinae launcher, themes and wallpapers; `skoopub desktop seelen` swaps the whole shell for Seelen UI and `skoopub desktop komorebi` swaps back.
 - **Reproducible dev toolchain** — Rust, Bun, uv, mise, Zed, VS Code and AI coding tools.
 - **Workspace recovery** — app state and credentials are snapshotted remotely and restored on a new PC.
 - **Session lifecycle** — sign-ins are cleared on shutdown only after the backup is verified.
@@ -177,7 +179,7 @@ failure handling are in [INSTALL_ORDER.md](INSTALL_ORDER.md); the layout is in
 | Toolchains | Rust, MinGW, Bun, uv, mise |
 | AI engineering | OpenCode, Cursor CLI, Ollama, kbots |
 | Networking | Tailscale, GitHub CLI |
-| Desktop | Komorebi, whkd, YASB |
+| Desktop | Komorebi, whkd, YASB (or Seelen UI via `skoopub desktop seelen`) |
 | Productivity | ShareX, Firefox, UniKey, marimo |
 | Communication | LINE (winget) |
 | Media | Pear Desktop, cava, Blender |
