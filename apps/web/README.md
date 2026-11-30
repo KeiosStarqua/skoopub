@@ -15,4 +15,4 @@ Mở thẳng `apps\web\index.html` bằng trình duyệt, hoặc chạy `python 
 
 - **Tên thương hiệu**: dòng `var BRAND = "NetSeat";` trong `<script>` ở `<head>` của `index.html` (mọi chỗ khác tự cập nhật; nếu JavaScript bị tắt, HTML vẫn có sẵn chữ `NetSeat`).
 - **Email liên hệ**: `hello@example.com` trong thẻ `<form action="mailto:...">` và ở footer.
-- **Form endpoint**: comment `FORM ENDPOINT` ngay trên thẻ `<form>` hướng dẫn thay bằng `action="https://formspree.io/f/XXXXXXXX"` và bỏ `enctype`.
+- **Form endpoint**: đặt `var FORM_ENDPOINT = "https://formspree.io/f/XXXXXXXX";` trong `<script>` ở `<head>` để nhận yêu cầu trực tiếp, không cần ứng dụng email. Để trống thì form giữ `mailto:` như cũ. Giữ nguyên tên các trường; cách này không thêm cookie hay analytics.

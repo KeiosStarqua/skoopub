@@ -9,7 +9,7 @@ One directory per managed application, holding that application's scripts, repo-
 - `apps/<app>/` - everything specific to that app: `configure.ps1`, `setup.ps1`, `verify.ps1`, `uninstall.ps1`, templates and helpers.
 - `apps/mouse/` - Rust wheel diagnostics source and its CLI wrapper.
 - `apps/net-agent/` - standalone Rust crate (`net-agent.exe`): café hardware + LAN seat collection; its own `[workspace]` and a `rust-toolchain.toml` pinned to the GNU toolchain, so the root workspace and `crates/` stay untouched.
-- `apps/web/` - static consent landing page for the café agent; single `index.html`, no build step, no tracking.
+- `apps/web/` - static consent landing page for the café agent; single `index.html`, no build step, no tracking; the form posts to a configurable `FORM_ENDPOINT` (mailto fallback when empty).
 - `apps/yasb/`, `apps/komorebi/`, `apps/rio/`, `apps/zed/`, `apps/starship/` - repo-managed configs deployed to `%APPDATA%` / `%LOCALAPPDATA%` / `~`.
 
 ## Local Contracts
