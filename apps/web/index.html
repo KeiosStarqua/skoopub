@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giám sát máy trạm cho quán net — đồng ý trước khi cài đặt</title>
+<meta name="description" content="Phần mềm giám sát máy trạm cho quán net: báo cáo máy nào đang bật, cấu hình và tình trạng quán. Chỉ cài sau khi chủ quán đồng ý bằng văn bản.">
+<meta name="color-scheme" content="dark">
+<!-- Phosphor Icons (bộ icon duy nhất của trang). URL gốc chỉ trả về JS loader,
+     nên trỏ thẳng tới stylesheet regular của cùng package trên unpkg. -->
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
+<style>
+  :root{
+    --bg:#0b0f14;
+    --panel:#121a23;
+    --panel-2:#0e151d;
+    --line:#26333f;
+    --text:#e9eff7;
+    --muted:#a9b7c6;
+    --accent:#5eead4;
+    --accent-ink:#04211d;
+    --danger:#fca5a5;
+    --ok:#5eead4;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:17px;
+    line-height:1.6;
+  }
+  img,svg{max-width:100%}
+  a{color:#8fd8ff;text-decoration-thickness:1px;text-underline-offset:3px}
+  a:hover{color:#bfe9ff}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+  .skip{
+    position:absolute;left:-9999px;top:0;background:var(--accent);color:var(--accent-ink);
+    padding:10px 16px;z-index:100;border-radius:0 0 8px 0;font-weight:600
+  }
+  .skip:focus{left:0}
+
+  /* ---------- header ---------- */
+  .site-head{
+    position:sticky;top:0;z-index:20;
+    background:rgba(11,15,20,.94);
+    border-bottom:1px solid var(--line);
+  }
+  .site-head .wrap{
+    display:flex;flex-wrap:wrap;gap:12px 20px;
+    align-items:center;justify-content:space-between;
+    padding-top:14px;padding-bottom:14px;
+  }
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text)}
+  .brand .mark{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:38px;height:38px;border-radius:10px;
+    background:var(--accent);color:var(--accent-ink);font-size:22px;flex:none
+  }
+  .brand-text{display:block}
+  .brand-name{display:block;font-size:20px;font-weight:700;letter-spacing:.2px;line-height:1.2}
+  .brand-line{display:block;font-size:13px;color:var(--muted);line-height:1.3}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    min-height:46px;padding:10px 20px;border-radius:10px;
+    font:inherit;font-weight:650;font-size:16px;text-decoration:none;
+    border:1px solid transparent;cursor:pointer
+  }
+  .btn-primary{background:var(--accent);color:var(--accent-ink)}
+  .btn-primary:hover{background:#8bf3e2;color:#04211d}
+  .btn-ghost{background:transparent;color:var(--text);border-color:var(--line)}
+  .btn-ghost:hover{border-color:var(--muted)}
+  .btn i{font-size:20px}
+
+  /* ---------- sections ---------- */
+  section{padding:56px 0;border-bottom:1px solid var(--line)}
+  h1,h2,h3{line-height:1.25;margin:0 0 12px}
+  h1{font-size:clamp(1.9rem,4.2vw,2.7rem);letter-spacing:-.02em;max-width:26ch}
+  h2{font-size:clamp(1.35rem,2.6vw,1.7rem);letter-spacing:-.01em}
+  h3{font-size:1.08rem}
+  p{margin:0 0 14px;max-width:70ch}
+  .lead{font-size:clamp(1.05rem,2vw,1.2rem);color:var(--muted);max-width:62ch}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--accent);margin:0 0 14px
+  }
+  .eyebrow i{font-size:18px}
+
+  /* ---------- hero ---------- */
+  .hero{padding-top:64px}
+  .hero-points{
+    display:flex;flex-wrap:wrap;gap:8px 20px;margin:22px 0 0;padding:0;
+    list-style:none;color:var(--muted);font-size:15px
+  }
+  .hero-points li{display:flex;align-items:center;gap:7px}
+  .hero-points i{color:var(--accent);font-size:18px}
+
+  /* ---------- cards / steps ---------- */
+  .grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px
+  }
+  .card h3{margin-bottom:8px}
+  .card p:last-child{margin-bottom:0;color:var(--muted)}
+  .step-num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:42px;height:42px;border-radius:11px;margin-bottom:14px;
+    background:#0c2d2a;color:var(--accent);font-size:22px
+  }
+  .step-num i{font-size:22px}
+  .note{
+    display:flex;gap:14px;align-items:flex-start;
+    margin-top:26px;padding:18px 20px;border-radius:12px;
+    background:#0c2d2a;border:1px solid #1f5c53
+  }
+  .note i{color:var(--accent);font-size:24px;flex:none;margin-top:2px}
+  .note p{margin:0;max-width:64ch}
+
+  /* ---------- data columns ---------- */
+  .data-grid{display:grid;gap:18px;grid-template-columns:1fr 1fr;margin-top:24px}
+  .data-col{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+  .data-col h3{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .data-col h3 i{font-size:22px}
+  .data-col.collect{border-top:3px solid var(--ok)}
+  .data-col.collect h3 i{color:var(--ok)}
+  .data-col.avoid{border-top:3px solid var(--danger)}
+  .data-col.avoid h3 i{color:var(--danger)}
+  .data-col .sub{color:var(--muted);font-size:14px;margin:0 0 12px}
+  ul.plain{margin:0;padding:0;list-style:none}
+  ul.plain li{position:relative;padding-left:26px;margin-bottom:10px}
+  ul.plain li:last-child{margin-bottom:0}
+  ul.plain li::before{
+    content:"";position:absolute;left:8px;top:.62em;
+    width:6px;height:6px;border-radius:50%;background:var(--muted)
+  }
+  .collect ul.plain li::before{background:var(--ok)}
+  .avoid ul.plain li::before{background:var(--danger)}
+
+  /* ---------- privacy list ---------- */
+  .policy{display:grid;gap:14px;margin:24px 0 0;padding:0;list-style:none}
+  .policy li{display:flex;gap:14px;align-items:flex-start}
+  .policy i{color:var(--accent);font-size:22px;flex:none;margin-top:3px}
+  .policy strong{display:block;margin-bottom:2px}
+  .policy span{color:var(--muted)}
+  .law{
+    margin-top:24px;padding:16px 20px;border-left:3px solid var(--line);
+    background:var(--panel-2);border-radius:0 10px 10px 0;color:var(--muted);font-size:15px
+  }
+  .law p{margin:0}
+
+  /* ---------- form ---------- */
+  .form-shell{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:26px;margin-top:24px;max-width:760px
+  }
+  .field{margin-bottom:18px}
+  .field:last-of-type{margin-bottom:0}
+  .field label{display:block;font-weight:600;margin-bottom:7px;font-size:15px}
+  .hint{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:2px}
+  .field input[type=text],
+  .field input[type=email],
+  .field input[type=number],
+  .field textarea{
+    width:100%;min-height:46px;padding:10px 13px;
+    background:var(--panel-2);color:var(--text);
+    border:1px solid #33434f;border-radius:9px;
+    font:inherit;font-size:16px
+  }
+  .field textarea{min-height:110px;resize:vertical}
+  .field input::placeholder,.field textarea::placeholder{color:#7d8b99}
+  .field input:focus-visible,.field textarea:focus-visible{border-color:var(--accent)}
+  .two-col{display:grid;gap:0 18px;grid-template-columns:1fr 1fr}
+  .check{display:flex;gap:12px;align-items:flex-start;margin:22px 0 4px}
+  .check input[type=checkbox]{
+    width:22px;height:22px;flex:none;margin:2px 0 0;accent-color:var(--accent)
+  }
+  .check label{font-weight:400;font-size:15px}
+  .check label strong{font-weight:650}
+  .form-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px;align-items:center}
+  .form-note{color:var(--muted);font-size:14px;margin:14px 0 0;max-width:60ch}
+
+  /* ---------- faq ---------- */
+  .faq{margin-top:24px;max-width:820px}
+  details{
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:0;margin-bottom:12px
+  }
+  summary{
+    display:flex;gap:12px;align-items:center;
+    padding:16px 18px;font-weight:650;cursor:pointer;list-style:none;border-radius:12px
+  }
+  summary::-webkit-details-marker{display:none}
+  summary i.chev{margin-left:auto;color:var(--muted);font-size:20px;transition:transform .15s ease}
+  details[open] summary i.chev{transform:rotate(180deg)}
+  details[open] summary{border-bottom:1px solid var(--line);border-radius:12px 12px 0 0}
+  details .body{padding:16px 18px 18px}
+  details .body p{margin:0 0 10px;color:var(--muted)}
+  details .body p:last-child{margin:0}
+
+  /* ---------- footer ---------- */
+  footer{padding:40px 0 56px;color:var(--muted);font-size:14px}
+  footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+  footer p{margin:0;max-width:none}
+  footer .foot-brand{color:var(--text);font-weight:650}
+
+  @media (max-width:720px){
+    body{font-size:16px}
+    section{padding:42px 0}
+    .hero{padding-top:44px}
+    .data-grid,.two-col{grid-template-columns:1fr}
+    .form-shell{padding:20px}
+    .site-head .wrap{gap:10px 14px}
+    .brand-line{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    summary i.chev{transition:none}
+  }
+</style>
+<!-- BRAND: change here -->
+<script>
+  var BRAND = "NetSeat";
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("[data-brand]").forEach(function (el) { el.textContent = BRAND; });
+  });
+</script>
+</head>
+<body>
+<a class="skip" href="#yeu-cau">Chuyển tới mẫu yêu cầu triển khai</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <span class="mark" role="img" aria-label="Biểu tượng máy trạm"><i class="ph ph-desktop" aria-hidden="true"></i></span>
+      <span class="brand-text">
+        <span class="brand-name" data-brand>NetSeat</span>
+        <span class="brand-line">Giám sát máy trạm cho quán net</span>
+      </span>
+    </a>
+    <a class="btn btn-primary" href="#yeu-cau">
+      <i class="ph ph-paper-plane-tilt" aria-hidden="true"></i>
+      Yêu cầu triển khai
+    </a>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- 1. HERO -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <p class="eyebrow"><i class="ph ph-monitor" aria-hidden="true"></i> Dành cho chủ quán net</p>
+      <h1 id="hero-title">Biết quán mình đang có bao nhiêu máy thật sự còn chạy.</h1>
+      <p class="lead">
+        <span data-brand>NetSeat</span> cho chủ quán biết máy nào đang bật, cấu hình từng máy,
+        và tình trạng hoạt động của quán — trong một bản báo cáo mở bằng trình duyệt.
+      </p>
+      <ul class="hero-points">
+        <li><i class="ph ph-check-circle" aria-hidden="true"></i> Báo cáo máy bật / tắt</li>
+        <li><i class="ph ph-check-circle" aria-hidden="true"></i> Cấu hình CPU, RAM, ổ đĩa</li>
+        <li><i class="ph ph-check-circle" aria-hidden="true"></i> Cài đặt khi chủ quán đồng ý</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 2. CÁCH HOẠT ĐỘNG -->
+  <section id="cach-hoat-dong" aria-labelledby="how-title">
+    <div class="wrap">
+      <p class="eyebrow"><i class="ph ph-list-numbers" aria-hidden="true"></i> Cách hoạt động</p>
+      <h2 id="how-title">Ba bước, và bước đầu tiên là sự đồng ý của bạn</h2>
+      <p class="lead">
+        Không có bản cài nào chạy trên máy của quán trước khi chủ quán đồng ý bằng văn bản —
+        email xác nhận cũng được tính là văn bản.
+      </p>
+
+      <div class="grid" style="margin-top:26px">
+        <article class="card">
+          <span class="step-num" aria-hidden="true"><i class="ph ph-handshake"></i></span>
+          <h3>1. Chủ quán đồng ý</h3>
+          <p>
+            Chúng tôi gửi bản mô tả ngắn: chương trình làm gì, thu thập những gì, không thu thập gì.
+            Bạn đọc, hỏi lại những điểm chưa rõ, rồi xác nhận bằng văn bản.
+          </p>
+        </article>
+        <article class="card">
+          <span class="step-num" aria-hidden="true"><i class="ph ph-hard-drives"></i></span>
+          <h3>2. Cài trên bản image hoặc chạy thử vài máy</h3>
+          <p>
+            Quán dùng máy không ổ đĩa: chương trình được đưa vào bản image một lần.
+            Quán dùng ổ cứng: cài thử trên 2–3 máy trước để bạn xem báo cáo thật.
+          </p>
+        </article>
+        <article class="card">
+          <span class="step-num" aria-hidden="true"><i class="ph ph-chart-line-up"></i></span>
+          <h3>3. Xem báo cáo</h3>
+          <p>
+            Mở một đường dẫn riêng bằng trình duyệt trên máy tính hoặc điện thoại:
+            máy nào online, cấu hình ra sao, máy nào đang có vấn đề.
+          </p>
+        </article>
+      </div>
+
+      <div class="note">
+        <i class="ph ph-seal-check" aria-hidden="true"></i>
+        <p>
+          <strong>Không cài gì khi chưa có sự đồng ý bằng văn bản của chủ quán.</strong>
+          Nếu bạn đổi ý ở bất kỳ bước nào, hãy dừng lại và yêu cầu gỡ — hướng dẫn ở phần câu hỏi thường gặp.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. DỮ LIỆU THU THẬP -->
+  <section id="du-lieu" aria-labelledby="data-title">
+    <div class="wrap">
+      <p class="eyebrow"><i class="ph ph-clipboard-text" aria-hidden="true"></i> Dữ liệu thu thập</p>
+      <h2 id="data-title">Danh sách đầy đủ, không có mục nào ngoài danh sách này</h2>
+      <p class="lead">
+        Đây là toàn bộ thông tin chương trình gửi về. Bất kỳ mục nào không nằm ở cột bên trái
+        thì chương trình không đọc và không gửi.
+      </p>
+
+      <div class="data-grid">
+        <div class="data-col collect">
+          <h3><i class="ph ph-check-circle" aria-hidden="true"></i> Có thu thập</h3>
+          <p class="sub">Thông tin kỹ thuật của máy trạm</p>
+          <ul class="plain">
+            <li>Tên máy (tên hiển thị trong quán, ví dụ <em>MAY-07</em>)</li>
+            <li>Địa chỉ MAC của card mạng, để nhận diện máy</li>
+            <li>CPU, dung lượng RAM, dung lượng và loại ổ đĩa</li>
+            <li>Trạng thái online / offline và lần cuối liên lạc</li>
+            <li>Cờ máy không ổ đĩa (diskless) hay có ổ đĩa</li>
+          </ul>
+        </div>
+        <div class="data-col avoid">
+          <h3><i class="ph ph-x-circle" aria-hidden="true"></i> Không thu thập</h3>
+          <p class="sub">Không đọc, không lưu, không gửi</p>
+          <ul class="plain">
+            <li>Tên người dùng, tài khoản Windows hay tài khoản game</li>
+            <li>Nội dung màn hình, ảnh chụp màn hình</li>
+            <li>Thao tác bàn phím, chuột, hay nội dung gõ</li>
+            <li>Lịch sử duyệt web, lịch sử chat</li>
+            <li>Dữ liệu thanh toán, mã thẻ, thông tin khách hàng</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. QUYỀN RIÊNG TƯ VÀ ĐỒNG Ý -->
+  <section id="quyen-rieng-tu" aria-labelledby="privacy-title">
+    <div class="wrap">
+      <p class="eyebrow"><i class="ph ph-lock-key" aria-hidden="true"></i> Quyền riêng tư và đồng ý</p>
+      <h2 id="privacy-title">Đồng ý trước, cài sau — và luôn có đường gỡ</h2>
+
+      <ul class="policy">
+        <li>
+          <i class="ph ph-signature" aria-hidden="true"></i>
+          <span>
+            <strong>Đồng ý trước khi cài.</strong>
+            Bản ghi đồng ý (email hoặc giấy) được lưu cùng hồ sơ của quán, ghi rõ ngày và người xác nhận.
+            Không có ngoại lệ cho việc cài trước rồi xin phép sau.
+          </span>
+        </li>
+        <li>
+          <i class="ph ph-arrow-up-right" aria-hidden="true"></i>
+          <span>
+            <strong>Một điểm nhận duy nhất, qua HTTPS.</strong>
+            Dữ liệu chỉ gửi đến một địa chỉ máy chủ của chúng tôi bằng kết nối mã hoá HTTPS.
+            Không chia sẻ cho bên thứ ba, không bán dữ liệu, không dùng cho quảng cáo.
+          </span>
+        </li>
+        <li>
+          <i class="ph ph-trash" aria-hidden="true"></i>
+          <span>
+            <strong>Xoá khi bạn yêu cầu.</strong>
+            Chủ quán có thể yêu cầu xuất hoặc xoá toàn bộ dữ liệu của quán bất kỳ lúc nào bằng một email.
+            Chúng tôi xác nhận và xoá trong vòng 7 ngày làm việc.
+          </span>
+        </li>
+        <li>
+          <i class="ph ph-user-focus" aria-hidden="true"></i>
+          <span>
+            <strong>Không đụng tới thiết bị của khách.</strong>
+            Chương trình chỉ chạy trên máy trạm của quán. Không quét, không đọc và không giám sát
+            điện thoại hay thiết bị cá nhân của người chơi.
+          </span>
+        </li>
+      </ul>
+
+      <div class="law">
+        <p>
+          Việc truy cập trái phép vào mạng máy tính, phương tiện điện tử của người khác là hành vi
+          bị pháp luật Việt Nam nghiêm cấm (xem Điều 289 Bộ luật Hình sự và Luật An ninh mạng).
+          Sự đồng ý bằng văn bản của chủ quán là điều kiện để chương trình được cài đặt.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. FORM -->
+  <section id="yeu-cau" aria-labelledby="form-title">
+    <div class="wrap">
+      <p class="eyebrow"><i class="ph ph-envelope-simple" aria-hidden="true"></i> Yêu cầu triển khai</p>
+      <h2 id="form-title">Gửi yêu cầu, không ràng buộc gì</h2>
+      <p class="lead">
+        Điền vài thông tin để chúng tôi liên hệ lại. Gửi yêu cầu không có nghĩa là quán đã đồng ý cài đặt —
+        bước đồng ý là một văn bản riêng, sau khi bạn đã đọc đủ.
+      </p>
+
+      <!--
+        FORM ENDPOINT: mặc định dùng mailto (mở ứng dụng email của người gửi).
+        Để dùng Formspree hoặc endpoint riêng, thay thẻ <form> bên dưới bằng:
+        <form action="https://formspree.io/f/XXXXXXXX" method="POST">
+        và xoá thuộc tính enctype. Các trường giữ nguyên tên.
+      -->
+      <form class="form-shell" action="mailto:hello@example.com" method="post" enctype="text/plain">
+        <input type="hidden" name="_subject" value="Yêu cầu triển khai quán net">
+
+        <div class="field">
+          <label for="ten-quan">Tên quán</label>
+          <input type="text" id="ten-quan" name="ten_quan" autocomplete="organization" required>
+        </div>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="so-may">Số máy trạm</label>
+            <input type="number" id="so-may" name="so_may" min="1" max="500" inputmode="numeric">
+          </div>
+          <div class="field">
+            <label for="tinh-thanh">Tỉnh / thành</label>
+            <input type="text" id="tinh-thanh" name="tinh_thanh" autocomplete="address-level1">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="email">Email liên hệ</label>
+          <input type="email" id="email" name="email" autocomplete="email" required>
+          <span class="hint">Chúng tôi trả lời qua địa chỉ này. Không dùng để gửi quảng cáo.</span>
+        </div>
+
+        <div class="field">
+          <label for="ghi-chu">Ghi chú</label>
+          <textarea id="ghi-chu" name="ghi_chu" rows="4"></textarea>
+          <span class="hint">Ví dụ: quán dùng máy không ổ đĩa, muốn chạy thử 3 máy trước.</span>
+        </div>
+
+        <div class="check">
+          <input type="checkbox" id="uy-quyen" name="uy_quyen" value="co" required>
+          <label for="uy-quyen">
+            <strong>Tôi là chủ quán hoặc được chủ quán ủy quyền</strong> để gửi yêu cầu này.
+            Tôi hiểu rằng việc cài đặt chỉ diễn ra sau khi có văn bản đồng ý.
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">
+            <i class="ph ph-paper-plane-tilt" aria-hidden="true"></i>
+            Gửi yêu cầu
+          </button>
+          <button class="btn btn-ghost" type="reset">
+            <i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i>
+            Xoá nội dung đã điền
+          </button>
+        </div>
+        <p class="form-note">
+          Không gửi gì thì không có gì xảy ra. Bạn có thể xoá nội dung trước khi gửi,
+          và có thể rút lại yêu cầu bằng cách trả lời email xác nhận.
+        </p>
+      </form>
+    </div>
+  </section>
+
+  <!-- 6. FAQ -->
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <p class="eyebrow"><i class="ph ph-question" aria-hidden="true"></i> Câu hỏi thường gặp</p>
+      <h2 id="faq-title">Bốn câu chủ quán hay hỏi nhất</h2>
+
+      <div class="faq">
+        <details open>
+          <summary>
+            <i class="ph ph-floppy-disk" aria-hidden="true"></i>
+            Máy không ổ đĩa có phải cài lại mỗi lần khởi động không?
+            <i class="ph ph-caret-down chev" aria-hidden="true"></i>
+          </summary>
+          <div class="body">
+            <p>
+              Không. Chương trình được đưa vào bản image một lần, giống các phần mềm khác của quán.
+              Máy trạm tải image như bình thường và chương trình tự chạy cùng Windows.
+              Khi cập nhật, bạn cập nhật trong image — không phải làm lại trên từng máy.
+            </p>
+          </div>
+        </details>
+
+        <details>
+          <summary>
+            <i class="ph ph-gauge" aria-hidden="true"></i>
+            Có ảnh hưởng hiệu năng chơi game không?
+            <i class="ph ph-caret-down chev" aria-hidden="true"></i>
+          </summary>
+          <div class="body">
+            <p>
+              Mục tiêu khi máy rảnh là dưới 10 MB RAM và gần 0% CPU. Chương trình chạy nền,
+              gửi báo cáo theo chu kỳ và không quét ổ đĩa. Bạn kiểm tra được bằng Task Manager
+              trên máy thật trong thời gian chạy thử 2–3 ngày.
+            </p>
+          </div>
+        </details>
+
+        <details>
+          <summary>
+            <i class="ph ph-key" aria-hidden="true"></i>
+            Có cần mật khẩu máy trạm hay tài khoản quản trị không?
+            <i class="ph ph-caret-down chev" aria-hidden="true"></i>
+          </summary>
+          <div class="body">
+            <p>
+              Lúc cài cần quyền quản trị trên máy, giống mọi phần mềm khác. Sau đó thì không:
+              chương trình không cần mật khẩu, không đăng nhập từ xa và không điều khiển máy.
+              Bạn không phải chia sẻ mật khẩu máy trạm hay tài khoản game cho ai.
+            </p>
+          </div>
+        </details>
+
+        <details>
+          <summary>
+            <i class="ph ph-plug" aria-hidden="true"></i>
+            Làm sao để gỡ nếu quán không dùng nữa?
+            <i class="ph ph-caret-down chev" aria-hidden="true"></i>
+          </summary>
+          <div class="body">
+            <p>
+              Máy không ổ đĩa: xoá mục cài khỏi image rồi khởi động lại dàn máy.
+              Máy có ổ đĩa: chạy trình gỡ trên từng máy. Sau khi gỡ, gửi một email để xoá dữ liệu đã ghi.
+            </p>
+            <p>
+              Không có khoá cứng, không có thời hạn hợp đồng tối thiểu, và việc gỡ không ảnh hưởng
+              đến máy trạm hay image của quán.
+            </p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="foot-brand" data-brand>NetSeat</span> — giám sát máy trạm cho quán net.</p>
+    <!-- CONTACT: change here -->
+    <p>Liên hệ: <a href="mailto:hello@example.com">hello@example.com</a></p>
+    <p>Trang này không dùng cookie theo dõi.</p>
+  </div>
+</footer>
+</body>
+</html>

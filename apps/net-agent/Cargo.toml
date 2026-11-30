@@ -1,0 +1,17 @@
+[package]
+name = "net-agent"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Standalone hardware + NBMS seat collector for cafe LANs"
+
+# Standalone crate: must not join the skoopub root workspace.
+[workspace]
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+strip = true
+lto = true
+codegen-units = 1

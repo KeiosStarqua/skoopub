@@ -1,0 +1,3 @@
+# No MSVC linker on the build box; the GNU toolchain matches apps/mouse.
+[toolchain]
+channel = "stable-x86_64-pc-windows-gnu"
