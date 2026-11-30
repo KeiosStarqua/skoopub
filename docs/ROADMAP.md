@@ -146,6 +146,17 @@ the two never collide.
   parallel per-app copies. `install.ps1`, `core/setup/flow.ps1` and
   `core/bootstrap.ps1` call those commands; a missing exe now means the restores
   are skipped instead of falling back to PowerShell.
+- **v0.8.15** - the installer runs the native config commands: `theme
+  dark|wallpaper`, `shell policy|hook`, `mouse-setup install|dpi`, `vicinae
+  configure|autostart`, `rio`, `unikey`, `firefox policy`, `default browser`,
+  `sharex fix-printscreen`, `git`, `zed`, `komorebi apply`, `nushell`,
+  `starship`, `marimo`, `librescoll`, `herdr setup-ssh` and `scoop installed`
+  for `-SkipInstalled` (except `-RootOnly`, which must not count the old disk).
+  Each step keeps its PowerShell script as the fallback when no exe resolves.
+  The Komorebi pin watcher and taskbar auto-hide and the Nushell AutoRun entry
+  still run from their scripts. YASB stays PowerShell until `yasb deploy`
+  installs the theme's missing fonts; storage selection and the background repo
+  clones stay PowerShell too.
 - **v1.0.0** - native skoopub with parity; the Windows PowerShell installer can
   then be retired.
 

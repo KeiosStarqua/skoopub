@@ -39,7 +39,7 @@ cd skoopub
 | Full setup (default, no prompt) | `.\install.ps1` |
 | Interactive selector | `.\install.ps1 -Menu` |
 | Terminal, launcher and Tailscale only | `.\install.ps1 -EssentialsOnly` |
-| Configure only, no package phases | `.\install.ps1 -ConfigureOnly` |
+| Skip the wallpaper collection clone | `.\install.ps1 -NoWallpapers` |
 | Re-import installed packages | `.\install.ps1 -ForceInstall` |
 | See every option | `.\install.ps1 --help` |
 

@@ -7,15 +7,16 @@ The implementation behind `install.ps1`, split by area and dot-sourced in one sc
 ## Ownership
 
 - `console.ps1` - `Write-Step` / `Write-Ok`, Start Menu shortcuts, backup-user cache.
-- `store.ps1` - storage selection and Scoop migration.
-- `runtime.ps1` - Scoop executable lookup, PATH refresh, pwsh re-launch.
+- `store.ps1` - storage selection and Scoop migration (still PowerShell: `Initialize-SkoopStorage` runs before any exe exists and owns the fresh/partial-migration choice).
+- `runtime.ps1` - Scoop executable lookup, PATH refresh, pwsh re-launch, `Ensure-SkoopubExe` and `Get-SkoopubExe`.
 - `menu.ps1` - gum picker and `-Menu`.
-- `herdr.ps1` - Herdr remote setup and Herdr in Rio.
-- `windows.ps1` - Task Manager policy, activation status, wallpaper.
-- `apps.ps1` - pre-restore app installs, Firefox policy and default browser.
-- `shell.ps1` - profile hook and execution policy.
-- `repos.ps1` - UniKey detection, registered repo clones, shim lookup.
+- `herdr.ps1` - Herdr remote (`skoopub herdr setup-ssh`, else `apps/herdr/setup-ssh.ps1`) and Herdr in Rio.
+- `windows.ps1` - Task Manager policy, activation status, wallpaper (the fallback behind `skoopub theme wallpaper`).
+- `apps.ps1` - pre-restore app installs, Firefox policy and default browser (the fallback behind `skoopub firefox policy` / `default browser`).
+- `shell.ps1` - profile hook and execution policy (the fallback behind `skoopub shell hook|policy`).
+- `repos.ps1` - UniKey detection, registered repo clones (background jobs, still PowerShell), shim lookup.
 - `flow.ps1` - the ordered install steps.
+- `flow.ps1` runs each step's native command when `Get-SkoopubExe` resolves the exe and keeps the PowerShell script as the fallback for a machine with no exe; `-SkipInstalled` asks `skoopub scoop installed`.
 - `flow.ps1` checkpoints each finished phase with `skoopub state mark --step <phase>` (`%LOCALAPPDATA%\skoop\state.json`) and starts at `skoopub state resume --phases` on the next run, so a pwsh handoff, a crash or a re-run skips the phases that already ran. Mark after the phase callback: a phase whose callback threw must be retried.
 
 ## Local Contracts

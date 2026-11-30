@@ -11,21 +11,26 @@ function Connect-HerdrRemote
     { Write-Ok 'apps/herdr/setup-ssh.ps1 not found - skipping'; return 
     }
     Write-Step 'Picking a tailnet machine for Herdr'
-    $herdrArgs = @()
-    if ($Peer)
-    { $herdrArgs += @('-Peer', $Peer) 
-    }
-    if ($HerdrUser)
-    { $herdrArgs += @('-User', $HerdrUser) 
-    }
-    # -HerdrPeer explicitly asks for the picker, so bypass setup-ssh.ps1's
-    # "already saved" early skip in that case only.
-    if ($HerdrPeer)
-    { $herdrArgs += '-Force' 
-    }
     try
     {
-        & $herdrSsh @herdrArgs
+        $skoopubExe = Get-SkoopubExe
+        if ($skoopubExe)
+        {
+            $herdrArgs = @('herdr', 'setup-ssh')
+            if ($Peer) { $herdrArgs += @('--peer', $Peer) }
+            if ($HerdrUser) { $herdrArgs += @('--user', $HerdrUser) }
+            # -HerdrPeer explicitly asks for the picker, so bypass the "already
+            # saved" early skip in that case only.
+            if ($HerdrPeer) { $herdrArgs += '--force' }
+            & $skoopubExe @herdrArgs
+        } else
+        {
+            $herdrArgs = @()
+            if ($Peer) { $herdrArgs += @('-Peer', $Peer) }
+            if ($HerdrUser) { $herdrArgs += @('-User', $HerdrUser) }
+            if ($HerdrPeer) { $herdrArgs += '-Force' }
+            & $herdrSsh @herdrArgs
+        }
     } catch
     {
         Write-Host "    Herdr remote setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow

@@ -151,6 +151,17 @@ function Get-SkoopInstalledApps {
     [CmdletBinding()]
     param([string]$ScoopRoot = '', [switch]$RootOnly)
 
+    # `skoopub scoop installed` is the same rule in Rust and reads every Scoop
+    # root. A fresh install keeps the scan below: -RootOnly must not count apps
+    # from the old disk.
+    if (-not $RootOnly -and (Get-Command Get-SkoopubExe -ErrorAction SilentlyContinue)) {
+        $exe = Get-SkoopubExe
+        if ($exe) {
+            $names = @(& $exe scoop installed | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+            if ($LASTEXITCODE -eq 0) { return $names }
+        }
+    }
+
     $roots = @()
     if ($RootOnly) {
         if ($ScoopRoot) { $roots += $ScoopRoot }

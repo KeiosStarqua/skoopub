@@ -43,5 +43,7 @@ binary, the feature crates are internal libraries over `core` and `windows`,
 and `clap` (top-level help and dispatch) is the only external dependency.
 Crate contracts live in `crates/AGENTS.md`,
 the layer map in the root `ARCHITECTURE.md`. `skoopub.ps1` downloads the `v*`
-release, verifies its SHA-256 and runs it; nothing in `install.ps1` depends on
-the binary. `docs/ROADMAP.md` owns the order and the acceptance criteria.
+release, verifies its SHA-256 and runs it. `install.ps1` runs the native command
+for every step that has one and falls back to that step's PowerShell script when
+no exe resolves, so the binary stays optional. `docs/ROADMAP.md` owns the order
+and the acceptance criteria.

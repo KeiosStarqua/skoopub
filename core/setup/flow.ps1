@@ -7,7 +7,17 @@
 # --- 1a. Turn on Dark Mode first --------------------------------------------
 # No Scoop or network dependency, so the rest of the install already runs on the
 # dark theme.
-if (Test-Path $darkMode)
+$skoopubExe = Get-SkoopubExe
+if ($skoopubExe)
+{
+    try
+    {
+        & $skoopubExe theme dark
+    } catch
+    {
+        Write-Host "    Dark Mode setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+} elseif (Test-Path $darkMode)
 {
     try
     {
@@ -24,8 +34,21 @@ if (Test-Path $darkMode)
 # --- 2. Allow local scripts and hook the repo-managed profile into $PROFILE --
 # Both are done before anything that can fail, so `z`/`atuin` are configured and
 # the dot-source below actually loads in new shells (see Set-SkoopExecutionPolicy).
-Set-SkoopExecutionPolicy
-Install-ProfileHook
+if ($skoopubExe)
+{
+    try
+    {
+        & $skoopubExe shell policy
+        & $skoopubExe shell hook --repo $repoRoot
+    } catch
+    {
+        Write-Host "    Shell setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+} else
+{
+    Set-SkoopExecutionPolicy
+    Install-ProfileHook
+}
 if (-not (Test-SkoopProfileLoads))
 {
     Write-Host '    profile did not load in a fresh shell - check Get-ExecutionPolicy -List and your $PROFILE' -ForegroundColor Red
@@ -34,24 +57,32 @@ if (-not (Test-SkoopProfileLoads))
 # --- 2b. Set the mouse DPI before the slow phase installs ---------------------
 # Hardware-level and instant, so the pointer is already correct while scoop
 # downloads. Runs after step 2 because the CLI is a .ps1 (needs the policy).
-if (Test-Path $mouseConfig)
+if (Test-Path $mouseConfig -or $skoopubExe)
 {
     Write-Step 'Installing skoopub-mouse wheel diagnostics'
     try
     {
-        & $mouseConfig
+        if ($skoopubExe)
+        { & $skoopubExe mouse-setup install 
+        } else
+        { & $mouseConfig 
+        }
     } catch
     {
         # Diagnostics are optional: never let a GitHub outage abort the setup.
         Write-Host "    skoopub-mouse install failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
     }
     $mouseCli = Join-Path $repoRoot 'apps\mouse\mouse.ps1'
-    if (-not $SkipMouseDpi -and $env:SKOOP_NO_MOUSE_DPI -ne '1' -and (Test-Path $mouseCli))
+    if (-not $SkipMouseDpi -and $env:SKOOP_NO_MOUSE_DPI -ne '1' -and ($skoopubExe -or (Test-Path $mouseCli)))
     {
         Write-Step "Setting Logitech mouse DPI to $MouseDpi"
         try
         {
-            & $mouseCli dpi -Dpi $MouseDpi
+            if ($skoopubExe)
+            { & $skoopubExe mouse-setup dpi --value $MouseDpi 
+            } else
+            { & $mouseCli dpi -Dpi $MouseDpi 
+            }
         } catch
         {
             Write-Host "    Mouse DPI setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
@@ -199,6 +230,15 @@ function Install-SkoopVicinae
 {
     # Keybinds + autostart; both scripts are idempotent. Fatal-free, and also run
     # after the snapshot restore replaced Vicinae's config.
+    $skoopub = Get-SkoopubExe
+    if ($skoopub)
+    {
+        foreach ($vicinaeArgs in @(@('vicinae', 'configure'), @('vicinae', 'autostart')))
+        {
+            try { & $skoopub @vicinaeArgs } catch { Write-Host "    Vicinae step failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
+        }
+        return
+    }
     foreach ($s in @($vicinaeConfig, $vicinae))
     {
         try { if (Test-Path -LiteralPath $s) { & $s } } catch { Write-Host "    Vicinae step failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
@@ -216,7 +256,12 @@ function Invoke-CoreTerminalSetup
     Write-Step 'Finishing the Rio and Herdr TUI setup'
     try
     {
-        & $rioConfig
+        $skoopub = Get-SkoopubExe
+        if ($skoopub)
+        { & $skoopub rio 
+        } else
+        { & $rioConfig 
+        }
     } catch
     {
         Write-Host "    Rio config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
@@ -249,7 +294,12 @@ function Invoke-TailscaleSetup
         # Firefox reads distribution/policies.json at startup, and the restore
         # below relaunches it, so the policy extensions must be declared before
         # that start or they are never installed.
-        Install-FirefoxPolicies $firefoxPolicies
+        $earlyExe = Get-SkoopubExe
+        if ($earlyExe)
+        { & $earlyExe firefox policy 
+        } else
+        { Install-FirefoxPolicies $firefoxPolicies 
+        }
     }
     # Tailscale is native now: the exe starts the service and tray, signs in,
     # tags the node and restores the snapshots (apps/tailscale/configure.ps1 is
@@ -471,12 +521,21 @@ if ($phaseResult.Failed.Count -gt 0)
 }
 
 # --- UniKey auto-config (Unicode + VNI, Vietnamese on, startup shortcut) -----
-if (Test-Path $unikeyConfig)
+if ($skoopubExe -or (Test-Path $unikeyConfig))
 {
     Write-Step 'Configuring UniKey (Unicode, VNI, Vietnamese on)'
     try
     {
-        & $unikeyConfig -Force:$ForceUniKey
+        if ($skoopubExe)
+        {
+            if ($ForceUniKey)
+            { & $skoopubExe unikey --force 
+            } else
+            { & $skoopubExe unikey 
+            }
+        } else
+        { & $unikeyConfig -Force:$ForceUniKey 
+        }
     } catch
     {
         # Convenience step: never let an IME config failure abort the bootstrap.
@@ -488,8 +547,16 @@ if (Test-Path $unikeyConfig)
 }
 
 # --- 8. Firefox policy + default browser (installed by the apps phase) ------
-Install-FirefoxPolicies $firefoxPolicies
-Set-FirefoxDefaultBrowser
+$skoopubExe = Get-SkoopubExe
+if ($skoopubExe)
+{
+    & $skoopubExe firefox policy
+    & $skoopubExe default browser firefox
+} else
+{
+    Install-FirefoxPolicies $firefoxPolicies
+    Set-FirefoxDefaultBrowser
+}
 
 # --- 9. Start Tailscale and tag this device in the tailnet -------------------
 # Idempotent: the phase already tagged this node, and the bare command starts
@@ -540,12 +607,16 @@ if (Get-Command rustup -ErrorAction SilentlyContinue)
 Ensure-SkoopubExe
 
 # --- 12. Let ShareX own the PrtSc key ---------------------------------------
-if (Test-Path $sharexFix)
+if ($skoopubExe -or (Test-Path $sharexFix))
 {
     Write-Step 'Checking ShareX PrtSc fix'
     try
     {
-        & $sharexFix
+        if ($skoopubExe)
+        { & $skoopubExe sharex fix-printscreen 
+        } else
+        { & $sharexFix 
+        }
     } catch
     {
         # Cosmetic fix: never let it abort the bootstrap (z/atuin are already wired).
@@ -559,12 +630,16 @@ if (Test-Path $sharexFix)
 # --- 13. GitHub auth ran in the Tailscale phase, before any repo clone ------
 
 # --- 14. Set the git author identity for commits ----------------------------
-if (Test-Path $gitIdentity)
+if ($skoopubExe -or (Test-Path $gitIdentity))
 {
     Write-Step 'Setting the git author identity (Keios)'
     try
     {
-        & $gitIdentity
+        if ($skoopubExe)
+        { & $skoopubExe git 
+        } else
+        { & $gitIdentity 
+        }
     } catch
     {
         Write-Host "    Git identity setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
@@ -575,12 +650,16 @@ if (Test-Path $gitIdentity)
 }
 
 # --- 15. Apply the repo-managed Zed config ----------------------------------
-if (Test-Path $zedConfig)
+if ($skoopubExe -or (Test-Path $zedConfig))
 {
     Write-Step 'Applying Zed settings, keymap and tasks'
     try
     {
-        & $zedConfig
+        if ($skoopubExe)
+        { & $skoopubExe zed 
+        } else
+        { & $zedConfig 
+        }
     } catch
     {
         # Editor config is cosmetic: never let it abort the bootstrap.
@@ -592,12 +671,19 @@ if (Test-Path $zedConfig)
 }
 
 # --- 16. Apply the repo-managed Komorebi hotkeys -------------------------------
-if (Test-Path $komorebiConfig)
+if ($skoopubExe -or (Test-Path $komorebiConfig))
 {
     Write-Step 'Deploying the Komorebi whkdrc and starting the hotkey daemon'
     try
     {
-        & $komorebiConfig
+        if ($skoopubExe)
+        { & $skoopubExe komorebi apply 
+        }
+        # The Rio/Firefox pin watcher and the taskbar auto-hide stay in the
+        # PowerShell script; it is idempotent, so it only adds those two.
+        if (Test-Path $komorebiConfig)
+        { & $komorebiConfig 
+        }
     } catch
     {
         # Cosmetic/convenience step: never let it abort the bootstrap.
@@ -641,8 +727,16 @@ if ($NoWallpaper)
     Write-Step 'Clearing wallpaper restrictions and setting a desktop wallpaper'
     try
     {
-        Enable-WallpaperChanges
-        Set-SkoopWallpaper -Path $Wallpaper
+        if ($skoopubExe)
+        {
+            $wallpaperArgs = @('theme', 'wallpaper')
+            if ($Wallpaper) { $wallpaperArgs += @('--path', $Wallpaper) }
+            & $skoopubExe @wallpaperArgs
+        } else
+        {
+            Enable-WallpaperChanges
+            Set-SkoopWallpaper -Path $Wallpaper
+        }
     } catch
     {
         # Cosmetic: never let a locked-down policy abort the bootstrap.
@@ -651,12 +745,19 @@ if ($NoWallpaper)
 }
 
 # --- 18. Set up the Nushell shortcut for PowerShell and cmd -------------------
-if (Test-Path $nuSetup)
+if ($skoopubExe -or (Test-Path $nuSetup))
 {
     Write-Step 'Adding the Nushell `n` shortcut for PowerShell and cmd'
     try
     {
-        & $nuSetup
+        if ($skoopubExe)
+        {
+            & $skoopubExe nushell
+            # The cmd AutoRun registry write still lives in the PowerShell script.
+            if (Test-Path $nuSetup) { & $nuSetup }
+        } else
+        { & $nuSetup 
+        }
     } catch
     {
         # Convenience step: never let it abort the bootstrap.
@@ -668,12 +769,16 @@ if (Test-Path $nuSetup)
 }
 
 # --- 19. Deploy the Starship prompt for PowerShell and cmd --------------------
-if (Test-Path $starshipConfig)
+if ($skoopubExe -or (Test-Path $starshipConfig))
 {
     Write-Step 'Deploying the Starship prompt for PowerShell and cmd'
     try
     {
-        & $starshipConfig
+        if ($skoopubExe)
+        { & $skoopubExe starship 
+        } else
+        { & $starshipConfig 
+        }
     } catch
     {
         # Prompt config: never let it abort the bootstrap.
@@ -685,12 +790,16 @@ if (Test-Path $starshipConfig)
 }
 
 # --- 19b. Enable marimo dark mode -------------------------------------------
-if (Test-Path $marimoConfig)
+if ($skoopubExe -or (Test-Path $marimoConfig))
 {
     Write-Step 'Enabling marimo dark mode'
     try
     {
-        & $marimoConfig
+        if ($skoopubExe)
+        { & $skoopubExe marimo 
+        } else
+        { & $marimoConfig 
+        }
     } catch
     {
         # Cosmetic: never let a user config file abort the bootstrap.
@@ -775,12 +884,16 @@ if (Test-Path $trayConfig)
 }
 
 # --- 22. LibreScroll (inertial middle-button scrolling) ----------------------
-if (Test-Path $librescollConfig)
+if ($skoopubExe -or (Test-Path $librescollConfig))
 {
     Write-Step 'Installing and starting LibreScroll inertial scrolling'
     try
     {
-        & $librescollConfig
+        if ($skoopubExe)
+        { & $skoopubExe librescoll 
+        } else
+        { & $librescollConfig 
+        }
     } catch
     {
         # Third-party tray app: a GitHub outage must not abort the setup.

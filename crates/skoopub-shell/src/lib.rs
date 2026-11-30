@@ -27,6 +27,8 @@ Unrestricted or Bypass; both steps are idempotent and non-fatal.";
 
 const HOOK_MARKER: &str = "# Load the repo-managed shell config";
 const PROFILE_FILE: &str = "Microsoft.PowerShell_profile.ps1";
+/// The repo fragment the hook dot-sources, `shell/profile.ps1`.
+const PROFILE_SCRIPT: &str = "profile.ps1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edition {
@@ -124,6 +126,11 @@ pub fn plan_hook(existing: &str, profile_script: &str, repo_root: &str) -> HookP
     }
 }
 
+/// The repo fragment the hook dot-sources: `<repo>\shell\profile.ps1`.
+fn profile_script_path(repo_root: &Path) -> PathBuf {
+    repo_root.join("shell").join(PROFILE_SCRIPT)
+}
+
 fn is_quoted_dot_source(line: &str) -> bool {
     let trimmed = line.trim_start();
     let rest = trimmed.strip_prefix('.').unwrap_or(trimmed);
@@ -202,7 +209,7 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
     } else {
         repo_root
     };
-    let profile_script = repo_root.join("shell").join(PROFILE_FILE);
+    let profile_script = profile_script_path(&repo_root);
     let profile_script = profile_script
         .canonicalize()
         .unwrap_or(profile_script)
@@ -357,6 +364,16 @@ mod tests {
             vec![current51]
         );
         assert_eq!(profile_targets(None, None, Edition::Core), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn the_hook_dot_sources_shell_profile_ps1() {
+        assert_eq!(
+            profile_script_path(Path::new(r"C:\repos\skoopub")),
+            Path::new(r"C:\repos\skoopub\shell\profile.ps1")
+        );
+        assert!(hook_text(&profile_script_path(Path::new(r"C:\repos\skoopub")).to_string_lossy())
+            .ends_with(r#". "C:\repos\skoopub\shell\profile.ps1""#));
     }
 
     #[test]

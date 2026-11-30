@@ -147,7 +147,7 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 - **Reproducible dev toolchain** — Rust, Bun, uv, mise, Zed, VS Code and AI coding tools.
 - **Workspace recovery** — app state and credentials are snapshotted remotely and restored on a new PC.
 - **Session lifecycle** — sign-ins are cleared on shutdown only after the backup is verified.
-- **Native engine** — a signed-off release pipeline, `doctor` and the ShareX hotkeys for keyboards without PrtSc, with the migration tracked publicly.
+- **Native engine** - a signed-off release pipeline plus the commands the installer already runs: `doctor`, ShareX hotkeys, `scoop installed`, Tailscale sign-in/tag, backup and restore, dark mode and wallpaper, the shell profile hook, the app configs (Rio, Vicinae, UniKey, Zed, git, Starship, marimo, Komorebi, Nushell, LibreScroll), Firefox policy and the default browser. Every step falls back to its PowerShell script when no exe is present.
 
 ## Installation pipeline
 
@@ -242,14 +242,14 @@ makes the cached exe match the checkout (`Cargo.toml`): the exact release, or a 
 | Executable distribution (`skoopub.ps1`, SHA-256) | Implemented |
 | `doctor` system check | Implemented |
 | ShareX hotkeys without a PrtSc key | Implemented |
-| Installed-app state without `scoop list` | Implemented |
+| Installed-app state without `scoop list` | Implemented, used by `-SkipInstalled` |
 | Broken-install detection and repair | Implemented |
 | One `tailscaled` after a storage move | Implemented |
 | Tailscale sign-in and ACL tag | Implemented |
-| Storage detection | Proposed |
-| Package orchestration | Proposed |
-| Configuration management | Proposed |
-| Backup and restore engine | Proposed |
+| Storage detection | Implemented (the installer still runs its PowerShell selector) |
+| Package orchestration | Implemented (the phase imports stay PowerShell) |
+| Configuration management | Implemented, install.ps1 calls it per step |
+| Backup and restore engine | Implemented |
 
 ```powershell
 .\skoopub.ps1 doctor                    # downloads the latest release, verifies it, runs it
@@ -259,7 +259,7 @@ makes the cached exe match the checkout (`Cargo.toml`): the exact release, or a 
 ## Development
 
 ```powershell
-cargo test --locked
+cargo test --workspace --locked
 powershell -File .\tests\check-install.ps1
 ```
 

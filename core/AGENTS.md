@@ -7,7 +7,7 @@ Shared orchestration for both bootstraps and for the per-app scripts: Scoop phas
 ## Ownership
 
 - `bootstrap.ps1` - older full bootstrap kept for `-File` usage from a clone.
-- `scoop-phases.ps1` - validates `manifests/phases.json`, imports buckets and apps per phase, installs the phase's `Winget` ids, verifies each install.
+- `scoop-phases.ps1` - validates `manifests/phases.json`, imports buckets and apps per phase, installs the phase's `Winget` ids, verifies each install. `Get-SkoopInstalledApps` asks `skoopub scoop installed` when the exe resolves and keeps the directory scan for `-RootOnly`.
 - `storage/` - `select.ps1`, the NTFS volume picker and `skoopub` root resolver.
 - `set-dark-mode.ps1` - single place for the OS theme.
 - `cleanup-before-shutdown.ps1`, `install-shutdown-hook.ps1`, `shutdown-cleanup-guard.ps1` - the per-user shutdown backup and wipe.
