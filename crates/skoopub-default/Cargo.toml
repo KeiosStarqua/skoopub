@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-default"
+version.workspace = true
+edition.workspace = true
+description = "Make a browser the Windows default through the Settings UI"
+publish = false
+
+[dependencies]
+uiautomation = { workspace = true }
+windows = { workspace = true }

@@ -10,6 +10,7 @@ use skoopub_core::VERSION;
 /// `doctor` is separate because it takes no arguments.
 const COMMANDS: &[(&str, &str)] = &[
     ("backup", "snapshot layout, plan and newest-stamp lookup for backup/restore"),
+    ("default", "make a browser the Windows default through the Settings UI"),
     ("engine", "DAG scheduler for install steps (library; --help only)"),
     ("firefox", "back up and restore the open tabs and tab groups"),
     ("gh", "is gh logged in, from its own config (no network)"),
@@ -97,6 +98,7 @@ fn run() -> Result<ExitCode, String> {
         "backup" => skoopub_backup::run(&rest),
         "doctor" => Ok(skoopub_doctor::run()),
         "scoop" => skoopub_scoop::run(&rest),
+        "default" => skoopub_default::run(&rest),
         "engine" => skoopub_engine::run(&rest),
         "sharex" => skoopub_sharex::run(&rest),
         "state" => skoopub_state::run(&rest),

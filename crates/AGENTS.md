@@ -5,7 +5,9 @@
 The Rust workspace behind `skoopub.exe`. One binary ships (`skoopub`), every other
 crate is an internal library. The only external dependency is `clap`, owned by
 `skoopub-cli` (top-level command list, help, version, bad-usage exit code); the
-feature crates stay dependency-free. The binary has to build in
+feature crates stay dependency-free. The one exception is `skoopub-default`,
+which needs `uiautomation` + `windows` to drive the Settings UI, because the
+`UserChoice` registry route is blocked by UCPD. The binary has to build in
 CI and run on a public Windows PC with no Rust installed.
 
 ## Ownership
@@ -20,6 +22,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 - `skoopub-scoop` - `scoop installed|broken|repair|detect|install|invoke`; `detect`/`Provider` is the native package provider other commands use.
 - `skoopub-tailscale` - `tailscale sign-in|tag` (QR sign-in and idempotent ACL tag, both exit 1 on failure) plus the duplicate-`tailscaled` check.
 - `skoopub-firefox` - `firefox status|backup|restore|repair|repair-profiles`: `profiles`, `sessions`, `lz4`, `json`, `session_view`, `recovery`. `repair-profiles` is the post-restore fix: a snapshot brings `profiles.ini`/`installs.ini` from another install, so Firefox finds no profile for its own `[Install<hash>]` and creates an empty `-default-release-2`; the command drops the profiles whose folder is missing and points every install entry at one restored profile.
+- `skoopub-default` - `default browser|list|status`: the only command with external dependencies (`uiautomation` + `windows`), because the default browser can only be changed by driving the real Settings UI - the `UserChoice` registry keys are write-protected by UCPD, and a correct hash write is still denied and then reverted by Windows. `browser` opens Default apps, raises the frame (synthetic ALT + `SetForegroundWindow`), focuses the UWP core window, clicks the "Web browser" row and the browser in the "Choose an app" flyout, then verifies http/https/.html/.htm; `InvokePattern` on the flyout item returns success without changing anything, so it clicks. Row ids: `SystemSettings_DefaultApps_Browser_Button` (Win10) / `..._DefaultBrowserWithPinToStartAndTaskbarAction_Button` (Win11, build >= 22000); an unknown layout fails instead of guessing.
 - `skoopub-gh` - `gh status|setup`: the stored account read from `hosts.yml` (never `gh auth status`), and the `gh auth login` + `gh auth setup-git` flow with a credential-helper check.
 - `skoopub-yasb` - `yasb deploy|wallpapers`: `.env` from `apps/yasb/.env.example` via `include_str!`, theme fetch/patch into `~/.config/yasb` (`patch_config`/`patch_styles` are pure and tested), YASB start/reload, and the detached wallpaper clone job.
 - `skoopub-komorebi` - `komorebi apply`: `whkdrc`/`komorebi.json` from `apps/komorebi` via `include_bytes!`, byte-identical compare and `.bak` on change, `komorebi --ffm` start or `komorebic replace-configuration`, then `komorebic enforce-workspace-rules` (the window-to-workspace move), whkd start/restart. The pin watcher and taskbar auto-hide stay in the PowerShell scripts.

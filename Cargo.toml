@@ -7,11 +7,12 @@ members = ["crates/*"]
 exclude = ["apps/mouse"]
 
 [workspace.package]
-version = "0.8.2"
+version = "0.8.3"
 edition = "2021"
 
 [workspace.dependencies]
 skoopub-backup = { path = "crates/skoopub-backup" }
+skoopub-default = { path = "crates/skoopub-default" }
 skoopub-core = { path = "crates/skoopub-core" }
 skoopub-windows = { path = "crates/skoopub-windows" }
 skoopub-firefox = { path = "crates/skoopub-firefox" }
@@ -39,8 +40,16 @@ skoopub-rio = { path = "crates/skoopub-rio" }
 skoopub-shell = { path = "crates/skoopub-shell" }
 skoopub-starship = { path = "crates/skoopub-starship" }
 skoopub-theme = { path = "crates/skoopub-theme" }
-# The only external dependency: top-level command list, help, version and the
-# bad-usage exit code. The feature crates stay dependency-free.
+# clap is the only dependency of the engine proper. `skoopub-default` is the
+# exception: it drives the real Settings UI, so it needs the Windows COM/UI
+# Automation bindings - the registry route is blocked by UCPD.
+uiautomation = "0.25"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 
 # The exe is downloaded by skoopub.ps1, so keep it small.
