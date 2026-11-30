@@ -108,6 +108,13 @@ the two never collide.
   Win32 call is `cfg(windows)` so the workspace also builds and tests off
   Windows. No PowerShell behaviour was deleted: the installer stays
   authoritative until each command is verified on a real Windows machine.
+- **v0.8.0** — install-path fix: `skoopub tailscale sign-in [--timeout <s>]`
+  runs `tailscale up --qr` in the current console and polls `status --json`,
+  which removes the startup race that made the PowerShell QR window report
+  failure while it was still opening; `skoopub tailscale tag [--tag <tag>]`
+  advertises an ACL tag only when it is missing and the node is online.
+  `apps/tailscale/configure.ps1` uses both when the exe is installed and keeps
+  its PowerShell flow otherwise; the tag error now also says to sign in first.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.

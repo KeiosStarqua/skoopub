@@ -18,7 +18,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 - `skoopub-doctor` - `doctor`: OS, tools on PATH, TEMP write probe.
 - `skoopub-sharex` - `sharex --no-printscreen`; owns `apps/sharex/hotkeys.template.json` via `include_str!`.
 - `skoopub-scoop` - `scoop installed|broken|repair|detect|install|invoke`; `detect`/`Provider` is the native package provider other commands use.
-- `skoopub-tailscale` - `tailscale`: keep exactly one `tailscaled`.
+- `skoopub-tailscale` - `tailscale sign-in|tag` (QR sign-in and idempotent ACL tag, both exit 1 on failure) plus the duplicate-`tailscaled` check.
 - `skoopub-firefox` - `firefox status|backup|restore|repair`: `profiles`, `sessions`, `lz4`, `json`, `session_view`, `recovery`.
 - `skoopub-gh` - `gh status|setup`: the stored account read from `hosts.yml` (never `gh auth status`), and the `gh auth login` + `gh auth setup-git` flow with a credential-helper check.
 - `skoopub-yasb` - `yasb deploy|wallpapers`: `.env` from `apps/yasb/.env.example` via `include_str!`, theme fetch/patch into `~/.config/yasb` (`patch_config`/`patch_styles` are pure and tested), YASB start/reload, and the detached wallpaper clone job.

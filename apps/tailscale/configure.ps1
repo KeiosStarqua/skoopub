@@ -7,6 +7,9 @@
     Idempotent and non-fatal. Resolves tailscale.exe from PATH, Program Files
     or any Scoop root (shim or app dir), skips when Tailscale is not connected, and only runs
     `tailscale up --advertise-tags=...` when the tag is not already advertised.
+    When skoopub.exe is installed, sign-in and tagging run natively through
+    `skoopub tailscale sign-in|tag` (the QR is drawn in the current console);
+    the PowerShell steps below stay as the fallback for a machine without it.
     Tagging runs BEFORE the snapshot restores, because the tailnet ACL may only
     let tagged devices reach acer-ubuntu: an untagged node would be refused.
     It never reauthenticates an unconnected node: sign in from the tray icon or
@@ -39,9 +42,10 @@
 
 .PARAMETER SignIn
     Run `tailscale up --qr` when this node is not signed in, so the login URL
-    and QR code are shown. The QR is opened in a new Rio window when Rio and
-    pwsh are available (they render the Unicode block QR correctly); otherwise
-    it streams in the current console with UTF-8 output. Used by the
+    and QR code are shown. With skoopub.exe the QR is drawn in the current
+    console; otherwise it opens in a new Rio window when Rio and pwsh are
+    available (they render the Unicode block QR correctly) and streams in the
+    current console with UTF-8 output as the last resort. Used by the
     core-terminal phase so Tailscale is connected before the slower phases (and
     Firefox) start.
 
@@ -284,6 +288,24 @@ function Resolve-SkoopExe {
     return $null
 }
 
+function Get-SkoopubExe {
+    # Native commands are used when the exe is installed; the PowerShell flow
+    # stays the fallback for a machine that has no skoopub.exe yet.
+    $found = Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { return $found.Source }
+    $cached = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (Test-Path -LiteralPath $cached) { return $cached }
+    return $null
+}
+
+function Test-SkoopubTailscale {
+    param([string]$Exe)
+    if (-not $Exe) { return $false }
+    # `--help` succeeds on every version; the old one has no subcommands.
+    $help = (& $Exe tailscale --help 2>$null | Out-String)
+    return ($help -match '\bsign-in\b' -and $help -match '\btag\b')
+}
+
 function Test-TailscaleSignInProcess {
     # True when a `tailscale up --qr` is already running, e.g. the QR window from
     # an earlier install run. Reuse it instead of opening another window.
@@ -336,13 +358,22 @@ function Wait-TailscaleSignIn {
     param([string]$Cli, [int]$TimeoutSeconds = 600, [switch]$WatchProcess)
     $deadline = if ($TimeoutSeconds -gt 0) { (Get-Date).AddSeconds($TimeoutSeconds) } else { $null }
     $nextReport = (Get-Date).AddSeconds(20)
+    # Rio takes a moment to launch pwsh and then tailscale.exe. Without this
+    # grace period the first poll saw no `up --qr` process and reported failure
+    # while the QR window was still opening.
+    $signInGrace = (Get-Date).AddSeconds(15)
+    $seenSignIn = $false
     while ($true) {
         if (Test-TailscaleConnected $Cli) { return $true }
-        if ($WatchProcess -and -not (Test-TailscaleSignInProcess)) {
-            # The QR window exited (cancelled or failed). Give the backend a
-            # moment, then stop instead of waiting out the whole timeout.
-            Start-Sleep -Seconds 5
-            return (Test-TailscaleConnected $Cli)
+        if ($WatchProcess) {
+            if (Test-TailscaleSignInProcess) {
+                $seenSignIn = $true
+            } elseif ($seenSignIn -or (Get-Date) -ge $signInGrace) {
+                # The QR window exited (cancelled or failed). Give the backend a
+                # moment, then stop instead of waiting out the whole timeout.
+                Start-Sleep -Seconds 5
+                return (Test-TailscaleConnected $Cli)
+            }
         }
         if ($deadline -and (Get-Date) -ge $deadline) { return $false }
         if ((Get-Date) -ge $nextReport) {
@@ -536,6 +567,19 @@ if ($SignIn) {
     } elseif (-not [Environment]::UserInteractive) {
         Write-Warn 'Tailscale sign-in needs a terminal - run `tailscale up --qr` yourself.'
     } else {
+        # Native first: polling the `up --qr` child we started cannot race the
+        # window opening. The PowerShell flow below stays for an old exe.
+        $skoopub = Get-SkoopubExe
+        $nativeSignIn = $false
+        if (Test-SkoopubTailscale -Exe $skoopub) {
+            & $skoopub tailscale sign-in --timeout $SignInTimeout
+            $nativeCode = $LASTEXITCODE
+            if ($nativeCode -ne 2) {
+                $nativeSignIn = $true
+                $signInCompleted = ($nativeCode -eq 0)
+            }
+        }
+        if (-not $nativeSignIn) {
         # A legacy conhost with code page 437 renders the Unicode block QR as
         # mojibake, so the QR is shown in a new Rio window when possible. An
         # already-open `tailscale up --qr` (from an earlier run) is reused
@@ -593,6 +637,7 @@ if ($SignIn) {
                 $signInCompleted = $true
             }
         }
+        }
     }
 }
 
@@ -617,6 +662,20 @@ if ($SkipTag) {
 } else {
     if ($Tag -notlike 'tag:*') { $Tag = "tag:$Tag" }
     $tagError = $null
+    $skoopub = Get-SkoopubExe
+    $nativeTag = $false
+    if (Test-SkoopubTailscale -Exe $skoopub) {
+        & $skoopub tailscale tag --tag $Tag
+        $nativeCode = $LASTEXITCODE
+        if ($nativeCode -ne 2) {
+            $nativeTag = $true
+            if ($nativeCode -ne 0) {
+                $tagError = "skoopub tailscale tag failed (exit $nativeCode)"
+                $connected = $false
+            }
+        }
+    }
+    if (-not $nativeTag) {
     if (-not $cli) {
         $tagError = 'tailscale.exe was not found'
     } elseif (-not $connected) {
@@ -642,10 +701,11 @@ if ($SkipTag) {
             }
         }
     }
+    }
     if ($tagError) {
         $message = "Cannot advertise $Tag ($tagError). The tailnet ACL may only let tagged devices reach acer-ubuntu, so the restores would fail."
         if ($restoresRequested) {
-            throw "$message Fix the tag ownership in the ACL, then re-run install.ps1."
+            throw "$message Sign in to Tailscale and check the tag ownership in the ACL, then re-run install.ps1."
         } else {
             Write-Warn "$message (non-fatal outside the restore flow)"
             Write-Warn 'Check that your tailnet ACL lists you as a tag owner for this tag.'

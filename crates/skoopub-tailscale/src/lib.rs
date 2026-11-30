@@ -1,18 +1,32 @@
-//! `skoopub tailscale`: keep exactly one `tailscaled` running.
+//! `skoopub tailscale`: sign in, advertise an ACL tag, and keep exactly one
+//! `tailscaled` running.
 
-use std::path::Path;
-use std::process::ExitCode;
+mod json;
 
-use skoopub_core::{field, scoop_root_with};
+use std::env;
+use std::io::{self, IsTerminal, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitCode, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use skoopub_core::{field, find_program, path_dirs, scoop_root_with, scoop_roots};
 use skoopub_windows::{query_service, tailscaled_processes, terminate};
 
 const TAILSCALE_HELP: &str = "\
-skoopub tailscale - keep exactly one tailscaled running
+skoopub tailscale - sign in, tag this device, keep one tailscaled running
 
 Usage:
-  skoopub tailscale            stop the duplicate daemons, keep the real one
-  skoopub tailscale --dry-run  report what would be stopped
+  skoopub tailscale                           stop the duplicate daemons
+  skoopub tailscale --dry-run                 report what would be stopped
+  skoopub tailscale sign-in [--timeout <s>]   run `tailscale up --qr` and wait
+  skoopub tailscale tag [--tag <tag>]         advertise an ACL tag (idempotent)
   skoopub tailscale --help
+
+sign-in leaves an already-connected node alone and exits 1 when the sign-in did
+not complete. The QR is drawn in the current console, which the installer
+already runs in pwsh 7 inside Rio/Herdr. tag exits 1 when the node is offline or
+Tailscale does not come back online; the caller decides whether to stop.
 
 Moving Scoop to another disk leaves a second tailscaled next to the service's
 own. The two fight over the state file and DNS, so `tailscale status` reports
@@ -21,6 +35,14 @@ one under the active Scoop root. tailscaled spawns `tailscaled /subproc`
 children for DNS: those are helpers, not daemons, and are left alone.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    match args.first().map(String::as_str) {
+        Some("sign-in") => sign_in(&args[1..]),
+        Some("tag") => tag(&args[1..]),
+        _ => run_daemons(args),
+    }
+}
+
+fn run_daemons(args: &[String]) -> Result<ExitCode, String> {
     if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         println!("{TAILSCALE_HELP}");
         return Ok(ExitCode::SUCCESS);
@@ -111,6 +133,261 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     println!("result: one tailscaled running");
     Ok(ExitCode::SUCCESS)
+}
+
+/// `tailscale up --qr` in this console, then poll `status --json` until the
+/// node is online. Polling (instead of waiting on a QR process started in
+/// another terminal) removes the startup race that made the PowerShell version
+/// report failure while the QR window was still opening.
+fn sign_in(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        println!("{TAILSCALE_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut timeout = 600u64;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--timeout" => {
+                index += 1;
+                let raw = args.get(index).ok_or("`--timeout` needs a value")?;
+                timeout = raw
+                    .parse()
+                    .map_err(|_| format!("`--timeout` needs seconds, got `{raw}`"))?;
+            }
+            other => {
+                return Err(format!(
+                    "unknown argument `{other}` for `skoopub tailscale sign-in` (try `skoopub tailscale --help`)"
+                ))
+            }
+        }
+        index += 1;
+    }
+
+    let Some(cli) = resolve_cli() else {
+        println!("    tailscale.exe was not found - install Tailscale, then run `tailscale up --qr`.");
+        return Ok(ExitCode::from(1));
+    };
+    if connected(&cli) {
+        println!("    Tailscale is already signed in");
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !io::stdin().is_terminal() {
+        println!("    Tailscale sign-in needs a terminal - run `tailscale up --qr` yourself.");
+        return Ok(ExitCode::from(1));
+    }
+
+    println!("==> Signing in to Tailscale (scan the QR code below)");
+    let _ = io::stdout().flush();
+    // shortcut: the QR renders in the console the installer already runs in
+    // (pwsh 7 inside Rio/Herdr); a legacy conhost CP437 window would mangle it.
+    let mut child = Command::new(&cli)
+        .args(["up", "--qr"])
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(|err| format!("could not run `{}` up --qr: {err}", cli.display()))?;
+
+    let deadline = (timeout > 0).then(|| Instant::now() + Duration::from_secs(timeout));
+    let mut next_report = Instant::now() + Duration::from_secs(20);
+    loop {
+        if connected(&cli) {
+            println!("    Tailscale sign-in complete");
+            stop(&mut child);
+            return Ok(ExitCode::SUCCESS);
+        }
+        if let Some(status) = child.try_wait().map_err(|err| err.to_string())? {
+            // The sign-in exited (cancelled or failed): give the backend a
+            // moment, then stop instead of waiting out the whole timeout.
+            for _ in 0..10 {
+                sleep(Duration::from_secs(1));
+                if connected(&cli) {
+                    println!("    Tailscale sign-in complete");
+                    return Ok(ExitCode::SUCCESS);
+                }
+            }
+            println!(
+                "    Tailscale sign-in did not complete (exit {}) - run `tailscale up --qr` later.",
+                status.code().unwrap_or(-1)
+            );
+            return Ok(ExitCode::from(1));
+        }
+        if deadline.is_some_and(|end| Instant::now() >= end) {
+            stop(&mut child);
+            println!("    Tailscale sign-in timed out - run `tailscale up --qr` later.");
+            return Ok(ExitCode::from(1));
+        }
+        if Instant::now() >= next_report {
+            match deadline {
+                Some(end) => {
+                    let left = end.saturating_duration_since(Instant::now()).as_secs();
+                    println!("    waiting for the Tailscale sign-in ({left}s left)");
+                }
+                None => println!("    waiting for the Tailscale sign-in"),
+            }
+            next_report = Instant::now() + Duration::from_secs(20);
+        }
+        sleep(Duration::from_secs(2));
+    }
+}
+
+/// Advertise an ACL tag only when it is not already there and the node is
+/// online. `tailscale up` re-registers the node, so wait for `Online` before
+/// the caller SSHes out for a restore.
+fn tag(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        println!("{TAILSCALE_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut value = "tag:public-client".to_string();
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--tag" => {
+                index += 1;
+                value = args.get(index).ok_or("`--tag` needs a value")?.clone();
+            }
+            other => {
+                return Err(format!(
+                    "unknown argument `{other}` for `skoopub tailscale tag` (try `skoopub tailscale --help`)"
+                ))
+            }
+        }
+        index += 1;
+    }
+    let wanted = with_tag_prefix(&value);
+    let Some(cli) = resolve_cli() else {
+        println!("    Cannot advertise {wanted}: tailscale.exe was not found.");
+        return Ok(ExitCode::from(1));
+    };
+    if !connected(&cli) {
+        println!("    Cannot advertise {wanted}: Tailscale is not connected - sign in first.");
+        return Ok(ExitCode::from(1));
+    }
+    if advertised_tags(&cli).iter().any(|tag| tag == &wanted) {
+        println!("    {wanted} is already advertised on this device");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    println!("==> Tagging this device with {wanted} in the tailnet");
+    let output = Command::new(&cli)
+        .args(["up"])
+        .arg(format!("--advertise-tags={wanted}"))
+        .output()
+        .map_err(|err| format!("could not run `{}` up --advertise-tags: {err}", cli.display()))?;
+    if !output.status.success() {
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let first: Vec<&str> = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .take(2)
+            .collect();
+        println!(
+            "    tailscale up --advertise-tags exited {}: {}",
+            output.status.code().unwrap_or(-1),
+            first.join(" ")
+        );
+        return Ok(ExitCode::from(1));
+    }
+    if wait_connected(&cli, 30) {
+        println!("    advertised {wanted} on this device");
+        Ok(ExitCode::SUCCESS)
+    } else {
+        println!("    Tailscale did not come back online after tagging {wanted}");
+        Ok(ExitCode::from(1))
+    }
+}
+
+fn resolve_cli() -> Option<PathBuf> {
+    if let Some(found) = find_program("tailscale", &path_dirs()) {
+        return Some(found);
+    }
+    let mut candidates = Vec::new();
+    for name in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(dir) = env::var_os(name) {
+            candidates.push(PathBuf::from(dir).join("Tailscale/tailscale.exe"));
+        }
+    }
+    for root in scoop_roots() {
+        candidates.push(root.join("shims/tailscale.exe"));
+        candidates.push(root.join("apps/tailscale/current/tailscale.exe"));
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+/// `tailscale status --json` exits non-zero when logged out but still prints the
+/// JSON, so the exit code is ignored and the state is what counts.
+fn connected(cli: &Path) -> bool {
+    match Command::new(cli).args(["status", "--json"]).output() {
+        Ok(output) => is_connected_json(&String::from_utf8_lossy(&output.stdout)),
+        Err(_) => false,
+    }
+}
+
+fn is_connected_json(text: &str) -> bool {
+    let Some(body) = json::top_object(text) else {
+        return false;
+    };
+    json::string_field(body, "BackendState").as_deref() == Some("Running")
+        && json::object_field(body, "Self").and_then(|me| json::bool_field(me, "Online"))
+            == Some(true)
+}
+
+fn advertised_tags(cli: &Path) -> Vec<String> {
+    match Command::new(cli).args(["debug", "prefs"]).output() {
+        Ok(output) => parse_advertised_tags(&String::from_utf8_lossy(&output.stdout)),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn parse_advertised_tags(text: &str) -> Vec<String> {
+    let Some(body) = json::top_object(text) else {
+        return Vec::new();
+    };
+    json::array_field(body, "AdvertiseTags")
+        .map(json::array_strings)
+        .unwrap_or_default()
+}
+
+fn with_tag_prefix(value: &str) -> String {
+    if value.starts_with("tag:") {
+        value.to_string()
+    } else {
+        format!("tag:{value}")
+    }
+}
+
+fn wait_connected(cli: &Path, seconds: u64) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    loop {
+        if connected(cli) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        sleep(Duration::from_secs(2));
+    }
+}
+
+/// `tailscale up` writes its prefs just before exiting; give it a few seconds
+/// after the node is online, then stop it rather than leave an orphan.
+fn stop(child: &mut Child) {
+    for _ in 0..10 {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) => sleep(Duration::from_millis(500)),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 struct Daemon {
@@ -204,5 +481,35 @@ mod tests {
         let active = Path::new(r"B:\skoopub\scoop");
         assert_eq!(keeper_index(&daemons, None, Some(active)), Some(0));
         assert_eq!(keeper_index(&[], None, None), None);
+    }
+
+    #[test]
+    fn connected_needs_running_and_self_online() {
+        assert!(is_connected_json(
+            r#"{"BackendState":"Running","Self":{"Online":true}}"#
+        ));
+        assert!(!is_connected_json(
+            r#"{"BackendState":"Starting","Self":{"Online":true}}"#
+        ));
+        assert!(!is_connected_json(
+            r#"{"BackendState":"Running","Self":{"Online":false}}"#
+        ));
+        assert!(!is_connected_json("not json"));
+    }
+
+    #[test]
+    fn advertised_tags_are_read_from_prefs() {
+        assert_eq!(
+            parse_advertised_tags(r#"{"AdvertiseTags":["tag:a","tag:b"],"ExitNodeID":""}"#),
+            vec!["tag:a".to_string(), "tag:b".to_string()]
+        );
+        assert!(parse_advertised_tags(r#"{"AdvertiseTags":null}"#).is_empty());
+        assert!(parse_advertised_tags("garbage").is_empty());
+    }
+
+    #[test]
+    fn tag_prefix_is_added_once() {
+        assert_eq!(with_tag_prefix("public-client"), "tag:public-client");
+        assert_eq!(with_tag_prefix("tag:public-client"), "tag:public-client");
     }
 }

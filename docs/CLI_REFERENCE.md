@@ -36,12 +36,13 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   profile and signed-in userData have an app to land in; the later phases
   skip apps that are already installed.
 - Phase 2 installs Tailscale and runs `tailscale up --qr` through
-  apps/tailscale/configure.ps1 before any ~/repos clone. The QR opens in a
-  new Rio window (a legacy console mangles its Unicode blocks), reuses one
-  already showing the QR, and closes itself after sign-in; sign-in is skipped
-  when the node is already connected. Once connected it advertises
-  tag:public-client BEFORE restoring (the tailnet ACL may only let tagged
-  devices reach acer-ubuntu); the restore children pass -SkipTag so it is
+  apps/tailscale/configure.ps1 before any ~/repos clone. With skoopub.exe
+  installed that is `skoopub tailscale sign-in`, which draws the QR in the
+  current console and polls `status --json`; the Rio-window fallback stays for
+  a machine without the exe. Sign-in is skipped when the node is already
+  connected. Once connected it advertises tag:public-client BEFORE restoring
+  (the tailnet ACL may only let tagged devices reach acer-ubuntu) through
+  `skoopub tailscale tag`; the restore children pass -SkipTag so it is
   advertised once.
   Once connected it restores everything from acer-ubuntu in one pass
   (Vicinae, Pear Desktop, Firefox, Atuin, OpenCode credentials, SSH key and

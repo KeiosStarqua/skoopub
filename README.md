@@ -130,6 +130,8 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 |---|---|
 | Pick a machine for Herdr | `.\install.ps1 -HerdrPeer` |
 | Skip prompts | `.\install.ps1 -Peer <machine> -HerdrUser <user>` |
+| Sign in to Tailscale | `.\skoopub.ps1 tailscale sign-in` |
+| Advertise the tailnet ACL tag | `.\skoopub.ps1 tailscale tag` |
 | Tailscale sign-in and restore | `.\apps\tailscale\configure.ps1 -SignIn` |
 
 </details>
