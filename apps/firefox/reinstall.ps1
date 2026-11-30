@@ -5,7 +5,7 @@
     install on a clean profile.
 
 .DESCRIPTION
-    The chain used when the policy extensions (Bitwarden, mymind, IDCAC) did not
+    The chain used when the policy extensions (mymind, IDCAC) did not
     install, and to clear up the two Firefox entries Vicinae can list:
 
     1. back up the Firefox profiles with core/cleanup-before-shutdown.ps1

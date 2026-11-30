@@ -28,7 +28,7 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   PowerShell 7 (up to -ThrottleLimit, default 4); 1 or 5.1 runs them
   sequentially. Phase order and the per-phase callbacks never change.
 - Installs the Firefox policy once Firefox is installed:
-  auto-installs Bitwarden, mymind and "I still don't care about cookies",
+  auto-installs mymind and "I still don't care about cookies",
   shows the bookmarks toolbar, sets ChatGPT as the homepage, and disables
   Firefox's save-password prompt. Bookmarks come from the restored Firefox
   profile, so no managed bookmark folder is injected. Firefox is then
