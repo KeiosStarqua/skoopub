@@ -315,9 +315,11 @@ mod tests {
         let link = dir.join("probe.lnk");
 
         create_shortcut(&link, &target, "args", &dir, "probe", 7).unwrap();
+        // temp_dir may hand back an 8.3 short name; COM stores the long one.
+        let stored = shortcut_target(&link).unwrap();
         assert_eq!(
-            shortcut_target(&link).as_deref(),
-            Some(target.to_string_lossy().as_ref())
+            std::fs::canonicalize(stored).unwrap(),
+            std::fs::canonicalize(&target).unwrap()
         );
 
         std::fs::remove_dir_all(&dir).unwrap();
