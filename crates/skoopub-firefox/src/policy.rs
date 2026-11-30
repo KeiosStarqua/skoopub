@@ -3,7 +3,7 @@
 //! request is best-effort.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -40,8 +40,20 @@ pub(crate) fn run(args: &[String]) -> Result<ExitCode, String> {
             "unknown argument `{bad}` for `skoopub firefox policy` (try `skoopub firefox --help`)"
         ));
     }
+    let root = match deploy(no_backup) {
+        Ok(root) => root,
+        Err(message) => return fail(&message),
+    };
+
+    set_default_browser(&root);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Writes the template into the Scoop install and returns that root; `reinstall`
+/// reuses it so the policy is deployed exactly once, the same way.
+pub(crate) fn deploy(no_backup: bool) -> Result<PathBuf, String> {
     if crate::json::parse_json(TEMPLATE).is_err() {
-        return fail("the repo policy template is not valid JSON");
+        return Err("the repo policy template is not valid JSON".to_string());
     }
 
     let root = scoop_root_with("firefox")
@@ -63,17 +75,16 @@ pub(crate) fn run(args: &[String]) -> Result<ExitCode, String> {
                 }
             }
             if let Err(err) = fs::create_dir_all(&dir) {
-                return fail(&format!("{}: {err}", dir.display()));
+                return Err(format!("{}: {err}", dir.display()));
             }
             if let Err(err) = fs::write(&destination, TEMPLATE.as_bytes()) {
-                return fail(&format!("{}: {err}", destination.display()));
+                return Err(format!("{}: {err}", destination.display()));
             }
             println!("wrote {}", destination.display());
         }
     }
 
-    set_default_browser(&root);
-    Ok(ExitCode::SUCCESS)
+    Ok(root)
 }
 
 fn set_default_browser(root: &Path) {
