@@ -33,7 +33,7 @@ The authoritative package list is [`manifests/scoop.json`](../manifests/scoop.js
 | GitHub CLI | `apps/github/setup-auth.ps1` | `gh auth login` when no account is stored + `gh auth setup-git` |
 | Firefox | `apps/firefox/policies.template.json` | Extensions, bookmarks toolbar, homepage, password-save off; version pinned in `manifests/scoop.json` |
 | marimo | `apps/marimo/configure.ps1` | Merges `[display] theme = "dark"` into `~/.marimo.toml` |
-| kbots | seeded by Scoop | Does not start the daemon: run `kbots daemon start` |
+| kbots | released `kbots.exe` (personal bucket) | CLI only; does not start the daemon |
 | Ollama | `extras/ollama-full` | CLI + daemon/tray; models are user-pulled |
 
 ## Hardware and recovery

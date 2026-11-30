@@ -105,7 +105,7 @@ Browsers, desktop shell, Ollama and the heavy applications.
 | `cava` | lemon | Audio visualiser (YASB widget) | 1.2 MB | 5.1 s |
 | `ollama-full` | extras | Ollama CLI + daemon/tray, with CUDA libs | 3934.2 MB | — (run interrupted) |
 | `unikey` | zeldrisho | Vietnamese IME | 2.4 MB | 1.8 s |
-| `kbots` | kbots | Local workflow orchestrator (built from source) | 1.2 MB | 2.5 s (failed: no Rust toolchain on PATH) |
+| `kbots` | kbots | Local workflow orchestrator (released exe, CLI only) | 1.5 MB | ~1 s |
 
 `ollama-full` is the biggest single item: ~2.0 GB of Ollama plus CUDA runtimes,
 and a 1.95 GB `OllamaSetup.exe` that stays inside the package folder. No models

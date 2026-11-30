@@ -63,7 +63,12 @@ Installs Tailscale, then the callback does everything that needs the network:
    tagged devices reach acer-ubuntu), then restore OpenCode first, followed by
    Vicinae, Pear Desktop, Firefox and Atuin as parallel child processes (each
    with its own `restore-<app>-<stamp>.log` and `-SkipTag`, so the tag is
-   advertised once).
+   advertised once). The native `skoopub tailscale tag` also offers
+   `skoopub herdr setup-ssh` the moment the node is connected, so the Herdr
+   machine is saved during this phase (and before the restores block) instead of
+   after the apps phase; `SKOOP_SKIP_HERDR=1` skips the offer and the later
+   `Connect-HerdrRemote` step stays as the fallback for a machine without the
+   exe.
 4. Restore the SSH key (`core/restore-backup.ps1 -Only ssh`).
 5. Restore the registered repo list (`-Only repos`).
 6. Apply the Vicinae config (Ctrl+Space) and autostart on top of the restored data.

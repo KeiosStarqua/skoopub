@@ -17,7 +17,7 @@
 | Rust toolchain is GNU | GNU is set only when no toolchain is active. Switch with `rustup default stable-x86_64-pc-windows-msvc` (needs MSVC Build Tools). |
 | UniKey already installed | An existing copy is detected and kept. `-ForceUniKey` installs the Scoop build anyway. |
 | Mouse diagnosis sees no `WM_MOUSEWHEEL` | LibreScroll blocks physical wheel events while active. Pause it from the tray before `apps/mouse/mouse.ps1 diagnose`. |
-| `kbots` not running | The Scoop package installs the shims but does not start the daemon: run `kbots daemon start`, then `kb status`. |
+| `kbots` not running | The Scoop package installs the CLI only and does not start the daemon. Run `bun run daemon` from a kbots source checkout, then `kb status`. |
 | Ollama model missing | The apps phase installs `extras/ollama-full` (CLI + daemon/tray). Models are not pulled automatically; run `ollama pull <model>`. |
 | Scoop landed on the wrong disk | Re-run with `-DiagnoseStorage` to see the ranking, then `-StorageRoot <path>` or `-MigrateScoop`. See [STORAGE.md](STORAGE.md). |
 | Everything else | The install log is at `%LOCALAPPDATA%\skoop\install-<timestamp>.log`; restore logs are next to it. |

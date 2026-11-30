@@ -28,6 +28,11 @@ not complete. The QR is drawn in the current console, which the installer
 already runs in pwsh 7 inside Rio/Herdr. tag exits 1 when the node is offline or
 Tailscale does not come back online; the caller decides whether to stop.
 
+Once the node is connected, tag also offers the Herdr remote
+(`skoopub herdr setup-ssh`): the installer's Tailscale phase therefore saves the
+machine right after Tailscale is up instead of at the end of the whole run.
+SKOOP_SKIP_HERDR=1 skips the offer, and an already-saved machine is left alone.
+
 Moving Scoop to another disk leaves a second tailscaled next to the service's
 own. The two fight over the state file and DNS, so `tailscale status` reports
 NoState and tailnet names stop resolving. The service's daemon wins, then the
@@ -232,6 +237,19 @@ fn sign_in(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+/// The tailnet is up, so save the Herdr machine now instead of at the end of the
+/// install. `skoopub herdr setup-ssh` already skips an already-saved machine and
+/// a non-interactive shell, and a failure here must never fail the tag.
+fn offer_herdr() {
+    if env::var("SKOOP_SKIP_HERDR").as_deref() == Ok("1") {
+        return;
+    }
+    println!("==> Tailnet is up - choosing the Herdr machine now");
+    if let Err(err) = skoopub_herdr::run(&["setup-ssh".to_string()]) {
+        println!("    Herdr remote setup failed (non-fatal): {err}");
+    }
+}
+
 /// Advertise an ACL tag only when it is not already there and the node is
 /// online. `tailscale up` re-registers the node, so wait for `Online` before
 /// the caller SSHes out for a restore.
@@ -265,6 +283,11 @@ fn tag(args: &[String]) -> Result<ExitCode, String> {
         println!("    Cannot advertise {wanted}: Tailscale is not connected - sign in first.");
         return Ok(ExitCode::from(1));
     }
+    // The tailnet is up: this is the moment the Herdr remote becomes usable, so
+    // it is offered here (the installer's tailscale phase) instead of at the end
+    // of the whole run. Both tag calls in the phase land here; setup-ssh skips
+    // once a machine is saved, so only the first one asks.
+    offer_herdr();
     if advertised_tags(&cli).iter().any(|tag| tag == &wanted) {
         println!("    {wanted} is already advertised on this device");
         return Ok(ExitCode::SUCCESS);

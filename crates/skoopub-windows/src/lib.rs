@@ -134,6 +134,28 @@ extern "system" {
     ) -> i32;
     fn QueryServiceConfigW(service: Handle, buf: *mut u8, len: u32, needed: *mut u32) -> i32;
     fn CloseServiceHandle(handle: Handle) -> i32;
+    fn CredReadW(target: *const u16, kind: u32, flags: u32, credential: *mut *mut Credential) -> i32;
+    fn CredWriteW(credential: *mut Credential, flags: u32) -> i32;
+    fn CredFree(buffer: *mut c_void);
+}
+
+/// A generic credential from Windows Credential Manager (advapi32 layout).
+#[cfg(windows)]
+#[repr(C)]
+struct Credential {
+    flags: u32,
+    kind: u32,
+    target_name: *const u16,
+    comment: *const u16,
+    last_written_low: u32,
+    last_written_high: u32,
+    blob_size: u32,
+    blob: *mut u8,
+    persist: u32,
+    attribute_count: u32,
+    attributes: *mut c_void,
+    target_alias: *const u16,
+    user_name: *const u16,
 }
 
 #[cfg(windows)]
