@@ -1,0 +1,52 @@
+name: Build net-agent
+
+on:
+  push:
+    tags:
+      - 'net-agent-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create (e.g. net-agent-v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build net-agent.exe
+        # rust-toolchain.toml pins the GNU toolchain for the Linux build box;
+        # the runner links with MSVC, so force the host stable toolchain here.
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: cargo build --release --manifest-path apps/net-agent/Cargo.toml
+
+      - name: Write the checksum file
+        shell: pwsh
+        run: |
+          $dir = 'apps/net-agent/target/release'
+          $asset = 'net-agent.exe'
+          $hash = (Get-FileHash "$dir/$asset" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $asset" | Out-File -Encoding ascii "$dir/$asset.sha256"
+          Get-Content "$dir/$asset.sha256"
+
+      - name: Publish GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: |
+            apps/net-agent/target/release/net-agent.exe
+            apps/net-agent/target/release/net-agent.exe.sha256
+          generate_release_notes: true
