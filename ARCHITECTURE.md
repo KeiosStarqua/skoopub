@@ -98,13 +98,16 @@ re-launches from that copy.
 | `%LOCALAPPDATA%\skoop\storage.json` | the chosen root and the env paths derived from it |
 | `%LOCALAPPDATA%\skoop\install-<stamp>.log` | one transcript per installer run |
 | `%LOCALAPPDATA%\skoop\restore\`, `*-restore*.done` | snapshot downloads and the once-per-machine markers |
+| `%LOCALAPPDATA%\skoop\state.json` | native checkpoints written by `skoopub state mark`, read by `skoopub state resume` |
 | `%LOCALAPPDATA%\skoopub\bin\skoopub.exe` | the cached release binary `skoopub.ps1` verifies and runs |
 | `%APPDATA%`, `~/.config`, `Documents` | per-app config the `apps/*/configure.ps1` scripts deploy |
 
 ## Boundaries
 
-1. **Rust first.** New behaviour lands in `crates/` with a unit test and a
-   workspace version bump; no new logic in `*.ps1`.
+1. **Rust only.** New behaviour lands in `crates/` with a unit test and a
+   workspace version bump. The `*.ps1` installers are frozen legacy: edit them
+   only to delete code or hand a step to `skoopub.exe`. No PowerShell fix is
+   accepted, however small.
 2. **Neither side requires the other.** The installer works with no Rust
    toolchain and no exe; the exe never shells out to a script to do its job.
 3. **Idempotent, check-first.** Every step reads current state and prints

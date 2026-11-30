@@ -125,6 +125,37 @@ pub fn resume_plan(state: &State, step_names: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Phase names in order from `manifests/phases.json`
+/// (`{ "phases": [ { "Name": "...", "Apps": [...] } ] }`). A file without that
+/// shape yields no names, so the caller can fail instead of resuming blindly.
+pub fn phase_names(text: &str) -> Vec<String> {
+    let Some(json::Json::Object(fields)) = json::parse(text) else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for (key, value) in &fields {
+        if key != "phases" {
+            continue;
+        }
+        let json::Json::Array(phases) = value else {
+            continue;
+        };
+        for phase in phases {
+            let json::Json::Object(entries) = phase else {
+                continue;
+            };
+            for (name, value) in entries {
+                if name == "Name" {
+                    if let json::Json::Text(text) = value {
+                        names.push(text.clone());
+                    }
+                }
+            }
+        }
+    }
+    names
+}
+
 pub struct StateStore {
     path: PathBuf,
 }
@@ -436,6 +467,9 @@ skoopub state - persistent checkpoints, failures and .done markers for resume
 
 Usage:
   skoopub state status                     show completed steps, failures and markers
+  skoopub state mark --step <name>         record a finished step or install phase
+  skoopub state resume --phases <file>     print the first phase without a checkpoint
+  skoopub state reset                      start a fresh run (keeps .done markers)
   skoopub state clear --step <name>        forget a completed or failed step
   skoopub state clear --marker <name>      forget a .done marker
   skoopub state --help
@@ -444,12 +478,22 @@ State lives in %LOCALAPPDATA%\\skoop\\state.json on Windows (the temp dir
 elsewhere) and is saved atomically: a killed writer leaves the old state
 intact, and a missing or corrupt file starts as an empty state.
 
+`mark` is idempotent and clears a prior failure for that step. `resume` reads
+the phase order from a phases.json, prints the first phase that has no
+checkpoint yet (nothing when all are done) and exits 0, so a pwsh handoff or a
+re-run after a crash continues at the next phase instead of repeating it.
+`reset` clears completed and failed steps but keeps the markers.
+
 `status` exits 1 when any step is recorded as failed, 0 otherwise; bad usage
-exits 2. `clear` is idempotent - clearing an unknown name is not an error.";
+exits 2. `clear` and `reset` are idempotent - clearing an unknown name is not
+an error.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("status") => status(&args[1..]),
+        Some("mark") => mark(&args[1..]),
+        Some("resume") => resume(&args[1..]),
+        Some("reset") => reset(&args[1..]),
         Some("clear") => clear(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{STATE_HELP}");
@@ -459,6 +503,86 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             "unknown `skoopub state` command `{other}` (try `skoopub state --help`)"
         )),
     }
+}
+
+fn wants_help(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "-h" || arg == "--help")
+}
+
+/// The single `--flag <value>` a command accepts; anything else is bad usage.
+fn one_flag(args: &[String], flag: &str, command: &str) -> Result<String, String> {
+    for (index, arg) in args.iter().enumerate() {
+        if arg == flag {
+            return args
+                .get(index + 1)
+                .filter(|value| !value.starts_with('-'))
+                .cloned()
+                .ok_or_else(|| format!("{flag} needs a value"));
+        }
+        if !arg.starts_with('-') {
+            return Err(format!(
+                "unexpected argument `{arg}` for `skoopub state {command}` (try `skoopub state --help`)"
+            ));
+        }
+    }
+    Err(format!("skoopub state {command} needs {flag} <value>"))
+}
+
+fn save(store: &StateStore, state: &State) -> Result<(), String> {
+    store
+        .save(state)
+        .map_err(|err| format!("could not save {}: {err}", store.path().display()))
+}
+
+fn mark(args: &[String]) -> Result<ExitCode, String> {
+    if wants_help(args) {
+        println!("{STATE_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let step = one_flag(args, "--step", "mark")?;
+    let store = StateStore::default();
+    let mut state = store.load();
+    state.mark_completed(step.clone());
+    save(&store, &state)?;
+    println!("marked step {step}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn resume(args: &[String]) -> Result<ExitCode, String> {
+    if wants_help(args) {
+        println!("{STATE_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let path = one_flag(args, "--phases", "resume")?;
+    let text = fs::read_to_string(&path).map_err(|err| format!("could not read {path}: {err}"))?;
+    let phases = phase_names(&text);
+    if phases.is_empty() {
+        return Err(format!("no phases found in {path}"));
+    }
+    let remaining = resume_plan(&StateStore::default().load(), &phases);
+    if let Some(next) = remaining.first() {
+        println!("{next}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn reset(args: &[String]) -> Result<ExitCode, String> {
+    if wants_help(args) {
+        println!("{STATE_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Some(other) = args.first() {
+        return Err(format!(
+            "unknown argument `{other}` for `skoopub state reset` (try `skoopub state --help`)"
+        ));
+    }
+    let store = StateStore::default();
+    let mut state = store.load();
+    state.completed.clear();
+    state.failed.clear();
+    save(&store, &state)?;
+    println!("reset completed steps (markers kept)");
+    Ok(ExitCode::SUCCESS)
 }
 
 fn status(args: &[String]) -> Result<ExitCode, String> {
@@ -655,6 +779,54 @@ mod tests {
         );
         state.mark_completed("apps");
         assert_eq!(resume_plan(&state, &steps), vec!["firefox"]);
+    }
+
+    #[test]
+    fn phase_names_follow_phases_json_order() {
+        let text = r#"{
+            "phases": [
+                { "Name": "core-terminal", "Description": "terminals", "Apps": ["git", "pwsh"] },
+                { "Name": "tailscale", "Apps": ["tailscale"] },
+                { "Apps": [] }
+            ]
+        }"#;
+        assert_eq!(phase_names(text), vec!["core-terminal", "tailscale"]);
+        // Not a phase document: no names, so the caller can refuse to resume.
+        assert!(phase_names("{\"apps\": []}").is_empty());
+        assert!(phase_names("not json").is_empty());
+        assert!(phase_names("[]").is_empty());
+    }
+
+    #[test]
+    fn resume_starts_at_the_first_phase_without_a_checkpoint() {
+        let text = r#"{"phases":[{"Name":"core-terminal"},{"Name":"tailscale"},{"Name":"shell"}]}"#;
+        let phases = phase_names(text);
+        let mut state = State::default();
+        assert_eq!(resume_plan(&state, &phases), phases);
+
+        // The pwsh handoff marks core-terminal, so the child starts at tailscale.
+        state.mark_completed("core-terminal");
+        assert_eq!(resume_plan(&state, &phases), vec!["tailscale", "shell"]);
+
+        // A checkpoint for a phase that no longer exists is ignored.
+        state.mark_completed("gone");
+        assert_eq!(resume_plan(&state, &phases), vec!["tailscale", "shell"]);
+
+        state.mark_completed("tailscale");
+        state.mark_completed("shell");
+        assert!(resume_plan(&state, &phases).is_empty());
+    }
+
+    #[test]
+    fn mark_resume_and_reset_reject_bad_usage() {
+        assert_eq!(run(&["--help".into()]).unwrap(), ExitCode::SUCCESS);
+        assert!(run(&["nope".into()]).is_err());
+        assert!(run(&["mark".into()]).is_err());
+        assert!(run(&["mark".into(), "--step".into()]).is_err());
+        assert!(run(&["mark".into(), "--nope".into(), "x".into()]).is_err());
+        assert!(run(&["resume".into()]).is_err());
+        assert!(run(&["resume".into(), "--phases".into(), "missing-phases.json".into()]).is_err());
+        assert!(run(&["reset".into(), "extra".into()]).is_err());
     }
 
     #[test]

@@ -86,10 +86,11 @@ restored from one manifest. There is no build system and no package
 manager of its own - the files are the product; the only test is the
 assert-based `tests/check-install.ps1` self-check.
 
-**Rust first.** New behavior is implemented in `skoopub.exe` (`crates/skoopub-<feature>/`):
-one command crate, one unit test, one workspace version bump in `Cargo.toml`. Do not add new logic to the
-PowerShell scripts; they keep working unchanged until the Rust command that
-replaces them is verified on a real machine.
+**Rust only - no more PowerShell.** New behavior is implemented in `skoopub.exe`
+(`crates/skoopub-<feature>/`): one command crate, one unit test, one workspace
+version bump in `Cargo.toml`. The `.ps1` installers are frozen legacy: edit them
+only to delete code or hand a step to the native engine, never to add logic, and
+do not accept a PowerShell fix even when it would ship faster.
 
 ### File index
 

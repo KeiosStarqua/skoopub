@@ -115,6 +115,12 @@ the two never collide.
   advertises an ACL tag only when it is missing and the node is online.
   `apps/tailscale/configure.ps1` uses both when the exe is installed and keeps
   its PowerShell flow otherwise; the tag error now also says to sign in first.
+- **v0.8.1** — resume checkpoints: `skoopub state mark --step <phase>` records a
+  finished install phase in `%LOCALAPPDATA%\skoop\state.json`, `skoopub state
+  resume --phases <phases.json>` prints the first phase without a checkpoint,
+  and `skoopub state reset` starts a fresh run (markers kept). The pwsh handoff
+  and a re-run after a crash can continue at the next phase instead of
+  repeating the one-time setup and the phases already imported.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
   (same rules as `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.
