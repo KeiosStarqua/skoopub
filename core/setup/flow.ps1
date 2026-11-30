@@ -331,6 +331,13 @@ function Invoke-TailscaleSetup
     }
 }
 
+# --- 6b. Ensure the native engine matches this checkout ----------------------
+# Downloads the exact `v<version>` release or, when that tag has no asset yet,
+# builds it from the checkout (installing rustup + mingw on demand). Running it
+# before the phases means the Tailscale phase can use the native sign-in.
+# Non-fatal: the PowerShell steps stay the fallback when no exe can be produced.
+Ensure-SkoopubExe
+
 # --- 7. Install the phase manifests in order --------------------------------
 # manifests/phases.json assigns every app in manifests/scoop.json to an ordered
 # phase: phase 1 is the terminal + Herdr TUI, phase 2 installs and signs in to
@@ -447,6 +454,11 @@ if (Get-Command rustup -ErrorAction SilentlyContinue)
         Write-Ok "Rust toolchain already set; keeping it"
     }
 }
+
+# --- 11b. Retry the native engine now that the toolchain exists -------------
+# The pre-phase call is the main path; this one covers a machine that could not
+# download or build earlier, so the next run starts on the native engine.
+Ensure-SkoopubExe
 
 # --- 12. Let ShareX own the PrtSc key ---------------------------------------
 if (Test-Path $sharexFix)

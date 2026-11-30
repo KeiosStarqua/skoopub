@@ -54,6 +54,7 @@ $loadedList = (Select-String -LiteralPath $install -Pattern "^\`$setupHelpers = 
     Select-Object -First 1).Line
 
 Check 'install.ps1 parses' { Test-Parses $install }
+Check 'skoopub.ps1 parses' { Test-Parses (Join-Path $root 'skoopub.ps1') }
 foreach ($file in $setupFiles) {
     Check "core/setup/$([IO.Path]::GetFileName($file)) parses" { Test-Parses $file }
 }

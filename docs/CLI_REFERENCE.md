@@ -9,6 +9,11 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 
 ## DESCRIPTION
 - Installs Scoop if it is missing (per-user, or system-wide when run elevated).
+- Before the phases, makes `%LOCALAPPDATA%\skoopub\bin\skoopub.exe` match the
+  checkout's `Cargo.toml` version: the exact `v<version>` release, else
+  `skoopub.ps1 -BuildIfMissing` runs `cargo build --release --locked` and
+  installs rustup + mingw when cargo is absent. Non-fatal; the PowerShell steps
+  remain the fallback.
 - Makes sure git is available, then installs manifests/scoop.json in the
   ordered phases declared by manifests/phases.json: phase 1 is the terminal
   and the Herdr TUI (git, PowerShell 7, Rio first, then Alacritty, WezTerm,

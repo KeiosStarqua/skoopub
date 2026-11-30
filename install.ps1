@@ -305,6 +305,7 @@ if (-not $repoRoot)
     $repoRoot = Join-Path $env:LOCALAPPDATA 'skoop'
     New-Item -ItemType Directory -Force -Path $repoRoot | Out-Null
     $repoFiles = @(
+        'skoopub.ps1', 'Cargo.toml',
         'manifests/scoop.json', 'manifests/phases.json', 'manifests/repos.json', 'core/scoop-phases.ps1',
         'core/set-dark-mode.ps1', 'core/storage/select.ps1', 'core/restore-backup.ps1', 'shell/profile.ps1',
         'apps/sharex/fix-printscreen.ps1', 'apps/sharex/hotkeys.template.json',

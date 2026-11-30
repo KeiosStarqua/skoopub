@@ -31,11 +31,12 @@ Run it after touching `install.ps1` or `core/setup/`. It checks parsing, dot-sou
 cargo test --workspace --locked
 cargo build --release --locked     # target\release\skoopub.exe
 .\skoopub.ps1 doctor               # downloads, verifies and runs the latest release
+.\skoopub.ps1 -Version 0.8.0 -BuildIfMissing -EnsureOnly   # prepare the checkout's version
 ```
 
 `crates/skoopub-cli` is the only crate that produces a binary; the rest are libraries it links. A new command is a new crate plus one line in `crates/skoopub-cli/src/main.rs`. Crate boundaries: [../crates/AGENTS.md](../crates/AGENTS.md).
 
-`install.ps1` never requires the Rust toolchain or the exe. Migration order and acceptance criteria: [ROADMAP.md](ROADMAP.md).
+`install.ps1` never requires the Rust toolchain or the exe. It does call `Ensure-SkoopubExe` before the phases: the exact `Cargo.toml` version from the release, else `skoopub.ps1 -BuildIfMissing` builds it from the checkout (installing rustup + mingw when missing). A failure is non-fatal and the PowerShell steps stay the fallback. Migration order and acceptance criteria: [ROADMAP.md](ROADMAP.md).
 
 ## Release
 

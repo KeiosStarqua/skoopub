@@ -47,6 +47,41 @@ function Update-SkoopProcessPath
     $env:Path = ($entries -join ';')
 }
 
+function Ensure-SkoopubExe
+{
+    # Native engine: match the checkout's workspace version instead of whatever
+    # release happens to be newest. skoopub.ps1 downloads that exact tag, or
+    # builds it from the checkout when the tag has no asset yet (installing
+    # rustup + mingw when cargo is absent). Non-fatal: the PowerShell flow below
+    # stays the fallback when no exe can be produced.
+    $cargoToml = Join-Path $repoRoot 'Cargo.toml'
+    $bootstrapper = Join-Path $repoRoot 'skoopub.ps1'
+    if (-not (Test-Path -LiteralPath $cargoToml) -or -not (Test-Path -LiteralPath $bootstrapper)) { return }
+    $line = (Select-String -LiteralPath $cargoToml -Pattern '^version = "' | Select-Object -First 1).Line
+    if ($line -notmatch '^version = "([^"]+)"') { return }
+    $version = $Matches[1]
+
+    $exe = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (Test-Path -LiteralPath $exe)
+    {
+        try
+        {
+            $current = (& $exe version 2>$null | Out-String).Trim()
+            if ($current -eq "skoopub $version") { return }
+        } catch { }
+    }
+
+    Write-Step "Ensuring skoopub.exe $version"
+    try
+    {
+        $path = ([string](& $bootstrapper -Version $version -BuildIfMissing -EnsureOnly | Select-Object -Last 1)).Trim()
+        if ($path) { Write-Ok "skoopub.exe $version ready ($path)" }
+    } catch
+    {
+        Write-Host "    skoopub.exe $version unavailable (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
 function Get-SkoopReLaunchArgs
 {
     param([switch]$SkipMenu)

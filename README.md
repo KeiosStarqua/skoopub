@@ -228,7 +228,9 @@ in [SECURITY.md](docs/SECURITY.md).
 ## Native engine
 
 `skoopub.exe` ships first as a verified distribution pipeline and grows command by command. The
-PowerShell installer keeps working with no Rust toolchain and no exe present.
+PowerShell installer keeps working with no Rust toolchain and no exe present. Before the phases it
+makes the cached exe match the checkout (`Cargo.toml`): the exact release, or a local
+`cargo build --release --locked` when that tag has no asset (rustup + mingw are installed on demand).
 
 | Capability | Status |
 |---|---|
@@ -238,6 +240,7 @@ PowerShell installer keeps working with no Rust toolchain and no exe present.
 | Installed-app state without `scoop list` | Implemented |
 | Broken-install detection and repair | Implemented |
 | One `tailscaled` after a storage move | Implemented |
+| Tailscale sign-in and ACL tag | Implemented |
 | Storage detection | Proposed |
 | Package orchestration | Proposed |
 | Configuration management | Proposed |

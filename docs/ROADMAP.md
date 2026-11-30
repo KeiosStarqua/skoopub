@@ -115,6 +115,9 @@ the two never collide.
   advertises an ACL tag only when it is missing and the node is online.
   `apps/tailscale/configure.ps1` uses both when the exe is installed and keeps
   its PowerShell flow otherwise; the tag error now also says to sign in first.
+  `install.ps1` calls `Ensure-SkoopubExe` before the phases: the exact
+  `Cargo.toml` version from the release, else a local
+  `cargo build --release --locked` (rustup + mingw installed on demand).
 - **v0.8.1** — resume checkpoints: `skoopub state mark --step <phase>` records a
   finished install phase in `%LOCALAPPDATA%\skoop\state.json`, `skoopub state
   resume --phases <phases.json>` prints the first phase without a checkpoint,
