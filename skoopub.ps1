@@ -8,10 +8,10 @@
     the matching `v*` GitHub release (or the newest one), verifies the published
     SHA-256 and runs it with the arguments you pass.
 
-    With -BuildIfMissing, a version that has no published release asset is built
-    from the checkout this script lives in (`cargo build --release --locked`);
-    rustup + mingw are installed with Scoop when cargo is absent. That is the
-    path for a repo version that is ahead of its tag.
+    A version that has no published release asset is built from the checkout
+    this script lives in (`cargo build --release --locked`); rustup + mingw are
+    installed with Scoop when cargo is absent. That is the path for a repo
+    version that is ahead of its tag; without a checkout it asks for a tag.
 
     The exe is cached in %LOCALAPPDATA%\skoopub\bin; when that directory is not
     writable (public PCs) it falls back to %TEMP%\skoopub-bin. An unchanged
@@ -21,8 +21,9 @@
     Exact release to use, e.g. 0.8.0 or v0.8.0. Defaults to the newest release.
 
 .PARAMETER BuildIfMissing
-    Build from the checkout when that release has no asset instead of failing.
-    Needs the repo next to this script (Cargo.toml, Cargo.lock and crates/).
+    Accepted for compatibility; a missing release is built from the checkout
+    automatically. Needs the repo next to this script (Cargo.toml, Cargo.lock
+    and crates/).
 
 .PARAMETER EnsureOnly
     Download or build without running the exe, and print its path.
@@ -57,6 +58,13 @@ $ErrorActionPreference = 'Stop'
 # Override with SKOOPUB_REPO when running from a fork.
 $Repo = if ($env:SKOOPUB_REPO) { $env:SKOOPUB_REPO } else { 'KeiosStarqua/skoopub' }
 $asset = 'skoopub-x86_64-pc-windows-msvc.exe'
+# Scripts bind the first positional token to -Version, so `desktop status`
+# would ask for release "vdesktop". Anything that is not a version goes back
+# to the exe arguments.
+if ($Version -and $Version -notmatch '^v?\d+(\.\d+){1,3}$') {
+    $Arguments = @($Version) + $Arguments
+    $Version = ''
+}
 $wanted = if ($Version) { $Version.Trim().TrimStart('v', 'V') } else { '' }
 $base = if ($wanted) { "https://github.com/$Repo/releases/download/v$wanted" } else { "https://github.com/$Repo/releases/latest/download" }
 
@@ -192,7 +200,7 @@ try {
         # error should not start a multi-minute compile.
         $status = $null
         try { $status = [int]$_.Exception.Response.StatusCode } catch { }
-        if ($BuildIfMissing -and $status -eq 404) {
+        if ($status -eq 404) {
             Invoke-LocalBuild -Wanted $wanted -Destination $exe
         } else {
             throw "no skoopub release found at $base - publish a 'v*' tag first ($($_.Exception.Message))"
