@@ -538,6 +538,7 @@ mod tests {
     #[test]
     fn clone_args_include_branch_only_when_recorded() {
         let dir = Path::new("/home/k/repos");
+        let target = |name: &str| dir.join(name).to_string_lossy().into_owned();
         assert_eq!(
             clone_args(&repo("a", "https://x", "main"), dir),
             Some(vec![
@@ -545,12 +546,12 @@ mod tests {
                 "-b".into(),
                 "main".into(),
                 "https://x".into(),
-                "/home/k/repos/a".into()
+                target("a")
             ])
         );
         assert_eq!(
             clone_args(&repo("b", "https://y", ""), dir),
-            Some(vec!["clone".into(), "https://y".into(), "/home/k/repos/b".into()])
+            Some(vec!["clone".into(), "https://y".into(), target("b")])
         );
         assert_eq!(clone_args(&repo("local", "", ""), dir), None);
     }

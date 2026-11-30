@@ -730,8 +730,14 @@ mod tests {
 
     #[test]
     fn snapshot_layouts_match_the_scripts() {
-        assert_eq!(App::Repos.snapshot_rel_path("S").to_string_lossy(), "skoop-backups/repos/S/repos");
-        assert_eq!(App::Ssh.snapshot_rel_path("S").to_string_lossy(), "skoop-backups/ssh/S/ssh");
+        assert_eq!(
+            App::Repos.snapshot_rel_path("S"),
+            PathBuf::from("skoop-backups/repos/S/repos")
+        );
+        assert_eq!(
+            App::Ssh.snapshot_rel_path("S"),
+            PathBuf::from("skoop-backups/ssh/S/ssh")
+        );
     }
 
     #[test]
@@ -775,14 +781,14 @@ mod tests {
     #[test]
     fn pear_plan_covers_both_scopes_and_both_product_names() {
         let plan = App::Pear.snapshot_plan(&paths(), "S", &[]);
-        let tos: Vec<_> = plan.sources.iter().map(|s| s.to.to_string_lossy()).collect();
+        let tos: Vec<_> = plan.sources.iter().map(|s| s.to.clone()).collect();
         assert_eq!(
             tos,
             [
-                "roaming/YouTube Music",
-                "roaming/Pear Desktop",
-                "local/YouTube Music",
-                "local/Pear Desktop"
+                PathBuf::from("roaming/YouTube Music"),
+                PathBuf::from("roaming/Pear Desktop"),
+                PathBuf::from("local/YouTube Music"),
+                PathBuf::from("local/Pear Desktop")
             ]
         );
     }

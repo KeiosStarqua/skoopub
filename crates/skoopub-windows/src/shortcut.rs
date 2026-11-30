@@ -275,8 +275,9 @@ extern "system" {
 /// Drop the Mark-of-the-Web stream a downloaded portable exe arrives with.
 #[cfg(windows)]
 pub fn unblock_file(path: &Path) -> Result<(), String> {
-    let mut stream = path.as_os_str().encode_utf16().collect::<Vec<_>>();
-    stream.extend_from_slice(&":Zone.Identifier".encode_utf16().collect::<Vec<_>>());
+    use std::os::windows::ffi::OsStrExt;
+    let mut stream: Vec<u16> = path.as_os_str().encode_wide().collect();
+    stream.extend(":Zone.Identifier".encode_utf16());
     stream.push(0);
     let ok = unsafe { DeleteFileW(stream.as_ptr()) } != 0;
     if ok {
