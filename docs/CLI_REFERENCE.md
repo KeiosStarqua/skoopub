@@ -113,8 +113,9 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   2px container padding plus initial-workspace rules: Rio/WezTerm on 1, Firefox
   on 2, Pear Desktop on 3, Zed/VS Code/YASB Themes on 4, Chrome on 5, Columns on
   workspace 1) to ~/.config via apps/komorebi/configure.ps1, then starts/reloads
-  whkd (and Komorebi when needed). `skoopub komorebi apply` is the native form:
-  same files, `komorebic replace-configuration`, then
+  whkd (and Komorebi when needed). `skoopub komorebi apply` is the native form
+  (install.ps1 runs it, then the PowerShell script for the pin watcher and the
+  taskbar auto-hide): same files, `komorebic replace-configuration`, then
   `komorebic enforce-workspace-rules` so already-open windows move. The Windows
   taskbar is auto-hidden via apps/komorebi/set-taskbar-autohide.ps1 so tiling
   windows use the full screen (YASB is the visible bar).
