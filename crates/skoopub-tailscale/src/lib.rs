@@ -1,5 +1,5 @@
-//! `skoopub tailscale`: sign in, advertise an ACL tag, and keep exactly one
-//! `tailscaled` running.
+//! `skoopub tailscale`: start the service, sign in, advertise an ACL tag, keep
+//! exactly one `tailscaled` running and the tray registered at login.
 
 mod json;
 
@@ -11,13 +11,16 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use skoopub_core::{field, find_program, path_dirs, scoop_root_with, scoop_roots};
-use skoopub_windows::{processes_named, query_service, spawn_detached, tailscaled_processes, terminate};
+use skoopub_windows::{
+    processes_named, query_service, reg_get_string, spawn_detached, tailscaled_processes, terminate,
+};
 
 const TAILSCALE_HELP: &str = "\
 skoopub tailscale - sign in, tag this device, keep one tailscaled and the tray up
 
 Usage:
-  skoopub tailscale                           stop duplicate daemons, start the tray
+  skoopub tailscale                           start the service, stop duplicate daemons,
+                                              register autostart and start the tray
   skoopub tailscale --dry-run                 report what would be stopped/started
   skoopub tailscale sign-in [--timeout <s>]   run `tailscale up --qr` and wait
   skoopub tailscale tag [--tag <tag>]         advertise an ACL tag (idempotent)
@@ -27,6 +30,11 @@ sign-in leaves an already-connected node alone and exits 1 when the sign-in did
 not complete. The QR is drawn in the current console, which the installer
 already runs in pwsh 7 inside Rio/Herdr. tag exits 1 when the node is offline or
 Tailscale does not come back online; the caller decides whether to stop.
+
+The bare command is the installer's whole 'start Tailscale' step: it starts the
+Tailscale service (and sets it to Automatic), imports the package's
+add-startup.reg into HKCU Run when the tray is not registered yet, stops the
+extra tailscaled a storage move leaves behind and starts the tray.
 
 Once the node is connected, tag also offers the Herdr remote
 (`skoopub herdr setup-ssh`): the installer's Tailscale phase therefore saves the
@@ -64,6 +72,22 @@ fn run_daemons(args: &[String]) -> Result<ExitCode, String> {
     }
     let dry_run = args.iter().any(|arg| arg == "--dry-run");
 
+    // Start the service and register the tray before counting daemons: a
+    // stopped service must not be mistaken for a duplicate, and this is the
+    // whole "start Tailscale" step the installer used to do in PowerShell.
+    let mut started = None;
+    let mut automatic = None;
+    let mut startup = None;
+    if !dry_run {
+        if let Some(found) = query_service("Tailscale") {
+            if !found.running {
+                started = Some(start_service());
+            }
+            automatic = Some(ensure_service_automatic());
+            startup = Some(ensure_tray_startup());
+        }
+    }
+
     let processes = tailscaled_processes();
     // A child named /subproc (DNS) has another tailscaled as its parent.
     let daemons: Vec<Daemon> = processes
@@ -92,6 +116,15 @@ fn run_daemons(args: &[String]) -> Result<ExitCode, String> {
         None => "not installed (Scoop tailscaled stands in)".to_string(),
     };
     field("service", &service_text);
+    if let Some(text) = &started {
+        field("started", text);
+    }
+    if let Some(text) = &automatic {
+        field("automatic", text);
+    }
+    if let Some(text) = &startup {
+        field("startup", text);
+    }
     field("daemons", &daemons.len().to_string());
     if let Some(index) = keeper_index(&daemons, service_pid, active.as_deref()) {
         let keeper = &daemons[index];
@@ -334,6 +367,72 @@ fn tag(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+/// `sc.exe start` / `config`: the service start and its start type live outside
+/// the binary, and both need elevation. A failure is reported, never fatal:
+/// the Scoop daemon keeps working without the service.
+fn sc(args: &[&str]) -> Result<String, String> {
+    let output = Command::new("sc.exe")
+        .args(args)
+        .output()
+        .map_err(|err| format!("sc {}: {err}", args.join(" ")))?;
+    if !output.status.success() {
+        let text = String::from_utf8_lossy(&output.stderr);
+        let line = text
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or("failed");
+        return Err(line.to_string());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+fn start_service() -> String {
+    match sc(&["start", "Tailscale"]) {
+        Ok(_) => "started".to_string(),
+        Err(err) => format!("could not start (non-fatal): {err}"),
+    }
+}
+
+fn ensure_service_automatic() -> String {
+    match sc(&["qc", "Tailscale"]) {
+        Ok(text) if is_automatic(&text) => "Automatic".to_string(),
+        Ok(_) => match sc(&["config", "Tailscale", "start=", "auto"]) {
+            Ok(_) => "set to Automatic".to_string(),
+            Err(err) => format!("could not set Automatic (non-fatal): {err}"),
+        },
+        Err(err) => format!("could not read the start type: {err}"),
+    }
+}
+
+/// `sc qc` prints `START_TYPE : 2   AUTO_START` (`AUTO_START (DELAYED)`).
+fn is_automatic(qc_output: &str) -> bool {
+    qc_output.to_ascii_uppercase().contains("AUTO_START")
+}
+
+/// The tray is the client that keeps the IPC socket busy, so it must come back
+/// after a reboot: import the package's add-startup.reg once.
+fn ensure_tray_startup() -> String {
+    const RUN_KEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    if let Some(value) = reg_get_string(RUN_KEY, "Tailscale") {
+        if value.to_ascii_lowercase().contains("tailscale-ipn.exe") {
+            return "already registered".to_string();
+        }
+    }
+    let Some(file) = scoop_roots()
+        .into_iter()
+        .map(|root| root.join("apps/tailscale/current/add-startup.reg"))
+        .find(|path| path.is_file())
+    else {
+        return "no add-startup.reg".to_string();
+    };
+    match Command::new("reg.exe").args(["import"]).arg(&file).output() {
+        Ok(output) if output.status.success() => "registered".to_string(),
+        Ok(_) => "reg import failed (non-fatal)".to_string(),
+        Err(err) => format!("could not run reg import: {err}"),
+    }
+}
+
 fn resolve_cli() -> Option<PathBuf> {
     if let Some(found) = find_program("tailscale", &path_dirs()) {
         return Some(found);
@@ -424,7 +523,7 @@ fn stop(child: &mut Child) {
 /// one-shot `tailscale` call is the only client, and the login it starts is
 /// cancelled as soon as that call exits ("Tailscale is starting", NoState).
 fn start_tray(dry_run: bool) -> String {
-    if let Some(running) = processes_named("tailscale-ipn").first() {
+    if let Some(running) = processes_named("tailscale-ipn.exe").first() {
         return format!("already running (pid {})", running.pid);
     }
     // Prefer the Scoop Apps shortcut over the exe: it keeps the identity
@@ -464,7 +563,7 @@ fn launch_command(target: &Path) -> Command {
 fn wait_tray(seconds: u64) -> Option<u32> {
     let deadline = Instant::now() + Duration::from_secs(seconds);
     loop {
-        if let Some(found) = processes_named("tailscale-ipn").first() {
+        if let Some(found) = processes_named("tailscale-ipn.exe").first() {
             return Some(found.pid);
         }
         if Instant::now() >= deadline {
@@ -630,5 +729,13 @@ mod tests {
             launch_command(Path::new("tailscale-ipn.exe")).get_program(),
             OsStr::new("tailscale-ipn.exe")
         );
+    }
+
+    #[test]
+    fn sc_qc_output_tells_an_automatic_service_from_a_demand_one() {
+        assert!(is_automatic("START_TYPE         : 2   AUTO_START\r\n"));
+        assert!(is_automatic("START_TYPE         : 2   AUTO_START (DELAYED)\r\n"));
+        assert!(!is_automatic("START_TYPE         : 3   DEMAND_START\r\n"));
+        assert!(!is_automatic(""));
     }
 }

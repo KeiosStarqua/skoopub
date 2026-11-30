@@ -23,14 +23,12 @@
 # Creates ~/repos and clones skoopub there when missing (idempotent).
 # Installs Rio before Herdr in phase 1, then opens Rio in ~/repos with Herdr
 # running (SKOOP_NO_AUTO_HERDR=1 opts out).
-# After Tailscale connects, restores Vicinae, Pear Desktop, Firefox and Atuin from
-# the backup once per machine via apps\tailscale\configure.ps1 -RestoreVicinae
-# -RestorePearDesktop -RestoreFirefox -RestoreAtuin (-BackupUser /
-# SKOOP_BACKUP_USER supplies the SSH user). Firefox/Atuin are retried at the end
-# of the run; -ForceFirefoxRestore / -ForceAtuinRestore repeat one,
-# -SkipFirefoxRestore / -SkipAtuinRestore opt out (also SKOOP_FORCE_* /
-# SKOOP_NO_* env vars). OpenCode config/credentials are restored after the app
-# phases with -RestoreOpenCode.
+# After Tailscale connects, restores Vicinae, Pear Desktop, Firefox, Atuin and
+# OpenCode from the backup once per machine through the native
+# `skoopub backup restore` (-BackupUser / SKOOP_BACKUP_USER supplies the SSH
+# user). Firefox/Atuin are retried at the end of the run;
+# -ForceFirefoxRestore / -ForceAtuinRestore repeat one, -SkipFirefoxRestore /
+# -SkipAtuinRestore opt out (also SKOOP_FORCE_* / SKOOP_NO_* env vars).
 [CmdletBinding()]
 param(
     [switch]$ForceUniKey,
@@ -72,27 +70,8 @@ function Set-SkoopBackupUserCache {
 # OpenCode credentials are restored first, then the Firefox profile, both right
 # after the early Tailscale sign-in and before gh auth; Atuin follows in phase 1.
 # Both CLIs are installed early because OpenCode's restore needs its CLI. Markers
-# make the end-of-run retries no-ops.
-# Hashtables (not string arrays) are required: splatting an array binds the
-# strings positionally, so '-RestoreFirefox' would land in -Tag instead.
-$earlyRestoreArgs = @{}
-$earlyRestoreArgs.RestoreOpenCode = $true
-$earlyRestoreArgs.FailOnOpenCodeRestoreError = $true
-if (-not $SkipFirefoxRestore) {
-    $earlyRestoreArgs.RestoreFirefox = $true
-    # A failed restore must stop the run before gh auth / repo clones. Keep this
-    # switch out of the phase-1 and end-of-run retries, which stay non-fatal.
-    $earlyRestoreArgs.FailOnFirefoxRestoreError = $true
-    if ($ForceFirefoxRestore) { $earlyRestoreArgs.ForceFirefoxRestore = $true }
-}
-$restoreAppsArgs = @{}
-foreach ($key in @('RestoreFirefox', 'ForceFirefoxRestore')) {
-    if ($earlyRestoreArgs.ContainsKey($key)) { $restoreAppsArgs[$key] = $earlyRestoreArgs[$key] }
-}
-if (-not $SkipAtuinRestore) {
-    $restoreAppsArgs.RestoreAtuin = $true
-    if ($ForceAtuinRestore) { $restoreAppsArgs.ForceAtuinRestore = $true }
-}
+# make the end-of-run retries no-ops. The native `skoopub backup restore` owns
+# the markers, the Firefox close and the parallel copies.
 
 function Ensure-SkoopClone {
     # Keep every checkout under ~/repos, including this repo. A piped install
@@ -460,98 +439,47 @@ public class SkoopWallpaper {
     Write-Host "Desktop wallpaper set: $Path"
 }
 
-function Show-TailscaleSignInHint {
-    # The daemon and tray app work without the CLI; only peer listing needs it.
-    # Probe it so the sign-in advice is right, and never fail the bootstrap on it.
-    $tailscale = Get-Command tailscale -ErrorAction SilentlyContinue
-    if (-not $tailscale) {
-        Write-Host 'Tailscale CLI not found - sign in from the Tailscale tray icon.' -ForegroundColor Yellow
-        return
-    }
-    $raw = (& cmd /c ('"{0}" status 2>&1' -f $tailscale.Source) | Out-String)
-    if ($LASTEXITCODE -ne 0) {
-        $line = ($raw -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
-        if (-not $line) { $line = "exit code $LASTEXITCODE" }
-        Write-Host "Tailscale CLI cannot reach the daemon ($($line.Trim())); use the tray icon to sign in." -ForegroundColor Yellow
-        return
-    }
-    if ($raw -match 'Logged out|NeedsLogin|not logged in|stopped') {
-        Write-Host 'Tailscale is running but not signed in - sign in from the tray icon or run `tailscale up`.' -ForegroundColor Yellow
-    } else {
-        Write-Host 'Tailscale is connected.'
-    }
+function Get-SkoopubExe {
+    # Tailscale, its tagging and the snapshot restores are native now; this
+    # script only prepares the exe and calls it.
+    $found = Get-Command skoopub -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { return $found.Source }
+    $cached = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (Test-Path -LiteralPath $cached) { return $cached }
+    return $null
 }
 
-function Start-TailscaleDaemon {
-    # Scoop ships tailscaled but not the Windows service. Prefer the service
-    # when the official installer created it; otherwise run the exe from the
-    # Scoop app folder directly. Also start tailscale-ipn.exe (tray) and import
-    # the package's add-startup.reg so it comes back after sign-in/reboot.
-    Write-Host 'Starting Tailscale...'
-    $appDir = $null
-    foreach ($root in @($env:SCOOP, (Join-Path $env:USERPROFILE 'scoop'), (Join-Path $env:ProgramData 'scoop'))) {
-        if (-not $root) { continue }
-        $candidate = Join-Path $root 'apps\tailscale\current'
-        if (Test-Path -LiteralPath (Join-Path $candidate 'tailscale.exe')) { $appDir = $candidate; break }
+function Initialize-SkoopTailscale {
+    # Prepare skoopub.exe, then start the service/tray, sign in and tag. Returns
+    # whether tagging landed: the restores need the tag to reach acer-ubuntu.
+    $script:skoopubExe = Get-SkoopubExe
+    $bootstrapper = Join-Path $repo 'skoopub.ps1'
+    if (-not $script:skoopubExe -and (Test-Path -LiteralPath $bootstrapper)) {
+        try { $null = & $bootstrapper -BuildIfMissing -EnsureOnly } catch { }
+        $script:skoopubExe = Get-SkoopubExe
     }
-    $service = Get-Service -Name 'Tailscale' -ErrorAction SilentlyContinue
-    if ($service) {
-        try {
-            if ($service.Status -ne 'Running') { Start-Service -Name 'Tailscale' }
-            Write-Host 'Tailscale service is running.'
-        } catch {
-            Write-Host "Could not start the Tailscale service (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
-        }
-        try {
-            if ((Get-Service -Name 'Tailscale' -ErrorAction SilentlyContinue).StartType -ne 'Automatic') {
-                Set-Service -Name 'Tailscale' -StartupType Automatic
-                Write-Host 'Tailscale service set to Automatic.'
-            }
-        } catch {
-            Write-Host "Could not set Tailscale to Automatic (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
-        }
-    } else {
-        $tailscaled = Get-Command tailscaled -ErrorAction SilentlyContinue
-        $daemonExe = if ($tailscaled) { $tailscaled.Source } elseif ($appDir) { Join-Path $appDir 'tailscaled.exe' } else { $null }
-        if (-not $daemonExe -or -not (Test-Path -LiteralPath $daemonExe)) { Write-Host 'tailscaled.exe not found - skipping.' }
-        elseif (Get-Process -Name 'tailscaled' -ErrorAction SilentlyContinue) {
-            Write-Host 'tailscaled is already running.'
-        } else {
-            try {
-                Start-Process -FilePath $daemonExe -WindowStyle Hidden
-                Write-Host 'Launched tailscaled from Scoop.'
-            } catch {
-                Write-Host "Could not launch tailscaled (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
-            }
-        }
+    if (-not $script:skoopubExe) {
+        Write-Host 'skoopub.exe is not available - Tailscale and the restores are skipped.' -ForegroundColor Yellow
+        return $false
     }
+    & $script:skoopubExe tailscale
+    & $script:skoopubExe tailscale sign-in
+    & $script:skoopubExe tailscale tag
+    return ($LASTEXITCODE -eq 0)
+}
 
-    if ($appDir) {
-        $trayExe = Join-Path $appDir 'tailscale-ipn.exe'
-        if (Test-Path -LiteralPath $trayExe) {
-            if (-not (Get-Process -Name 'tailscale-ipn' -ErrorAction SilentlyContinue)) {
-                try {
-                    Start-Process -FilePath $trayExe
-                    Write-Host 'Started tailscale-ipn.exe (Tailscale tray).'
-                } catch {
-                    Write-Host "Could not start tailscale-ipn.exe (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
-                }
-            } else { Write-Host 'tailscale-ipn.exe is already running.' }
-            $startupReg = Join-Path $appDir 'add-startup.reg'
-            if (Test-Path -LiteralPath $startupReg) {
-                $runValue = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Tailscale' -ErrorAction SilentlyContinue).Tailscale
-                if (-not $runValue -or $runValue -notlike '*tailscale-ipn.exe*') {
-                    try {
-                        & reg.exe import $startupReg
-                        Write-Host 'Registered tailscale-ipn.exe to start with Windows.'
-                    } catch {
-                        Write-Host "Could not register Tailscale autostart (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
-                    }
-                }
-            }
-        }
-    }
-    Show-TailscaleSignInHint
+function Invoke-SkoopRestore {
+    # `skoopub backup restore` owns the markers, the Firefox close and the
+    # per-app copies. Returns whether every requested snapshot landed.
+    param([string[]]$Apps, [string[]]$Force = @(), [string[]]$FailOn = @())
+    if (-not $script:skoopubExe) { return $false }
+    $list = @('backup', 'restore', '--script', (Join-Path $repo 'core\restore-backup.ps1'))
+    foreach ($app in $Apps) { $list += @('--app', $app) }
+    foreach ($app in $FailOn) { $list += @('--fail-on', $app) }
+    foreach ($app in $Force) { $list += @('--force', $app) }
+    if ($BackupUser) { $list += @('--user', $BackupUser) }
+    & $script:skoopubExe @list
+    return ($LASTEXITCODE -eq 0)
 }
 
 function Install-FirefoxBeforeRestore {
@@ -705,7 +633,6 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) { scoop install git }
 # 4a. Get online before cloning: Tailscale sign-in and gh auth (for private
 #     checkouts) come first. Both are idempotent and non-fatal on failure.
 $ghAuth = Join-Path $repo 'apps\github\setup-auth.ps1'
-$tailscaleConfig = Join-Path $repo 'apps\tailscale\configure.ps1'
 if (-not (Get-Command tailscale -ErrorAction SilentlyContinue)) {
     $officialCli = @(
         (Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'),
@@ -728,18 +655,21 @@ $earlyManifest = Join-Path $repo 'manifests\scoop.json'
 Install-OpenCodeBeforeRestore -ManifestPath $earlyManifest -Force:$ForceInstall
 Install-FirefoxBeforeRestore -ManifestPath $earlyManifest -Force:$ForceInstall
 Install-PearDesktopBeforeRestore -ManifestPath $earlyManifest -Force:$ForceInstall
-Start-TailscaleDaemon
-$earlyRestoreRequired = $earlyRestoreArgs.ContainsKey('FailOnOpenCodeRestoreError') -or $earlyRestoreArgs.ContainsKey('FailOnFirefoxRestoreError')
-if (Test-Path $tailscaleConfig) {
-    # Restore OpenCode auth, then the Firefox profile, before gh auth.
-    try { & $tailscaleConfig -SignIn -BackupUser $BackupUser @earlyRestoreArgs }
-    catch {
-        $message = "Tailscale sign-in / OpenCode/Firefox restore failed: $($_.Exception.Message)"
-        if ($earlyRestoreRequired) { throw $message }
-        Write-Host "$message (non-fatal)" -ForegroundColor Yellow
-    }
-} elseif ($earlyRestoreRequired) {
-    throw "apps/tailscale/configure.ps1 not found at $tailscaleConfig - cannot restore OpenCode/Firefox before GitHub auth."
+$tailscaleReady = Initialize-SkoopTailscale
+if (-not $tailscaleReady) {
+    throw 'Tailscale is not connected or skoopub.exe is unavailable - cannot restore OpenCode/Firefox before GitHub auth.'
+}
+# OpenCode credentials, then the Firefox profile, both before gh auth.
+$earlyApps = @('opencode')
+$earlyFail = @('opencode')
+$earlyForce = @()
+if (-not $SkipFirefoxRestore) {
+    $earlyApps += 'firefox'
+    $earlyFail += 'firefox'
+    if ($ForceFirefoxRestore) { $earlyForce += 'firefox' }
+}
+if (-not (Invoke-SkoopRestore -Apps $earlyApps -FailOn $earlyFail -Force $earlyForce)) {
+    throw 'Tailscale sign-in / OpenCode/Firefox restore failed.'
 }
 if (Test-Path $ghAuth) {
     try { & $ghAuth -SkipLogin:$SkipGhLogin }
@@ -774,11 +704,11 @@ $phaseResult = Invoke-SkoopPhases -Scoop 'scoop' `
         # Tailscale is in this phase so the QR/URL sign-in happens before Firefox.
         # Once connected, restore Vicinae, Pear Desktop, Firefox and Atuin from the
         # shutdown backup (once per machine) and open Rio with Herdr in ~/repos.
-        Start-TailscaleDaemon
-        $tailscaleConfig = Join-Path $repo 'apps\tailscale\configure.ps1'
-        if (Test-Path $tailscaleConfig) {
-            try { & $tailscaleConfig -SignIn -RestoreVicinae -RestorePearDesktop -BackupUser $BackupUser @restoreAppsArgs }
-            catch { Write-Host "  Tailscale sign-in / restore failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
+        if (Initialize-SkoopTailscale) {
+            $phaseApps = @('vicinae', 'pear')
+            if (-not $SkipFirefoxRestore) { $phaseApps += 'firefox' }
+            if (-not $SkipAtuinRestore) { $phaseApps += 'atuin' }
+            $null = Invoke-SkoopRestore -Apps $phaseApps
         }
         Start-HerdrInRio
     }
@@ -793,15 +723,13 @@ if (Test-Path $unikeyConfig) {
     catch { Write-Host "UniKey config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 }
 
-# 6. Start Tailscale (daemon/service only; login stays manual), restore OpenCode
-#    config/credentials from the shutdown backup (the app phases installed its
-#    CLI) and retry the Firefox/Atuin restores from phase 1 (markers make an
-#    earlier success a no-op), then tag this device in the tailnet (idempotent
-#    and non-fatal when not signed in).
-Start-TailscaleDaemon
-if (Test-Path $tailscaleConfig) {
-    try { & $tailscaleConfig -RestoreOpenCode -BackupUser $BackupUser @restoreAppsArgs }
-    catch { Write-Host "OpenCode / Firefox / Atuin restore or tailnet tagging failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
+# 6. Start Tailscale again and retry the OpenCode / Firefox / Atuin restores
+#    (markers make an earlier success a no-op); non-fatal here.
+if (Initialize-SkoopTailscale) {
+    $finalApps = @('opencode')
+    if (-not $SkipFirefoxRestore) { $finalApps += 'firefox' }
+    if (-not $SkipAtuinRestore) { $finalApps += 'atuin' }
+    $null = Invoke-SkoopRestore -Apps $finalApps
 }
 
 # 7. Offer a temporary SSH key + Herdr remote setup (interactive).

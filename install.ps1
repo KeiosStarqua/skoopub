@@ -183,7 +183,7 @@ Piped runs use env vars: SKOOP_HERDR_PEER, SKOOP_HERDR_USER, SKOOP_SKIP_HERDR, S
 # re-launch below and the storage init both need those files on disk.
 # core/setup is the split-up installer: helpers are dot-sourced below and the
 # ordered steps (flow) last, so the cache step fetches the same list.
-$setupHelpers = @('console', 'store', 'runtime', 'menu', 'herdr', 'windows', 'tailscale', 'apps', 'shell', 'repos', 'flow')
+$setupHelpers = @('console', 'store', 'runtime', 'menu', 'herdr', 'windows', 'apps', 'shell', 'repos', 'flow')
 $script:InstallScriptPath = $PSCommandPath
 if (-not $script:InstallScriptPath)
 {
@@ -312,7 +312,7 @@ if (-not $repoRoot)
         'apps/firefox/policies.template.json',
         'apps/unikey/configure.ps1', 'apps/unikey/unikey.reg',
         'apps/github/setup-auth.ps1', 'apps/zed/configure.ps1',
-        'apps/herdr/setup-ssh.ps1', 'apps/tailscale/configure.ps1',
+        'apps/herdr/setup-ssh.ps1',
         'apps/git/setup-identity.ps1',
         'apps/vicinae/enable-autostart.ps1', 'apps/vicinae/configure.ps1',
         'apps/rio/configure.ps1', 'apps/komorebi/configure.ps1',
@@ -349,7 +349,6 @@ $gitIdentity     = Join-Path $repoRoot 'apps\git\setup-identity.ps1'
 $zedConfig       = Join-Path $repoRoot 'apps\zed\configure.ps1'
 $rioConfig       = Join-Path $repoRoot 'apps\rio\configure.ps1'
 $herdrSsh        = Join-Path $repoRoot 'apps\herdr\setup-ssh.ps1'
-$tailscaleConfig = Join-Path $repoRoot 'apps\tailscale\configure.ps1'
 $vicinae         = Join-Path $repoRoot 'apps\vicinae\enable-autostart.ps1'
 $vicinaeConfig   = Join-Path $repoRoot 'apps\vicinae\configure.ps1'
 $komorebiConfig  = Join-Path $repoRoot 'apps\komorebi\configure.ps1'
@@ -361,40 +360,26 @@ $darkMode        = Join-Path $repoRoot 'core\set-dark-mode.ps1'
 $mouseConfig     = Join-Path $repoRoot 'apps\mouse\configure.ps1'
 $trayConfig      = Join-Path $repoRoot 'apps\tray\configure.ps1'
 $librescollConfig = Join-Path $repoRoot 'apps\librescoll\configure.ps1'
-# One restore pass from acer-ubuntu once Tailscale connects: every snapshot is
-# restored here, before GitHub auth and any repo clone. Hashtables (not string
-# arrays) are required: splatting an array binds the strings positionally, so
-# '-RestoreFirefox' would land in -Tag instead.
-$restoreSwitches = @{
-    RestoreVicinae     = $true
-    RestorePearDesktop = $true
-    RestoreOpenCode    = $true
-}
-# The credential/auth restores must succeed before any clone; the file-only
-# restores stay non-fatal inside apps/tailscale/configure.ps1.
-$restoreSwitches.FailOnOpenCodeRestoreError = $true
-if (-not $SkipFirefoxRestore)
-{
-    $restoreSwitches.RestoreFirefox = $true
-    $restoreSwitches.FailOnFirefoxRestoreError = $true
-    if ($ForceFirefoxRestore)
-    { $restoreSwitches.ForceFirefoxRestore = $true
-    }
-}
-if (-not $SkipAtuinRestore)
-{
-    $restoreSwitches.RestoreAtuin = $true
-    if ($ForceAtuinRestore)
-    { $restoreSwitches.ForceAtuinRestore = $true
-    }
-}
+# The acer-ubuntu snapshots are restored in the tailscale phase callback
+# (core/setup/flow.ps1) by the native `skoopub backup restore`, once Tailscale
+# connects and before GitHub auth or any repo clone.
+$restoreScript   = Join-Path $repoRoot 'core\restore-backup.ps1'
 Write-Ok "repo root: $repoRoot"
 
 if ($runMode -eq 'herdr')
 {
-    Start-TailscaleDaemon
-    if (Test-Path $tailscaleConfig)
-    { & $tailscaleConfig -RestoreVicinae -RestorePearDesktop -BackupUser $BackupUser 
+    # Tailscale plus the two snapshots Herdr and Ctrl+Space need, natively.
+    $skoopubExe = Get-SkoopubExe
+    if ($skoopubExe)
+    {
+        & $skoopubExe tailscale
+        & $skoopubExe tailscale tag
+        $restoreArgs = @('backup', 'restore', '--script', $restoreScript, '--app', 'vicinae', '--app', 'pear')
+        if ($BackupUser) { $restoreArgs += @('--user', $BackupUser) }
+        & $skoopubExe @restoreArgs
+    } else
+    {
+        Write-Host '    skoopub.exe not found - Tailscale start and restores skipped' -ForegroundColor Yellow
     }
     Connect-HerdrRemote
     Write-Host ''

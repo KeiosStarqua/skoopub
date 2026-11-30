@@ -42,23 +42,22 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   entries right before the restore pass, so their restored credentials,
   profile and signed-in userData have an app to land in; the later phases
   skip apps that are already installed.
-- Phase 2 installs Tailscale and runs `tailscale up --qr` through
-  apps/tailscale/configure.ps1 before any ~/repos clone. With skoopub.exe
-  installed that is `skoopub tailscale sign-in`, which draws the QR in the
-  current console and polls `status --json`; the Rio-window fallback stays for
-  a machine without the exe. Sign-in is skipped when the node is already
-  connected. Once connected it advertises tag:public-client BEFORE restoring
-  (the tailnet ACL may only let tagged devices reach acer-ubuntu) through
-  `skoopub tailscale tag`; the restore children pass -SkipTag so it is
-  advertised once.
-  Once connected it restores everything from acer-ubuntu in one pass
-  (Vicinae, Pear Desktop, Firefox, Atuin, OpenCode credentials, SSH key and
-  repo list) before GitHub auth; if the OpenCode or Firefox
-  restore fails, setup stops before GitHub auth and any repo clone unless
-  `-SkipFirefoxRestore` was passed. The CLI may be missing or unable to reach
-  the daemon on Windows, which is reported without failing.
+- Phase 2 installs Tailscale and runs the native step before any ~/repos clone:
+  `skoopub tailscale` starts the service, stops a duplicate daemon and starts the
+  tray, `skoopub tailscale sign-in` runs `tailscale up --qr` in the current
+  console (the QR is drawn there, so a legacy conhost is never involved) and
+  polls `status --json`, and `skoopub tailscale tag` advertises
+  tag:public-client BEFORE restoring (the tailnet ACL may only let tagged
+  devices reach acer-ubuntu). Sign-in is skipped when the node is already
+  connected.
+  Once connected it restores everything from acer-ubuntu in one pass through
+  `skoopub backup restore` (Vicinae, Pear Desktop, Firefox, Atuin, OpenCode
+  credentials, then the SSH key and repo list) before GitHub auth; if the
+  OpenCode or Firefox restore fails, setup stops before GitHub auth and any repo
+  clone unless `-SkipFirefoxRestore` was passed. The CLI may be missing or
+  unable to reach the daemon on Windows, which is reported without failing.
 - Tags this device with `tag:public-client` in the tailnet via
-  apps/tailscale/configure.ps1 (idempotent, non-fatal when not signed in).
+  `skoopub tailscale tag` (idempotent, exits 1 when the node is offline).
 - Offers a one-prompt Herdr remote setup via apps/herdr/setup-ssh.ps1: pick a
   machine from the tailnet list (or type its IP/MagicDNS name when the CLI
   is not usable), then save it in Herdr (`herdr machine add`) over Tailscale

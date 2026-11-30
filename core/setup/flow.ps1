@@ -251,15 +251,48 @@ function Invoke-TailscaleSetup
         # that start or they are never installed.
         Install-FirefoxPolicies $firefoxPolicies
     }
-    Start-TailscaleDaemon
-    if (-not (Test-Path $tailscaleConfig))
+    # Tailscale is native now: the exe starts the service and tray, signs in,
+    # tags the node and restores the snapshots (apps/tailscale/configure.ps1 is
+    # gone). Tagging must land before the restores because the tailnet ACL may
+    # only let tagged devices reach acer-ubuntu.
+    $skoopubExe = Get-SkoopubExe
+    if (-not $skoopubExe)
     {
-        throw "apps/tailscale/configure.ps1 not found at $tailscaleConfig - cannot restore before GitHub auth."
+        Write-Host '    skoopub.exe not found - Tailscale sign-in and the acer-ubuntu restores are skipped; re-run install.ps1 once the exe exists.' -ForegroundColor Yellow
+    } else
+    {
+        Write-Step 'Signing in to Tailscale and restoring the acer-ubuntu backups'
+        & $skoopubExe tailscale
+        & $skoopubExe tailscale sign-in
+        & $skoopubExe tailscale tag
+        if ($LASTEXITCODE -ne 0)
+        {
+            throw 'Cannot advertise tag:public-client - sign in to Tailscale and check the tag ownership in the ACL, then re-run install.ps1.'
+        }
+        $restoreArgs = @('backup', 'restore', '--script', $restoreScript, '--app', 'opencode', '--app', 'vicinae', '--app', 'pear', '--fail-on', 'opencode')
+        if (-not $SkipFirefoxRestore)
+        {
+            $restoreArgs += @('--app', 'firefox', '--fail-on', 'firefox')
+            if ($ForceFirefoxRestore)
+            { $restoreArgs += @('--force', 'firefox')
+            }
+        }
+        if (-not $SkipAtuinRestore)
+        {
+            $restoreArgs += @('--app', 'atuin')
+            if ($ForceAtuinRestore)
+            { $restoreArgs += @('--force', 'atuin')
+            }
+        }
+        if ($BackupUser) { $restoreArgs += @('--user', $BackupUser) }
+        Write-Step 'Restoring the acer-ubuntu backups'
+        & $skoopubExe @restoreArgs
+        if ($LASTEXITCODE -ne 0)
+        {
+            throw 'The OpenCode or Firefox restore failed - fix it, then re-run install.ps1.'
+        }
     }
-    Write-Step 'Signing in to Tailscale and restoring the acer-ubuntu backups'
-    & $tailscaleConfig -SignIn -BackupUser $BackupUser @restoreSwitches
 
-    $restoreScript = Join-Path $repoRoot 'core\restore-backup.ps1'
     if (Test-Path -LiteralPath $restoreScript)
     {
         # SSH key: restore once per machine (marker), non-fatal.
@@ -459,9 +492,16 @@ Install-FirefoxPolicies $firefoxPolicies
 Set-FirefoxDefaultBrowser
 
 # --- 9. Start Tailscale and tag this device in the tailnet -------------------
-Start-TailscaleDaemon
-if (Test-Path $tailscaleConfig)
-{ & $tailscaleConfig 
+# Idempotent: the phase already tagged this node, and the bare command starts
+# the service and tray again if something closed them.
+$skoopubExe = Get-SkoopubExe
+if ($skoopubExe)
+{
+    & $skoopubExe tailscale
+    & $skoopubExe tailscale tag
+} else
+{
+    Write-Ok 'skoopub.exe not found - Tailscale start skipped'
 }
 
 # --- 10. Tailnet machine selection + Herdr remote (interactive) -------------

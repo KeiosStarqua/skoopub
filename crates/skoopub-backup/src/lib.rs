@@ -1,10 +1,12 @@
-//! Pure backup/restore logic ported from `core/cleanup-before-shutdown.ps1`
-//! and `core/restore-backup.ps1`: the seven snapshot layouts, their staging and
+//! Backup/restore logic ported from `core/cleanup-before-shutdown.ps1` and
+//! `core/restore-backup.ps1`: the seven snapshot layouts, their staging and
 //! restore path plans, newest-stamp selection, marker names and the ssh/tar
-//! transfer command strings. No process spawning, no Win32 calls, no writes.
+//! transfer command strings. `plan`/`newest` are pure; `restore` runs the
+//! PowerShell snapshot copy per app with the markers and the Firefox close.
 
 mod plans;
 mod remote;
+mod restore;
 
 pub use plans::{
     backup_path, firefox_profile_dirs, opencode_paths_from_debug, pear_roots, pear_targets,
@@ -205,13 +207,15 @@ pub fn backup_user_path(base: &Path) -> PathBuf {
 }
 
 const HELP: &str = "\
-skoopub backup - pure snapshot planning (no network, no writes)
+skoopub backup - snapshot planning and the once-per-machine restore
 
 Usage: skoopub backup <command> [app|all]
 
 Commands:
   plan [app|all]   print staged sources and restore destinations
   newest <app>     print the newest snapshot stamp under ~/skoop-backups
+  restore          run core/restore-backup.ps1 with the restore markers
+                   (see `skoopub backup restore --help`)
   --help           show this help
 
 Apps: firefox vicinae atuin pear opencode ssh repos";
@@ -307,6 +311,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                 }
             }
         }
+        "restore" => restore::run(&args[1..]),
         other => {
             eprintln!("skoopub backup: unknown command '{other}'\n{HELP}");
             Ok(code(2))

@@ -57,13 +57,13 @@ Installs Tailscale, then the callback does everything that needs the network:
    policy, because the restore relaunches Firefox and only that start installs
    the policy extensions (Bitwarden, mymind, IDCAC).
 2. Start the Tailscale daemon.
-3. `apps/tailscale/configure.ps1 -SignIn`: `tailscale up --qr` in a new Rio window
-   (reusing one already showing the QR; a console fallback forces UTF-8), wait
-   until online, advertise `tag:public-client` (the tailnet ACL may only let
-   tagged devices reach acer-ubuntu), then restore OpenCode first, followed by
-   Vicinae, Pear Desktop, Firefox and Atuin as parallel child processes (each
-   with its own `restore-<app>-<stamp>.log` and `-SkipTag`, so the tag is
-   advertised once). The native `skoopub tailscale tag` also offers
+3. `skoopub tailscale sign-in`: `tailscale up --qr` in the current console (the
+   installer already runs in pwsh 7), wait until online, then
+   `skoopub tailscale tag` to advertise `tag:public-client` (the tailnet ACL may
+   only let tagged devices reach acer-ubuntu). `skoopub backup restore` then
+   restores OpenCode first, followed by Vicinae, Pear Desktop, Firefox and Atuin
+   in parallel child processes with the once-per-machine markers. The native
+   `skoopub tailscale tag` also offers
    `skoopub herdr setup-ssh` the moment the node is connected, so the Herdr
    machine is saved during this phase (and before the restores block) instead of
    after the apps phase; `SKOOP_SKIP_HERDR=1` skips the offer and the later

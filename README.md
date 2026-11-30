@@ -134,7 +134,7 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 | Skip prompts | `.\install.ps1 -Peer <machine> -HerdrUser <user>` |
 | Sign in to Tailscale | `.\skoopub.ps1 tailscale sign-in` |
 | Advertise the tailnet ACL tag | `.\skoopub.ps1 tailscale tag` |
-| Tailscale sign-in and restore | `.\apps\tailscale\configure.ps1 -SignIn` |
+| Tailscale sign-in and restore | `.\skoopub.ps1 tailscale sign-in` then `.\skoopub.ps1 backup restore --script core\restore-backup.ps1 --app opencode --app firefox` |
 
 </details>
 

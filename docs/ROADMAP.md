@@ -120,7 +120,8 @@ the two never collide.
   failure while it was still opening; `skoopub tailscale tag [--tag <tag>]`
   advertises an ACL tag only when it is missing and the node is online.
   `apps/tailscale/configure.ps1` uses both when the exe is installed and keeps
-  its PowerShell flow otherwise; the tag error now also says to sign in first.
+  its PowerShell flow otherwise; the tag error now also says to sign in first
+  (the PowerShell flow was deleted in v0.8.8).
   `install.ps1` calls `Ensure-SkoopubExe` before the phases: the exact
   `Cargo.toml` version from the release, else a local
   `cargo build --release --locked` (rustup + mingw installed on demand).
@@ -135,8 +136,17 @@ the two never collide.
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.
 - **v0.5.0** — execution engine: DAG scheduler with resource locks.
 - **v0.6.0** — recovery: persistent state, checkpoints, resume.
-- **v0.7.0** — feature migration of the remaining PowerShell steps.
-- **v1.0.0** — native skoopub with parity; the Windows PowerShell installer can
+- **v0.7.0** - feature migration of the remaining PowerShell steps.
+- **v0.8.10** - the Tailscale phase is native only: `apps/tailscale/configure.ps1`
+  and `core/setup/tailscale.ps1` are deleted. `skoopub tailscale` now also starts
+  the service, sets it to Automatic and registers the tray in HKCU Run (the old
+  `Start-TailscaleDaemon`), and `skoopub backup restore --script
+  core/restore-backup.ps1 --app <name> [--user] [--force] [--fail-on]` owns the
+  once-per-machine restore: markers, the polite Firefox close/relaunch and the
+  parallel per-app copies. `install.ps1`, `core/setup/flow.ps1` and
+  `core/bootstrap.ps1` call those commands; a missing exe now means the restores
+  are skipped instead of falling back to PowerShell.
+- **v1.0.0** - native skoopub with parity; the Windows PowerShell installer can
   then be retired.
 
 ## v0.1.0 acceptance
