@@ -464,6 +464,12 @@ pub(crate) fn pear(paths: &LocalPaths, log: &Log, dry_run: bool) -> bool {
     ok
 }
 
+/// LINE's profile holds the chat database and the login tokens; removing it is
+/// the only way to sign the account out. `bin`/`Cache` are left alone.
+pub(crate) fn line(paths: &LocalPaths, log: &Log, dry_run: bool) -> bool {
+    remove_path(&paths.line_data(), true, dry_run, log)
+}
+
 pub(crate) fn firefox_logins(profiles: &[PathBuf], log: &Log, dry_run: bool) -> bool {
     let mut ok = true;
     for profile in profiles {

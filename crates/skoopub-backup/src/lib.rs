@@ -226,6 +226,7 @@ Commands:
                    local sign-ins (see `skoopub backup cleanup --help`)
   claude           back up Claude Code data only, now or on a schedule
                    (see `skoopub backup claude --help`)
+  line             back up LINE desktop chat data only (nothing is removed)
   restore          run core/restore-backup.ps1 with the restore markers
                    (see `skoopub backup restore --help`)
   --help           show this help
@@ -341,6 +342,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         "restore" => restore::run(&args[1..]),
         "cleanup" => cleanup::run(&args[1..]),
         "claude" => cleanup::claude::run(&args[1..]),
+        "line" => cleanup::line::run(&args[1..]),
         other => {
             eprintln!("skoopub backup: unknown command '{other}'\n{HELP}");
             Ok(code(2))

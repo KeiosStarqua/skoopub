@@ -35,6 +35,7 @@ Options:
   --no-pear                  leave Pear Desktop alone (snapshot and sign-out)
   --no-opencode              leave OpenCode alone (snapshot and credential wipe)
   --no-claude                skip the Claude Code snapshot (it is never signed out)
+  --no-line                  leave LINE alone (snapshot and sign-out)
   --no-ssh                   leave ~/.ssh alone (snapshot and key wipe)
   --no-repos                 skip the registered repo list
   --wipe-storage-auth        also remove auth-like files under <root>\\scoop\\persist
@@ -72,6 +73,7 @@ pub(crate) struct Options {
     pub(crate) no_pear: bool,
     pub(crate) no_opencode: bool,
     pub(crate) no_claude: bool,
+    pub(crate) no_line: bool,
     pub(crate) no_ssh: bool,
     pub(crate) no_repos: bool,
     pub(crate) wipe_storage_auth: bool,
@@ -107,6 +109,7 @@ impl Options {
             no_pear: false,
             no_opencode: false,
             no_claude: false,
+            no_line: false,
             no_ssh: false,
             no_repos: false,
             wipe_storage_auth: false,
@@ -156,6 +159,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
             "--no-pear" => options.no_pear = true,
             "--no-opencode" => options.no_opencode = true,
             "--no-claude" => options.no_claude = true,
+            "--no-line" => options.no_line = true,
             "--no-ssh" => options.no_ssh = true,
             "--no-repos" => options.no_repos = true,
             "--wipe-storage-auth" => options.wipe_storage_auth = true,
@@ -213,6 +217,7 @@ mod tests {
         assert!(options.backup_paths.is_empty());
         assert!(!options.no_vicinae && !options.no_atuin && !options.no_pear);
         assert!(!options.no_opencode && !options.no_ssh && !options.no_repos);
+        assert!(!options.no_claude && !options.no_line);
         assert!(!options.wipe_storage_auth && !options.backup_only);
         assert!(!options.dry_run && !options.force && !options.skip_backup);
         assert_eq!(options.max_age_minutes, 0);

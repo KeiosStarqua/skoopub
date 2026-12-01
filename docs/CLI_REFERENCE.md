@@ -155,8 +155,8 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Registers a per-user scheduled task (SkoopCleanupOnShutdown) via
   core/install-shutdown-hook.ps1; the action is `skoopub backup cleanup --user <u>
   --max-age-minutes 10` (the guard script is the fallback) so the Firefox/Vicinae/Atuin/Pear Desktop/
-  OpenCode backup and local sign-in cleanup (GitHub, Tailscale, Pear Desktop,
-  OpenCode, Firefox) run automatically on shutdown/logoff; -BackupUser /
+  OpenCode/LINE backup and local sign-in cleanup (GitHub, Tailscale, Pear Desktop,
+  LINE, OpenCode, Firefox) run automatically on shutdown/logoff; -BackupUser /
   SKOOP_BACKUP_USER supplies the SSH user and is cached in
   %LOCALAPPDATA%\skoop\backup-user so later restores do not prompt;
   -SkipShutdownHook opts out.

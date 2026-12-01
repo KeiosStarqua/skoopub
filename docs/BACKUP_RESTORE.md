@@ -14,6 +14,7 @@ Skoopub turns a Windows PC into a disposable workspace: sign-ins and app state a
 | SSH | `~/.ssh` key files (`id_*`, `*.pub`, `config`; not `known_hosts`) |
 | Repos | The registered repo list (`repos.json`) |
 | Claude Code | `~/.claude.json` and, from `~/.claude`, the login token (`.credentials.json`), settings, `CLAUDE.md`, history, `projects/` (sessions and memory), agents, commands, skills, hooks, rules, output styles, plans, todos, tasks and `plugins/` without downloaded `cache`/`marketplaces`. Native command only |
+| LINE | `%LOCALAPPDATA%\LINE\Data` at `~/skoop-backups/line/<timestamp>/line/data`: the encrypted chat database, settings and login tokens; downloaded plugins excluded. Native command only |
 
 Each app gets its own timestamp, so a failed upload never mixes snapshots.
 
@@ -29,13 +30,24 @@ It never removes anything locally, and the shutdown cleanup also keeps Claude Co
 
 There is no automatic restore yet. Copy `~/skoop-backups/claude/<timestamp>/claude/` back by hand: `.claude.json` to your user folder and the `.claude` contents into `~/.claude`, with Claude Code closed.
 
+## LINE
+
+```powershell
+skoopub backup line            # back up now
+skoopub backup line --dry-run  # preview
+```
+
+LINE for Windows has no history export: the desktop history lives in an AES-encrypted SQLite database (`.edb`) under `%LOCALAPPDATA%\LINE\Data\db`, and the key is issued by the LINE server at sign-in and tied to the account, not the PC. The snapshot copies the whole `Data` folder (LINE is closed first, downloaded plugins excluded), and the shutdown cleanup includes it automatically: after the upload verifies, `Data` is removed, which signs the account out (`--no-line` skips both). It is native only, like Claude Code.
+
+Restore by hand: install LINE, keep it closed, copy `~/skoop-backups/line/<timestamp>/line/data/` to `%LOCALAPPDATA%\LINE\Data`, then sign in with the same account. The server hands out the same database key, so the copied history opens. Attachments are re-downloaded from the server; cached `.eimg` thumbnails are per-file encrypted and are not restorable.
+
 ## Shutdown cleanup
 
 `core/install-shutdown-hook.ps1` registers the per-user `SkoopCleanupOnShutdown` task, which runs `skoopub backup cleanup --user <ssh-user> --max-age-minutes 10`; `core/shutdown-cleanup-guard.ps1` delegates to the same command and `core/cleanup-before-shutdown.ps1` is the fallback when no `skoopub.exe` resolves. On shutdown/logoff it:
 
 1. Starts Tailscale when needed and waits for the remote host to resolve.
 2. Stages and uploads each snapshot, verifies the upload, then removes the local copy's secrets.
-3. Clears local sign-ins only after verification: GitHub CLI/git/Credential Manager, SSH keys, `tailscale logout`, Pear Desktop userData, OpenCode credentials and Firefox `logins.json` / `key4.db`.
+3. Clears local sign-ins only after verification: GitHub CLI/git/Credential Manager, SSH keys, `tailscale logout`, Pear Desktop userData, LINE `Data` (the account database and login tokens), OpenCode credentials and Firefox `logins.json` / `key4.db`.
 
 Controls:
 
@@ -48,7 +60,7 @@ Controls:
 | `-BackupPath <path>` | Stage an extra file/directory as `custom-<name>` |
 | `-WipeStorageAuth` | Also remove auth/token files under the second-disk Scoop persist folder |
 
-The same switches exist in kebab-case on the native command (`skoopub backup cleanup --help`: `--dry-run`, `--backup-only`, `--no-ssh`, `--no-pear`, `--no-opencode`, `--backup-path`, `--wipe-storage-auth`, `--max-age-minutes`); the guard script and the shutdown task use it when `skoopub.exe` resolves.
+The same switches exist in kebab-case on the native command (`skoopub backup cleanup --help`: `--dry-run`, `--backup-only`, `--no-ssh`, `--no-pear`, `--no-opencode`, `--no-claude`, `--no-line`, `--backup-path`, `--wipe-storage-auth`, `--max-age-minutes`); the guard script and the shutdown task use it when `skoopub.exe` resolves.
 `-User` / `SKOOP_BACKUP_USER` selects the SSH user; `install.ps1` caches it in `%LOCALAPPDATA%\skoop\backup-user`, so unattended runs need no prompt. `skoop-cleanup` in a managed shell runs the same script.
 
 **Limit:** a crash, power loss or hard reset skips the task. The shutdown hook is a convenience, not a guarantee; keep anything irreplaceable in the remote backup or a separate backup.

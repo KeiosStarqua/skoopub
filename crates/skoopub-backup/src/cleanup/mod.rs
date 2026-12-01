@@ -11,6 +11,7 @@ mod args;
 pub(crate) mod claude;
 mod guard;
 mod json;
+pub(crate) mod line;
 mod stage;
 mod tailscale;
 mod upload;
@@ -200,7 +201,7 @@ fn execute(options: &args::Options) -> ExitCode {
         }
 
         if options.dry_run {
-            log.line("DRYRUN would stage Firefox + Vicinae + Atuin + Pear Desktop + OpenCode + Claude Code + any --backup-path targets locally, upload each, verify over ssh, then delete staging");
+            log.line("DRYRUN would stage Firefox + Vicinae + Atuin + Pear Desktop + OpenCode + Claude Code + LINE + any --backup-path targets locally, upload each, verify over ssh, then delete staging");
         } else {
             if let Err(message) = upload::check_tools() {
                 log.line(message);
@@ -244,6 +245,9 @@ fn execute(options: &args::Options) -> ExitCode {
         wiped &= wipe::tailscale(&log, options.dry_run);
         if !options.no_pear {
             wiped &= wipe::pear(&paths, &log, options.dry_run);
+        }
+        if !options.no_line {
+            wiped &= wipe::line(&paths, &log, options.dry_run);
         }
         if !options.keep_firefox_logins {
             wiped &= wipe::firefox_logins(&profiles, &log, options.dry_run);
@@ -503,6 +507,12 @@ fn upload_all(
 
     if !options.no_claude {
         if let Some(remote) = claude::send(paths, staging, stamp, &peer, log)? {
+            remote_backups.push(remote);
+        }
+    }
+
+    if !options.no_line {
+        if let Some(remote) = line::send(paths, staging, stamp, &peer, log)? {
             remote_backups.push(remote);
         }
     }

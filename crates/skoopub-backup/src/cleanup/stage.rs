@@ -18,7 +18,8 @@ use crate::plans::{
     opencode_paths_from_debug, pear_roots, ExcludeRules, LocalPaths, OpenCodePaths, SnapshotPlan,
     SourceSpec, FIREFOX_PROFILE_REQUIRED, OPENCODE_CONFIG_EXCLUDES, OPENCODE_DATA_EXCLUDES,
     OPENCODE_STATE_EXCLUDES,
-    PEAR_EXCLUDES, PEAR_REQUIRED_IF_PRESENT, VICINAE_EXCLUDES, VICINAE_MASTER_KEY_CREDENTIAL,
+    LINE_EXCLUDES, PEAR_EXCLUDES, PEAR_REQUIRED_IF_PRESENT, VICINAE_EXCLUDES,
+    VICINAE_MASTER_KEY_CREDENTIAL,
 };
 
 pub(crate) fn ensure_dir(path: &Path) -> Result<(), String> {
@@ -455,6 +456,69 @@ pub(crate) fn claude(plan: &SnapshotPlan, dest: &Path, log: &Log) -> Result<bool
     Ok(count_files(dest) > 0)
 }
 
+/// LINE's `LINE.exe` and its call/media plugins hold the chat database open
+/// exclusively, so they are stopped before the copy.
+const LINE_PROCESSES: [&str; 3] = ["LINE.exe", "LineCall.exe", "LineMediaPlayer.exe"];
+
+/// The account's chat database is the largest `.edb` in `Data\db`; the
+/// `keep_`/`chatStats_`/`album_` siblings hold no message history.
+pub(crate) fn main_chat_database(db: &Path) -> Option<String> {
+    fs::read_dir(db)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter(|entry| {
+            entry
+                .path()
+                .extension()
+                .map(|ext| ext.eq_ignore_ascii_case("edb"))
+                .unwrap_or(false)
+        })
+        .max_by_key(|entry| entry.metadata().map(|meta| meta.len()).unwrap_or(0))
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+}
+
+pub(crate) fn line(paths: &LocalPaths, dest: &Path, log: &Log) -> Result<bool, String> {
+    let running: Vec<_> = LINE_PROCESSES
+        .iter()
+        .flat_map(|name| processes_named(name))
+        .collect();
+    if !running.is_empty() {
+        log.line("stopping LINE so its chat database can be backed up");
+        for process in running {
+            terminate(process.pid);
+        }
+        sleep(Duration::from_secs(2));
+    }
+    line_copy(&paths.line_data(), dest, log)
+}
+
+fn line_copy(source: &Path, dest: &Path, log: &Log) -> Result<bool, String> {
+    let db = source.join("db");
+    if !db.is_dir() {
+        log.line(format!(
+            "LINE data folder not found, skipping: {}",
+            source.display()
+        ));
+        return Ok(false);
+    }
+    ensure_dir(dest)?;
+    log.line(format!("staging: {}", source.display()));
+    copy_tree(source, dest, LINE_EXCLUDES, log);
+    match main_chat_database(&db) {
+        Some(name) => {
+            let copied = dest.join("db").join(&name);
+            if !copied.is_file() || fs::metadata(&copied).map(|m| m.len()).unwrap_or(0) == 0 {
+                return Err(format!(
+                    "LINE backup is missing its chat database {name} (is LINE still running?)"
+                ));
+            }
+        }
+        None => log.line("LINE has no chat database yet; only settings will be backed up"),
+    }
+    Ok(count_files(dest) > 0)
+}
+
 pub(crate) fn repos(plan: &SnapshotPlan, dest: &Path, log: &Log) -> bool {
     let Some(spec) = plan.sources.first() else {
         return false;
@@ -566,6 +630,29 @@ mod tests {
         for dropped in ["plugins/cache", "plugins/marketplaces", "cache"] {
             assert!(!dest.join(".claude").join(dropped).exists(), "{dropped}");
         }
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn line_staging_keeps_the_chat_database_and_drops_downloaded_plugins() {
+        let root = scratch("line");
+        let source = root.join("LINE").join("Data");
+        fs::create_dir_all(source.join("db")).unwrap();
+        fs::create_dir_all(source.join("plugin").join("ffmpeg")).unwrap();
+        fs::write(source.join("db").join("qw123.edb"), b"database").unwrap();
+        fs::write(source.join("db").join("keep_qw123.edb"), b"x").unwrap();
+        fs::write(source.join("LINE.ini"), b"[global]").unwrap();
+        fs::write(source.join("plugin").join("ffmpeg").join("ffmpeg.exe"), b"bin").unwrap();
+
+        let dest = root.join("staged");
+        assert!(line_copy(&source, &dest, &quiet_log(&root)).unwrap());
+        assert!(dest.join("db").join("qw123.edb").is_file());
+        assert!(dest.join("LINE.ini").is_file());
+        assert!(!dest.join("plugin").exists());
+        assert_eq!(
+            main_chat_database(&source.join("db")).as_deref(),
+            Some("qw123.edb")
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 

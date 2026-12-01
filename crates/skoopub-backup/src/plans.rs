@@ -50,6 +50,11 @@ impl LocalPaths {
     pub fn atuin_dir(&self) -> PathBuf {
         self.home.join(".atuin")
     }
+    /// LINE keeps the whole profile (encrypted chat database, settings and
+    /// login tokens) under `%LOCALAPPDATA%\LINE\Data`.
+    pub fn line_data(&self) -> PathBuf {
+        self.local_appdata.join("LINE").join("Data")
+    }
     pub fn ssh_dir(&self) -> PathBuf {
         self.home.join(".ssh")
     }
@@ -317,6 +322,13 @@ pub const CLAUDE_DIRS: [&str; 14] = [
 /// folder with one of these names is still saved.
 pub const CLAUDE_PLUGIN_EXCLUDES: ExcludeRules = ExcludeRules {
     dirs: &["cache", "marketplaces"],
+    files: &[],
+    only_files: &[],
+};
+/// LINE downloads its call/media-player plugins into `Data\plugin` (hundreds
+/// of MB, re-fetched on demand); the chat database and settings stay.
+pub const LINE_EXCLUDES: ExcludeRules = ExcludeRules {
+    dirs: &["plugin"],
     files: &[],
     only_files: &[],
 };
