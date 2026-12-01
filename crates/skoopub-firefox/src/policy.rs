@@ -8,8 +8,13 @@ use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use skoopub_core::{find_program, path_dirs, scoop_root_with};
+use skoopub_windows::registry::reg_get_string;
 
 const TEMPLATE: &str = include_str!("../../../apps/firefox/policies.template.json");
+
+/// What Windows opens for `http`, the same key the PowerShell installers read.
+const HTTP_CHOICE: &str =
+    r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -89,6 +94,10 @@ pub(crate) fn deploy(no_backup: bool) -> Result<PathBuf, String> {
 }
 
 fn set_default_browser(root: &Path) {
+    if is_default() {
+        println!("Firefox is already the default browser");
+        return;
+    }
     let scooped = root.join("apps/firefox/current/firefox.exe");
     let exe = if scooped.is_file() {
         scooped
@@ -108,6 +117,16 @@ fn set_default_browser(root: &Path) {
             println!("warning: could not start firefox --setDefaultBrowser: {err} (non-fatal)")
         }
     }
+}
+
+/// The PowerShell fallbacks skip the request when `http` is already a Firefox
+/// ProgId (`FirefoxURL-...`), so re-runs do not re-prompt for the default browser.
+fn is_default() -> bool {
+    is_firefox_prog_id(reg_get_string(HTTP_CHOICE, "ProgId").as_deref())
+}
+
+fn is_firefox_prog_id(prog_id: Option<&str>) -> bool {
+    prog_id.is_some_and(|prog_id| prog_id.to_ascii_lowercase().starts_with("firefox"))
 }
 
 /// `yyyyMMdd-HHmmss` for the `.bak` name. This crate does not depend on
@@ -171,6 +190,15 @@ mod tests {
     fn backup_stamps_use_the_installer_date_format() {
         assert_eq!(stamp_from_epoch(0), "19700101-000000");
         assert_eq!(stamp_from_epoch(1_700_000_000), "20231114-221320");
+    }
+
+    #[test]
+    fn an_existing_firefox_http_association_skips_the_request() {
+        assert!(is_firefox_prog_id(Some("FirefoxURL-308046B0AF4A39CB")));
+        assert!(is_firefox_prog_id(Some("firefoxurl-abc")));
+        assert!(!is_firefox_prog_id(Some("MSEdgeHTM")));
+        assert!(!is_firefox_prog_id(Some("ChromeHTML")));
+        assert!(!is_firefox_prog_id(None));
     }
 
     #[test]
