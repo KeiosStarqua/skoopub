@@ -35,7 +35,11 @@ Files:
 3. **Old transport:** no `tar` locally or remotely -> per-folder `scp -r`, as before.
 
 The remote layout is byte-for-byte what `core/restore-backup.ps1` already reads, so
-restore needs no change.
+restore needs no change. Restore stays one uncompressed `tar` archive **per app**
+(remote `tar -cf -` into a local `.tar`, then `tar -xf` into the profile folder), so
+the download side never sees the single package and is larger than what was uploaded:
+Firefox alone is ~478 MB there vs 182 MB in the stream. Compressing the download is a
+separate change.
 
 ## Measured on the real 478 MB Firefox staging folder
 
