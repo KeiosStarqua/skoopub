@@ -495,9 +495,52 @@ fn import_child(
     Ok(status.code().unwrap_or(1))
 }
 
+/// winget lives in App Installer. On a fresh profile, a restored profile or a
+/// reset Store cache the package is installed but its per-user alias is gone,
+/// so `find_program` misses it and the packaged exe is Access denied. Registering
+/// the family again recreates the alias - Microsoft's documented fix. Only a
+/// machine without App Installer at all needs the Store.
+fn winget_exe() -> Result<PathBuf, String> {
+    let mut dirs = path_dirs();
+    if let Some(alias) =
+        env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Microsoft").join("WindowsApps"))
+    {
+        if !dirs.contains(&alias) {
+            dirs.push(alias);
+        }
+    }
+    if let Some(found) = find_program("winget", &dirs) {
+        return Ok(found);
+    }
+
+    let shell = env::var_os("SystemRoot")
+        .map(|root| PathBuf::from(root).join("System32/WindowsPowerShell/v1.0/powershell.exe"))
+        .filter(|path| path.is_file())
+        .ok_or("winget not found and Windows PowerShell is missing")?;
+    println!("      winget alias missing - registering App Installer for this user");
+    let status = Command::new(shell)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-Command",
+            "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe",
+        ])
+        .status()
+        .map_err(|err| format!("could not register App Installer: {err}"))?;
+    find_program("winget", &dirs).ok_or_else(|| {
+        let hint = if status.success() {
+            "the registration reported success but the alias did not appear"
+        } else {
+            "the registration failed"
+        };
+        format!(
+            "winget not found ({hint}) - install App Installer from https://apps.microsoft.com/detail/9nblggh4nns1, then re-run"
+        )
+    })
+}
+
 fn winget_install(id: &str) -> Result<(), String> {
-    let winget = find_program("winget", &path_dirs())
-        .ok_or("winget not found - update App Installer from the Microsoft Store, then re-run")?;
+    let winget = winget_exe()?;
     let mut listed = Command::new(&winget)
         .args(["list", "--id", id, "--exact", "--accept-source-agreements"])
         .stdin(Stdio::null())
