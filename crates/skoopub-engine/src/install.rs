@@ -1019,6 +1019,11 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
         "Adding the ponytail OpenCode plugin",
         Inline::OpenCodePlugin,
     ));
+    steps.push(inline(
+        "moshi",
+        "Installing moshi and configuring its host hook",
+        Inline::Moshi,
+    ));
 
     // --- 21 / 21b / 22. Shutdown hook, tray, LibreScroll ------------------
     steps.push(inline(
@@ -1814,6 +1819,7 @@ mod tests {
             "starship",
             "marimo",
             "opencode-plugin",
+            "moshi",
             "shutdown-hook",
             "tray",
             "librescoll",
@@ -2115,6 +2121,7 @@ mod tests {
             "rust-toolchain",
             "nushell-autorun",
             "opencode-plugin",
+            "moshi",
             "shutdown-hook",
             "sharex-tray",
         ] {

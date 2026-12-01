@@ -170,6 +170,9 @@ reported and the remaining phases still run.
 13. Starship prompt (`skoopub starship`: PowerShell + Clink for cmd).
 14. marimo dark mode (`skoopub marimo`).
 15. ponytail plugin for OpenCode (skipped when already listed).
+15a. moshi: the vendor installer and its host hook
+    (`irm https://getmoshi.app/install.ps1 | iex; moshi-hook host setup`),
+    once per machine.
 16. Shutdown cleanup hook.
 17. LibreScroll install + startup shortcut (`skoopub librescoll`).
 18. Start Tailscale and ShareX from their `Scoop Apps` Start Menu shortcuts when
