@@ -1,12 +1,13 @@
 //! `skoopub scoop phases`: the native port of `Invoke-SkoopPhases` in
 //! `core/scoop-phases.ps1`.
 //!
-//! One `scoop import` for the phase's buckets, then one `scoop import` per app
-//! from a temporary `{buckets, apps}` manifest, then the phase's winget ids.
-//! Every import is verified by the app's `current` directory, because
-//! `scoop import` ignores the exit code of its child `scoop install` and still
-//! exits 0. Manifests default to the repo checkout and fall back to the copies
-//! embedded in this binary, so `skoopub install` needs no checkout.
+//! One `scoop bucket add` per bucket the phase needs, then one
+//! `scoop install <bucket>/<app>[@<version>]` per pending app - one child per
+//! app, so a phase installs several at a time - then the phase's winget ids.
+//! Every install is verified by the app's `current` directory, because a
+//! `scoop install` that prints an error can still exit 0. Manifests default to
+//! the repo checkout and fall back to the copies embedded in this binary, so
+//! `skoopub install` needs no checkout.
 
 use std::env;
 use std::fs::{self, File};
@@ -36,18 +37,17 @@ Usage:
                        [--root-only] [--plan-only]
   skoopub scoop --help
 
-One bucket import per phase, then one `scoop import` per app from a temporary
-{buckets, apps} manifest whose bucket Source is rewritten to bucket/app (with no
-bucket declared in that file, Scoop would try to install the bucket itself and
-still exit 0). After each import the app's `current` directory is checked, and
-the phase ends with the `package times:` table. A phase's Winget ids run after
-its Scoop apps: `winget list --id <id> --exact` skips an installed one, else
+The phase's buckets are added once (`scoop bucket add`), then every pending app
+is installed with `scoop install <bucket>/<app>[@<version>]`, one child per app,
+and its `current` directory is checked afterwards; the phase ends with the
+`package times:` table. A phase's Winget ids run after its Scoop apps:
+`winget list --id <id> --exact` skips an installed one, else
 `winget install -e --id <id> --accept-package-agreements
 --accept-source-agreements`; a missing winget fails the phase, not the run.
 
 --dir defaults to the repo checkout ($SKOOP_REPO or ./manifests) and falls back
 to the manifests embedded in this binary. --throttle-limit runs one phase's app
-imports in parallel (default 4, 1 = sequential); phases always stay ordered.
+installs in parallel (default 4, 1 = sequential); phases always stay ordered.
 --skip-installed drops the apps Scoop already has (Scoop's own install rule, not
 `scoop list`); --force-install ignores that check but never an explicit
 --exclude. --from <phase> skips the phases before it, and a name no phase
@@ -206,7 +206,7 @@ fn execute(plan: &Plan, options: &Options) -> Result<ExitCode, String> {
                 // The terminal phase is what the rest of the install needs; a
                 // failure here is fatal to the caller, not report-and-continue.
                 println!(
-                    "scoop import failed for phase '{}' (exit {exit}).",
+                    "scoop install failed for phase '{}' (exit {exit}).",
                     phase.name
                 );
                 return Ok(ExitCode::from(1));
@@ -263,12 +263,12 @@ fn run_phase(
     if pending.is_empty() {
         // A winget-only phase has no Scoop apps, so the skip message would lie.
         if !phase.apps.is_empty() {
-            println!("    all apps already installed - skipping scoop import");
+            println!("    all apps already installed - skipping scoop install");
         }
     } else {
         let started = Instant::now();
-        let imported = match import_buckets(plan, phase, options) {
-            Ok(0) => import_apps(plan, phase, pending, options),
+        let imported = match ensure_buckets(plan, phase, options, roots) {
+            Ok(0) => install_apps(plan, phase, pending, options),
             Ok(code) => {
                 exit = code;
                 Ok(Vec::new())
@@ -288,7 +288,7 @@ fn run_phase(
                     if ok && !app_present(&result.name, roots) {
                         ok = false;
                         error = format!(
-                            "scoop import reported success but '{}' is not installed",
+                            "scoop install reported success but '{}' is not installed",
                             result.name
                         );
                     }
@@ -342,22 +342,57 @@ fn run_phase(
     (exit, timings, elapsed)
 }
 
-fn import_buckets(plan: &Plan, phase: &Phase, options: &Options) -> Result<i32, String> {
-    let names: Vec<&str> = phase.buckets.iter().map(String::as_str).collect();
-    let json = manifest_json(plan, &[], &names, false)?;
-    let path = temp_file(&phase.name, "-buckets");
-    fs::write(&path, json).map_err(|err| format!("could not write {}: {err}", path.display()))?;
+/// `scoop bucket add <name> <source>` for the buckets this machine lacks. Scoop
+/// refuses a second add, so the directory is the check; a missing source falls
+/// back to Scoop's known-buckets list.
+fn ensure_buckets(
+    plan: &Plan,
+    phase: &Phase,
+    options: &Options,
+    roots: &[PathBuf],
+) -> Result<i32, String> {
+    let mut missing = Vec::new();
+    for name in &phase.buckets {
+        if roots
+            .iter()
+            .any(|root| root.join("buckets").join(name).is_dir())
+        {
+            continue;
+        }
+        let source = plan
+            .buckets
+            .iter()
+            .find(|bucket| &bucket.name == name)
+            .map(|bucket| bucket.source.clone())
+            .unwrap_or_default();
+        missing.push((name.clone(), source));
+    }
+    if missing.is_empty() {
+        return Ok(0);
+    }
     let scoop = scoop_program(options)?;
-    import_child("buckets", &scoop, &path, None)
+    for (name, source) in missing {
+        println!("    adding bucket {name}");
+        let mut args = vec!["bucket".to_string(), "add".to_string(), name.clone()];
+        if !source.is_empty() {
+            args.push(source);
+        }
+        let exit = run_child(&name, &scoop, &args, None)?;
+        if exit != 0 {
+            return Ok(exit);
+        }
+    }
+    Ok(0)
 }
 
 struct Job {
     name: String,
-    manifest: PathBuf,
+    args: Vec<String>,
+    hold: bool,
     log: PathBuf,
 }
 
-fn import_apps(
+fn install_apps(
     plan: &Plan,
     phase: &Phase,
     pending: &[&str],
@@ -366,18 +401,20 @@ fn import_apps(
     let scoop = scoop_program(options)?;
     let mut jobs = Vec::new();
     for name in pending {
-        let json = manifest_json(plan, &[*name], &[], true)?;
-        let manifest = temp_file(&phase.name, &format!("-{name}"));
-        fs::write(&manifest, json)
-            .map_err(|err| format!("could not write {}: {err}", manifest.display()))?;
+        let app = plan
+            .apps
+            .iter()
+            .find(|app| &app.name == name)
+            .ok_or_else(|| format!("unknown app '{name}'"))?;
         jobs.push(Job {
-            name: name.to_string(),
-            manifest,
-            log: temp_file(&phase.name, &format!("-{name}.log")),
+            name: app.name.clone(),
+            args: install_args(plan, app),
+            hold: held(app),
+            log: temp_file(&phase.name, &format!("-{}.log", app.name)),
         });
     }
     println!(
-        "    importing {} package(s): {}",
+        "    installing {} package(s): {}",
         jobs.len(),
         jobs.iter()
             .map(|job| job.name.as_str())
@@ -389,6 +426,28 @@ fn import_apps(
     } else {
         run_sequential(&jobs, &scoop)
     })
+}
+
+/// `scoop install <bucket>/<app>[@<version>]`. The qualifier is dropped for a
+/// source that is not a declared bucket - `<auto-generated>`, the pinned
+/// Firefox - so Scoop searches every bucket for it.
+fn install_args(plan: &Plan, app: &App) -> Vec<String> {
+    let spec = if plan.buckets.iter().any(|bucket| bucket.name == app.source) {
+        format!("{}/{}", app.source, app.name)
+    } else {
+        app.name.clone()
+    };
+    let spec = match &app.version {
+        Some(version) if !version.is_empty() => format!("{spec}@{version}"),
+        _ => spec,
+    };
+    vec!["install".to_string(), spec]
+}
+
+fn held(app: &App) -> bool {
+    app.info
+        .as_deref()
+        .is_some_and(|info| info.eq_ignore_ascii_case("Held package"))
 }
 
 /// One thread per free slot, each taking the next job; the Nerd Font packages
@@ -405,7 +464,7 @@ fn run_parallel(jobs: &[Job], scoop: &Path, limit: usize) -> Vec<Imported> {
                 let Some(job) = jobs.get(index) else {
                     break;
                 };
-                let imported = import_one(job, scoop, true, &font_lock);
+                let imported = install_one(job, scoop, true, &font_lock);
                 if let Ok(mut slots) = done.lock() {
                     slots[index] = Some(imported);
                 }
@@ -429,22 +488,30 @@ fn run_parallel(jobs: &[Job], scoop: &Path, limit: usize) -> Vec<Imported> {
 fn run_sequential(jobs: &[Job], scoop: &Path) -> Vec<Imported> {
     let font_lock = Mutex::new(());
     jobs.iter()
-        .map(|job| import_one(job, scoop, false, &font_lock))
+        .map(|job| install_one(job, scoop, false, &font_lock))
         .collect()
 }
 
-/// No pipe: a captured import writes straight to its log file, so
+/// No pipe: a captured install writes straight to its log file, so
 /// `progress::wait` can poll the child without ever filling a buffer.
-fn import_one(job: &Job, scoop: &Path, capture: bool, font_lock: &Mutex<()>) -> Imported {
+fn install_one(job: &Job, scoop: &Path, capture: bool, font_lock: &Mutex<()>) -> Imported {
     println!("      {} - installing", job.name);
     let started = Instant::now();
     let _font = (capture && is_font(&job.name))
         .then(|| font_lock.lock().unwrap_or_else(|err| err.into_inner()));
     let log = capture.then_some(job.log.as_path());
-    let (exit, error) = match import_child(&job.name, scoop, &job.manifest, log) {
+    let (exit, error) = match run_child(&job.name, scoop, &job.args, log) {
         Ok(code) => (code, String::new()),
         Err(err) => (1, err),
     };
+    if exit == 0 && job.hold {
+        // A pinned app must stay pinned, or the next update leaves the policy
+        // and profile work on a version nobody tested.
+        let args = vec!["hold".to_string(), job.name.clone()];
+        if let Err(err) = run_child(&job.name, scoop, &args, None) {
+            println!("      {} - installed but not held (non-fatal): {err}", job.name);
+        }
+    }
     let seconds = started.elapsed().as_secs_f64();
     println!(
         "      {} - {} ({seconds:.1}s)",
@@ -459,20 +526,19 @@ fn import_one(job: &Job, scoop: &Path, capture: bool, font_lock: &Mutex<()>) -> 
     }
 }
 
-/// `scoop` is a `.cmd` shim, so it needs `cmd /c`; the path goes in as its own
-/// argument or cmd would receive a literal `\"...\"`.
-fn import_child(
+/// `scoop` is a `.cmd` shim, so it needs `cmd /c`; every argument goes in as its
+/// own element or cmd would receive a literal `\"...\"`.
+fn run_child(
     label: &str,
     scoop: &Path,
-    manifest: &Path,
+    args: &[String],
     log: Option<&Path>,
 ) -> Result<i32, String> {
     let mut command = Command::new("cmd");
     command
         .arg("/c")
         .arg(scoop)
-        .arg("import")
-        .arg(manifest)
+        .args(args)
         .stdin(Stdio::null());
     match log {
         Some(path) => {
@@ -576,94 +642,6 @@ fn winget_install(id: &str) -> Result<(), String> {
             status.code().unwrap_or(1)
         ))
     }
-}
-
-/// The temporary `{ buckets, apps }` document `scoop import` replays, in the
-/// shape `scoop export` writes.
-fn manifest_json(
-    plan: &Plan,
-    apps: &[&str],
-    buckets: &[&str],
-    qualify_source: bool,
-) -> Result<String, String> {
-    let mut out = String::from("{\"buckets\": [");
-    for (index, name) in buckets.iter().enumerate() {
-        let bucket = plan
-            .buckets
-            .iter()
-            .find(|bucket| &bucket.name == name)
-            .ok_or_else(|| format!("unknown bucket '{name}'"))?;
-        if index > 0 {
-            out.push(',');
-        }
-        out.push_str(&format!(
-            "{{\"Name\": \"{}\", \"Source\": \"{}\"}}",
-            escape(&bucket.name),
-            escape(&bucket.source)
-        ));
-    }
-    out.push_str("], \"apps\": [");
-    for (index, name) in apps.iter().enumerate() {
-        let app = plan
-            .apps
-            .iter()
-            .find(|app| &app.name == name)
-            .ok_or_else(|| format!("unknown app '{name}'"))?;
-        if index > 0 {
-            out.push(',');
-        }
-        out.push_str(&app_json(plan, app, qualify_source));
-    }
-    out.push_str("]}");
-    Ok(out)
-}
-
-fn app_json(plan: &Plan, app: &App, qualify_source: bool) -> String {
-    let mut fields: Vec<String> = Vec::new();
-    if let Some(info) = &app.info {
-        if !info.is_empty() {
-            fields.push(format!("\"Info\": \"{}\"", escape(info)));
-        }
-    }
-    fields.push(format!(
-        "\"Source\": \"{}\"",
-        escape(&source_for(plan, app, qualify_source))
-    ));
-    fields.push(format!("\"Name\": \"{}\"", escape(&app.name)));
-    if let Some(version) = &app.version {
-        if !version.is_empty() {
-            fields.push(format!("\"Version\": \"{}\"", escape(version)));
-        }
-    }
-    format!("{{{}}}", fields.join(", "))
-}
-
-/// `scoop import` only maps `Source` to `<bucket>/<app>` when that bucket is
-/// declared in the same Scoopfile. A per-app manifest carries no buckets (they
-/// were added once by the buckets-only import), so qualify the source here or
-/// Scoop tries to install the bucket name itself - and still exits 0 on that.
-fn source_for(plan: &Plan, app: &App, qualify: bool) -> String {
-    if qualify && !app.source.is_empty() && plan.buckets.iter().any(|b| b.name == app.source) {
-        format!("{}/{}", app.source, app.name)
-    } else {
-        app.source.clone()
-    }
-}
-
-fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            ch if (ch as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", ch as u32)),
-            ch => out.push(ch),
-        }
-    }
-    out
 }
 
 fn temp_file(phase: &str, suffix: &str) -> PathBuf {
@@ -779,7 +757,6 @@ fn scoop_program(options: &Options) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::json::parse_json;
 
     const SCOOP: &str = r#"{
         "buckets": [{"Name":"main","Source":"https://x"},{"Name":"extras","Source":"https://y"}],
@@ -803,43 +780,23 @@ mod tests {
     }
 
     #[test]
-    fn a_per_app_manifest_qualifies_the_source() {
+    fn an_app_installs_from_its_bucket_and_version() {
         let plan = plan();
-        let json = manifest_json(&plan, &["git"], &[], true).unwrap();
-        let value = parse_json(&json).unwrap();
-        let apps = value.get("apps").unwrap().as_array().unwrap();
-        assert_eq!(apps.len(), 1);
-        assert_eq!(apps[0].get("Source").unwrap().as_text(), Some("main/git"));
-        assert!(value.get("buckets").unwrap().as_array().unwrap().is_empty());
-
-        // A source that is not a declared bucket (`<auto-generated>`) stays.
-        let json = manifest_json(&plan, &["firefox"], &[], true).unwrap();
-        let value = parse_json(&json).unwrap();
-        let app = &value.get("apps").unwrap().as_array().unwrap()[0];
+        let git = &plan.apps[0];
         assert_eq!(
-            app.get("Source").unwrap().as_text(),
-            Some("<auto-generated>")
+            install_args(&plan, git),
+            vec!["install".to_string(), "main/git".to_string()]
         );
-        assert_eq!(app.get("Version").unwrap().as_text(), Some("161.0"));
-        assert_eq!(app.get("Info").unwrap().as_text(), Some("Held package"));
-    }
+        assert!(!held(git));
 
-    #[test]
-    fn a_buckets_manifest_lists_the_buckets_and_no_apps() {
-        let plan = plan();
-        let json = manifest_json(&plan, &[], &["main", "extras"], false).unwrap();
-        let value = parse_json(&json).unwrap();
-        let buckets = value.get("buckets").unwrap().as_array().unwrap();
-        assert_eq!(buckets.len(), 2);
-        assert_eq!(buckets[1].get("Name").unwrap().as_text(), Some("extras"));
-        assert!(value.get("apps").unwrap().as_array().unwrap().is_empty());
-        assert!(manifest_json(&plan, &[], &["nope"], false).is_err());
-    }
-
-    #[test]
-    fn manifest_escapes_quotes_and_control_characters() {
-        assert_eq!(escape("a\"b\\c\nd"), "a\\\"b\\\\c\\nd");
-        assert_eq!(escape("tab\there"), "tab\\there");
+        // A source that is not a declared bucket stays unqualified, and the
+        // pinned version rides on the same spec.
+        let firefox = &plan.apps[1];
+        assert_eq!(
+            install_args(&plan, firefox),
+            vec!["install".to_string(), "firefox@161.0".to_string()]
+        );
+        assert!(held(firefox));
     }
 
     #[test]

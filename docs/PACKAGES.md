@@ -44,7 +44,7 @@ Terminal, Herdr TUI, Vicinae and the fonts; installed before anything else.
 | `tailscale` | extras | Tailnet client + `tailscaled` | 70.7 MB | 122.9 s |
 
 The same phase also installs `firefox` and `pear-desktop` with a one-app
-`scoop import` just before their snapshots are restored, so their times are not in
+`scoop install` just before their snapshots are restored, so their times are not in
 the phase table (see phase 5 for their sizes).
 
 ## Phase 3 — shell
