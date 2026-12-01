@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-tray"
+version.workspace = true
+edition.workspace = true
+description = "Notification-area icon for backup and cleanup"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

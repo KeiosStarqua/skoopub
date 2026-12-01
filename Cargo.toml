@@ -19,6 +19,7 @@ skoopub-windows = { path = "crates/skoopub-windows" }
 skoopub-firefox = { path = "crates/skoopub-firefox" }
 skoopub-scoop = { path = "crates/skoopub-scoop" }
 skoopub-tailscale = { path = "crates/skoopub-tailscale" }
+skoopub-tray = { path = "crates/skoopub-tray" }
 skoopub-sharex = { path = "crates/skoopub-sharex" }
 skoopub-doctor = { path = "crates/skoopub-doctor" }
 skoopub-engine = { path = "crates/skoopub-engine" }

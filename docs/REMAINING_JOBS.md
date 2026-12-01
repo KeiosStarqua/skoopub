@@ -88,14 +88,18 @@ handling, `skoopub firefox repair-profiles` after the profile copy. Then
 `core/setup/flow.ps1` and `core/bootstrap.ps1` run the native command instead of
 `pwsh -File core/restore-backup.ps1`.
 
-### J5. Tray
+### J5. Tray — DONE
 
-`apps/tray/tray.ps1` + `configure.ps1` (notification-area icon, menu with the
-cleanup shortcut, start-with-Windows) have no crate. Add `crates/skoopub-tray`
-plus a `tray` command (one line in `crates/skoopub-cli/src/main.rs`), and switch
-its cleanup entries to `skoopub backup cleanup` / `--backup-only`. Also change
-`skoop-cleanup` in `shell/profile.ps1` to prefer `skoopub backup cleanup` when
-`Get-Command skoopub` resolves.
+`skoopub tray install [--no-launch]|start|status|remove` (`crates/skoopub-tray`)
+is the native icon: Win32 `Shell_NotifyIconW` + message-only window + popup menu
++ `TaskbarCreated` re-add, hand-declared in `skoopub-windows/src/tray.rs` with
+portable stubs; `install` writes the `Skoop Tray` Startup shortcut
+(`skoopub.exe tray start`) and starts the icon detached, `start` is the
+`Local\skoop-tray` single-instance loop, `remove` closes it through its window
+class. The menu runs `skoopub backup cleanup` / `--backup-only`, and
+`skoop-cleanup` in `shell/profile.ps1` prefers the native cleanup when
+`Get-Command skoopub` resolves. `apps/tray/configure.ps1` and `tray.ps1` stay the
+no-exe fallback.
 
 ### J6. Mouse driver inspection
 

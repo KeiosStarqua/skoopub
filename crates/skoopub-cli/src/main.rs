@@ -32,6 +32,7 @@ const COMMANDS: &[(&str, &str)] = &[
     ("storage", "choose and persist the Scoop installation drive"),
     ("tailscale", "keep exactly one tailscaled running"),
     ("theme", "dark mode and desktop wallpaper"),
+    ("tray", "notification-area icon for backup and cleanup"),
     ("unikey", "Unicode/VNI Vietnamese typing setup and sanitized .reg backups"),
     ("vicinae", "deploy the Ctrl+Space import and start the server at login"),
     (
@@ -106,6 +107,7 @@ fn run() -> Result<ExitCode, String> {
         "state" => skoopub_state::run(&rest),
         "tailscale" => skoopub_tailscale::run(&rest),
         "theme" => skoopub_theme::run(&rest),
+        "tray" => skoopub_tray::run(&rest),
         "firefox" => skoopub_firefox::run(&rest),
         "gh" => skoopub_gh::run(&rest),
         "git" => skoopub_git::run(&rest),

@@ -893,12 +893,17 @@ if (-not $SkipShutdownHook -and (Test-Path $shutdownHook))
 # --- 21b. Tray icon for backup and cleanup ----------------------------------
 # The window may be gone when the machine is about to be handed over, so the
 # same work is reachable from the notification area.
-if (Test-Path $trayConfig)
+if ($skoopubExe -or (Test-Path $trayConfig))
 {
     Write-Step 'Installing the backup and cleanup tray icon'
     try
     {
-        & $trayConfig
+        if ($skoopubExe)
+        { & $skoopubExe tray install 
+        }
+        elseif (Test-Path $trayConfig)
+        { & $trayConfig 
+        }
     } catch
     {
         Write-Host "    Tray setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow

@@ -15,7 +15,9 @@ pub mod registry;
 pub mod shell;
 pub mod shortcut;
 pub mod system;
+pub mod tray;
 pub mod volumes;
+pub mod wmi;
 pub use registry::{
     command_processor_autorun, delete_command_processor_autorun, reg_delete_value,
     reg_dword_values, reg_get_binary, reg_get_string, reg_key_exists, reg_set_binary,
@@ -27,6 +29,7 @@ pub use shortcut::{
     create_shortcut, create_startup_shortcut, shortcut_target, unblock_file,
 };
 pub use volumes::{logical_volumes, VolumeInfo};
+pub use tray::{close_running, confirm, detach_console, instance_running, run_icon, single_instance, spawn_console, Instance};
 
 type Handle = *mut c_void;
 

@@ -2,6 +2,7 @@
 //! and forward the wheel-diagnosis commands to it. This crate never builds
 //! `apps/mouse` as part of the workspace; that crate has its own release stream.
 
+mod driver;
 mod json;
 mod logic;
 mod platform;
@@ -23,6 +24,7 @@ Usage:
   skoopub mouse-setup install [--repo <owner/name>] [--version <tag>]
                               [--force] [--build] [--exe-path <file>]
   skoopub mouse-setup diagnose|monitor|fix|restore|status|dpi [options]
+  skoopub mouse-setup driver [inspect|stack|filters|integrity|events|report] [options]
   skoopub mouse-setup --help
 
   --seconds <n>   diagnose/monitor window (default 30)
@@ -34,11 +36,14 @@ Usage:
   --value <n>     dpi target (default 1200)
   --interactive   run fix in the foreground instead of hidden
 
-`driver` (PnP / INF / filter inspection) stays in apps/mouse/driver.ps1.";
+`driver` is the read-only PnP/INF/filter inspection; see
+`skoopub mouse-setup driver --help`. apps/mouse/driver.ps1 stays the no-exe
+fallback.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("install") => install(&args[1..]),
+        Some("driver") => driver::run(&args[1..]),
         Some(command @ ("diagnose" | "monitor" | "fix" | "restore" | "status" | "dpi")) => {
             drive(command, &args[1..])
         }

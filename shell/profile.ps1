@@ -79,6 +79,16 @@ if ((Get-Command starship -ErrorAction SilentlyContinue) -and
 # verifies it, then clears local sign-ins. -BackupOnly uploads without wiping.
 function skoop-cleanup {
     param([switch]$BackupOnly, [switch]$DryRun)
+    # The native engine does the same work without a checkout; the script hunt
+    # below stays for a machine that has no exe.
+    $native = @(Get-Command skoopub -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+    if ($native) {
+        $nativeArgs = @('backup', 'cleanup')
+        if ($BackupOnly) { $nativeArgs += '--backup-only' }
+        if ($DryRun) { $nativeArgs += '--dry-run' }
+        & $native.Source @nativeArgs
+        return
+    }
     $roots = @()
     if ($env:SKOOP_REPO) { $roots += $env:SKOOP_REPO }
     $roots += (Join-Path $env:USERPROFILE 'repos\skoopub')

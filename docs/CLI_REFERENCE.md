@@ -160,11 +160,11 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   SKOOP_BACKUP_USER supplies the SSH user and is cached in
   %LOCALAPPDATA%\skoop\backup-user so later restores do not prompt;
   -SkipShutdownHook opts out.
-- Adds a notification-area icon via apps/tray/configure.ps1 (per-user
-  Startup shortcut, started now) whose menu runs the same scripts without a
-  terminal: "Backup now" (-BackupOnly) or "Backup + sign out" (the full
-  cleanup, after a confirmation). Useful when the desktop is handover-ready
-  and no shell can be opened.
+- Adds a notification-area icon (`skoopub tray install`, else
+  apps/tray/configure.ps1; per-user Startup shortcut, started now) whose menu
+  runs the backup without a terminal: "Backup now" (`--backup-only`) or "Backup
+  + sign out" (the full `skoopub backup cleanup`, after a confirmation). Useful
+  when the desktop is handover-ready and no shell can be opened.
 - Installs skoopub-mouse from the GitHub Release into %LOCALAPPDATA%\skoop\mouse
   via apps/mouse/configure.ps1 (non-fatal), so `apps/mouse/mouse.ps1 diagnose`
   can capture HID Raw Input vs WM_MOUSEWHEEL. It also sets the hardware DPI
