@@ -850,6 +850,14 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
         }
     }
 
+    // --- 7a. Claude Code is not in the phase manifests: Scoop installs it
+    // straight from the main bucket, so no scoop.json entry or import is needed.
+    steps.push(cmd_v(
+        "claude-code",
+        "Installing Claude Code with Scoop",
+        vec!["scoop".into(), "install".into(), "main/claude-code".into()],
+    ));
+
     // --- 7b. UniKey, Firefox, Tailscale again ------------------------------
     let unikey = if opts.force_unikey {
         cmd(
@@ -1754,6 +1762,7 @@ mod tests {
             "skoop-clone",
             "repos-clone",
             "phases-rest",
+            "claude-code",
             "unikey",
             "default-browser",
             "herdr-remote",
@@ -1831,6 +1840,7 @@ mod tests {
         assert!(all.contains(&"backup-restore".to_string()));
         for absent in [
             "phases-rest",
+            "claude-code",
             "unikey",
             "wallpaper",
             "tray",

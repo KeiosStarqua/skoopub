@@ -88,6 +88,8 @@ CLI tools, prompt and history search.
 
 The phase took 90.2 s wall time for 6 packages — they run four at a time.
 
+`claude-code` is installed right after the phases by `skoopub install` with a direct `scoop install main/claude-code`, so it is deliberately absent from `scoop.json` and `phases.json`.
+
 ## Phase 5 — apps
 
 Browsers, desktop shell, Ollama and the heavy applications.
