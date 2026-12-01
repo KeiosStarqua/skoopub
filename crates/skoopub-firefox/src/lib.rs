@@ -23,7 +23,7 @@ Usage:
   skoopub firefox repair [--dry-run]           repoint stale shell classes
   skoopub firefox repair-profiles [--dry-run]  open the restored profile after a restore
   skoopub firefox policy [--no-backup]         deploy the enterprise policy, set as default
-  skoopub firefox reinstall [--script <restore-backup.ps1>] [--stamp <s>] [--user <u>]
+  skoopub firefox reinstall [--stamp <s>] [--user <u>]
                             [--no-restore] [--no-start]
                                                reinstall the pinned build, restore the profile
   skoopub firefox --help
@@ -45,7 +45,7 @@ default and every Install entry points at it. Close Firefox first.
 reinstall is the native uninstall/reinstall chain: it stops Firefox, uninstalls
 the Scoop package and its leftover tree, installs the version pinned in
 manifests/scoop.json, deploys the policy, restores the newest profile snapshot
-(core/restore-backup.ps1 -Only firefox), repairs the profile selection and
+(skoopub backup restore --app firefox), repairs the profile selection and
 starts Firefox. Back up first: the restore overwrites the profiles.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {

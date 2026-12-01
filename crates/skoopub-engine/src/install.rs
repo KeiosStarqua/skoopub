@@ -469,14 +469,8 @@ fn phases_argv(
     argv
 }
 
-fn restore_argv(repo: &Path, opts: &Options, full: bool) -> Vec<String> {
-    let script = repo.join("core").join("restore-backup.ps1");
-    let mut argv: Vec<String> = vec![
-        "backup".to_string(),
-        "restore".to_string(),
-        "--script".to_string(),
-        script.display().to_string(),
-    ];
+fn restore_argv(opts: &Options, full: bool) -> Vec<String> {
+    let mut argv: Vec<String> = vec!["backup".to_string(), "restore".to_string()];
     if full {
         for item in [
             "--app",
@@ -575,7 +569,7 @@ fn herdr_steps(opts: &Options, repo: &Path) -> Vec<InstallStep> {
         cmd_v(
             "herdr-restore",
             "Restoring the Vicinae and Pear Desktop snapshots",
-            restore_argv(repo, opts, false),
+            restore_argv(opts, false),
         ),
         live(cmd_v(
             "herdr-remote",
@@ -776,7 +770,7 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
             steps.push(fatal(cmd_v(
                 "backup-restore",
                 "Restoring the acer-ubuntu backups",
-                restore_argv(&repo, opts, true),
+                restore_argv(opts, true),
             )));
             steps.push(inline(
                 "ssh-restore",
@@ -2024,9 +2018,9 @@ mod tests {
     fn restore_argv_follows_the_restore_options() {
         let mut options = opts();
         options.backup_user = Some("keios".into());
-        let argv = restore_argv(Path::new("C:\\repo"), &options, true);
+        let argv = restore_argv(&options, true);
         let joined = argv.join(" ");
-        assert!(joined.starts_with("backup restore --script"));
+        assert!(joined.starts_with("backup restore --app"));
         assert!(joined.contains("--app opencode --app vicinae --app pear --fail-on opencode"));
         assert!(joined.contains("--app firefox --fail-on firefox"));
         assert!(joined.contains("--app atuin"));
@@ -2035,7 +2029,7 @@ mod tests {
         options.skip_firefox_restore = true;
         options.skip_atuin_restore = true;
         options.force_firefox_restore = true;
-        let argv = restore_argv(Path::new("C:\\repo"), &options, true);
+        let argv = restore_argv(&options, true);
         let joined = argv.join(" ");
         assert!(!joined.contains("firefox"));
         assert!(!joined.contains("atuin"));

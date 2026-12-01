@@ -227,8 +227,8 @@ Commands:
   claude           back up Claude Code data only, now or on a schedule
                    (see `skoopub backup claude --help`)
   line             back up LINE desktop chat data only (nothing is removed)
-  restore          run core/restore-backup.ps1 with the restore markers
-                   (see `skoopub backup restore --help`)
+  restore          download the snapshot package and merge it back with the\r
+                   restore markers (see `skoopub backup restore --help`)
   --help           show this help
 
 Apps: firefox vicinae atuin pear opencode ssh repos claude";

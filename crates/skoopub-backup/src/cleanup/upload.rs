@@ -69,7 +69,8 @@ fn has_tool(peer: &str, name: &str, log: &Log) -> bool {
     }
 }
 
-/// Upload every staged folder in one `tar` stream, then verify each remote copy.
+/// Upload every staged folder as ONE package (`<stamp>.tar.zst`) under
+/// `~/skoop-backups`, then verify its integrity and contents on the remote.
 pub(crate) fn send_all(
     staging: &Path,
     stamp: &str,
@@ -93,52 +94,91 @@ pub(crate) fn send_all(
         return Err("Could not determine the remote home directory.".to_string());
     }
     log.line(format!("remote home: {remote_home}"));
-    let dirs: Vec<String> = bundles
-        .iter()
-        .map(|bundle| upload_dir(&remote_home, &bundle.remote_path, stamp, &bundle.folder))
-        .collect();
-    for dir in &dirs {
-        log.line(format!("remote destination: {peer}:{dir}"));
-    }
+    let base = format!("{}/skoop-backups", remote_home.trim_end_matches('/'));
 
     let local_tar = tool("tar");
     let remote_tar = has_tool(peer, "tar", log);
-    match local_tar {
-        Some(tar) if remote_tar => {
-            let zstd = tool("zstd").filter(|_| has_tool(peer, "zstd", log));
-            stream(&tar, staging, stamp, peer, bundles, zstd.as_deref(), log)?;
-        }
-        _ => {
-            for (bundle, dir) in bundles.iter().zip(&dirs) {
-                log.line(format!(
-                    "ssh command: ssh {} mkdir -p '{dir}'",
-                    ssh_argv(peer).join(" ")
-                ));
-                if !ssh_capture(peer, &format!("mkdir -p '{dir}'"), log).0 {
-                    return Err("Could not create the remote backup folder.".to_string());
-                }
-                scp_copy(&staging.join(&bundle.folder), peer, dir, log)?;
+    if local_tar.is_none() || !remote_tar {
+        // No tar on one side: fall back to the legacy per-app folders over scp.
+        let dirs: Vec<String> = bundles
+            .iter()
+            .map(|bundle| upload_dir(&remote_home, &bundle.remote_path, stamp, &bundle.folder))
+            .collect();
+        for (bundle, dir) in bundles.iter().zip(&dirs) {
+            log.line(format!(
+                "ssh command: ssh {} mkdir -p '{dir}'",
+                ssh_argv(peer).join(" ")
+            ));
+            if !ssh_capture(peer, &format!("mkdir -p '{dir}'"), log).0 {
+                return Err("Could not create the remote backup folder.".to_string());
             }
+            scp_copy(&staging.join(&bundle.folder), peer, dir, log)?;
         }
+        let mut labels = Vec::new();
+        for (bundle, dir) in bundles.iter().zip(&dirs) {
+            let count = verify(
+                peer,
+                dir,
+                &bundle.folder,
+                &bundle.required,
+                bundle.min_files,
+                log,
+            )?;
+            log.line(format!(
+                "upload verified: {} {count} files at {peer}:{dir}",
+                bundle.folder
+            ));
+            labels.push(format!("{peer}:{dir}/{}", bundle.folder));
+        }
+        return Ok(labels);
     }
 
-    let mut labels = Vec::with_capacity(bundles.len());
-    for (bundle, dir) in bundles.iter().zip(&dirs) {
-        let count = verify(
-            peer,
-            dir,
-            &bundle.folder,
-            &bundle.required,
-            bundle.min_files,
-            log,
-        )?;
-        log.line(format!(
-            "upload verified: {} {count} files at {peer}:{dir}",
-            bundle.folder
-        ));
-        labels.push(format!("{peer}:{dir}/{}", bundle.folder));
+    let zstd = tool("zstd").filter(|_| has_tool(peer, "zstd", log));
+    let name = if zstd.is_some() {
+        format!("{stamp}.tar.zst")
+    } else {
+        format!("{stamp}.tar.gz")
+    };
+    let package = format!("{base}/{name}");
+    let partial = format!("{package}.partial");
+    // The package replaces any earlier same-stamp one; the `.partial` rename
+    // means a broken upload never looks like a finished backup.
+    let remote = format!(
+        "set -e; mkdir -p '{base}'; cat > '{partial}'; mv '{partial}' '{package}'"
+    );
+    stream(
+        &local_tar.unwrap_or_default(),
+        staging,
+        peer,
+        bundles,
+        zstd.as_deref(),
+        &remote,
+        log,
+    )?;
+
+    let script = package_verify_script(&package, stamp, bundles, zstd.is_some());
+    log.line(format!(
+        "verify command: ssh {} {script}",
+        ssh_argv(peer).join(" ")
+    ));
+    let (ok, text) = ssh_capture(peer, &script, log);
+    if !ok {
+        return Err("Remote package verification failed; refusing to remove any auth state.".to_string());
     }
-    Ok(labels)
+    let count: usize = text
+        .lines()
+        .last()
+        .unwrap_or("")
+        .trim()
+        .parse()
+        .unwrap_or(0);
+    if count == 0 {
+        return Err(
+            "Remote package is unreadable; refusing to remove any auth state.".to_string(),
+        );
+    }
+    log.line(format!("upload verified: package {count} files at {peer}:{package}"));
+    Ok(vec![format!("{peer}:{package}")])
 }
 
 /// The remote verification script: every required path must exist under the
@@ -185,28 +225,36 @@ fn verify(
     Ok(count)
 }
 
-/// The remote half of the stream: unpack into a temp folder, then move each
-/// staged folder into `<remote path>/<stamp>/`. Keeping the documented
-/// per-app snapshot layout means the restore script needs no change.
-pub(crate) fn unpack_script(stamp: &str, bundles: &[Bundle], zstd: bool) -> String {
-    let unpack = if zstd {
-        "zstd -d --long=27 -q | tar -xf - -C \"$t\""
-    } else {
-        "tar -xzf - -C \"$t\""
-    };
-    let mut script = format!(
-        "set -e; t=\"$HOME/.skoop-upload-{stamp}\"; rm -rf \"$t\"; mkdir -p \"$t\"; {unpack};"
-    );
+/// The remote integrity check: `zstd -t` proves the stream arrived whole, the tar
+/// listing proves every app folder (and its required files) is inside.
+pub(crate) fn package_verify_script(
+    package: &str,
+    stamp: &str,
+    bundles: &[Bundle],
+    zstd: bool,
+) -> String {
+    let mut checks = String::new();
     for bundle in bundles {
-        let path = &bundle.remote_path;
-        let folder = &bundle.folder;
-        // A same-stamp retry overwrites its own folder instead of nesting it.
-        script.push_str(&format!(
-            " mkdir -p \"$HOME/{path}/{stamp}\"; rm -rf \"$HOME/{path}/{stamp}/{folder}\"; mv \"$t/{folder}\" \"$HOME/{path}/{stamp}/\";"
+        checks.push_str(&format!(
+            " n=$(grep -c '^{}/' \"$list\"); if [ \"$n\" -lt {} ]; then exit 3; fi;",
+            bundle.folder, bundle.min_files
         ));
+        for path in &bundle.required {
+            checks.push_str(&format!(
+                " grep -Fqx '{}/{}' \"$list\" || exit 2;",
+                bundle.folder, path
+            ));
+        }
     }
-    script.push_str(" rm -rf \"$t\"");
-    script
+    format!(
+        "set -e; {test}; list=\"$HOME/.skoop-verify-{stamp}\"; {decode} \"{package}\" | tar -tf - > \"$list\";{checks} wc -l < \"$list\"; rm -f \"$list\"",
+        test = if zstd {
+            format!("zstd -t '{package}' >/dev/null 2>&1")
+        } else {
+            format!("gzip -t '{package}'")
+        },
+        decode = if zstd { "zstd -dc" } else { "gzip -dc" },
+    )
 }
 
 /// `tar | zstd | ssh` (or `tar -czf | ssh` without zstd): both sides are separate
@@ -215,15 +263,14 @@ pub(crate) fn unpack_script(stamp: &str, bundles: &[Bundle], zstd: bool) -> Stri
 fn stream(
     tar: &Path,
     staging: &Path,
-    stamp: &str,
     peer: &str,
     bundles: &[Bundle],
     zstd: Option<&Path>,
+    remote: &str,
     log: &Log,
 ) -> Result<(), String> {
     let total = dir_size(staging);
     let folders: Vec<&str> = bundles.iter().map(|bundle| bundle.folder.as_str()).collect();
-    let remote = unpack_script(stamp, bundles, zstd.is_some());
     let compress = match zstd {
         Some(path) => format!("{} -19 --long=27 -T4 -q -c", path.display()),
         None => "(tar -z)".to_string(),
@@ -237,7 +284,7 @@ fn stream(
     log.line(format!(
         "compression: {}",
         if zstd.is_some() {
-            "zstd -19 --long=27, one tar stream"
+            "zstd -19 --long=27, one package"
         } else {
             "gzip (zstd not found locally or on the remote)"
         }
@@ -427,22 +474,36 @@ mod tests {
     }
 
     #[test]
-    fn unpack_script_fans_every_bundle_into_the_documented_layout() {
+    fn package_verify_script_tests_the_archive_then_each_folder() {
         let bundles = [
-            bundle("firefox", "skoop-backups/firefox"),
-            bundle("custom-a", "skoop-backups/custom"),
+            Bundle {
+                folder: "firefox".to_string(),
+                remote_path: "skoop-backups/firefox".to_string(),
+                required: vec!["profiles.ini".to_string()],
+                min_files: 3,
+            },
+            Bundle {
+                folder: "atuin".to_string(),
+                remote_path: "skoop-backups/atuin".to_string(),
+                required: vec!["data/history.db".to_string()],
+                min_files: 2,
+            },
         ];
-        let script = unpack_script("2026-11-29-120000", &bundles, true);
-        assert!(script.starts_with(
-            "set -e; t=\"$HOME/.skoop-upload-2026-11-29-120000\"; rm -rf \"$t\"; mkdir -p \"$t\"; zstd -d --long=27 -q | tar -xf - -C \"$t\";"
-        ));
-        assert!(script.contains(
-            "mkdir -p \"$HOME/skoop-backups/firefox/2026-11-29-120000\"; rm -rf \"$HOME/skoop-backups/firefox/2026-11-29-120000/firefox\"; mv \"$t/firefox\" \"$HOME/skoop-backups/firefox/2026-11-29-120000/\";"
-        ));
-        assert!(script.contains("mv \"$t/custom-a\" \"$HOME/skoop-backups/custom/2026-11-29-120000/\""));
-        assert!(script.ends_with(" rm -rf \"$t\""));
-        let gzip = unpack_script("s", &[bundle("ssh", "skoop-backups/ssh")], false);
-        assert!(gzip.contains("tar -xzf - -C \"$t\""));
+        let script = package_verify_script(
+            "/home/u/skoop-backups/2026-12-02-000338.tar.zst",
+            "2026-12-02-000338",
+            &bundles,
+            true,
+        );
+        assert!(script.starts_with("set -e; zstd -t '/home/u/skoop-backups/2026-12-02-000338.tar.zst' >/dev/null 2>&1; "));
+        assert!(script.contains("zstd -dc \"/home/u/skoop-backups/2026-12-02-000338.tar.zst\" | tar -tf - > \"$list\";"));
+        assert!(script.contains("n=$(grep -c '^firefox/' \"$list\"); if [ \"$n\" -lt 3 ]; then exit 3; fi;"));
+        assert!(script.contains("grep -Fqx 'firefox/profiles.ini' \"$list\" || exit 2;"));
+        assert!(script.contains("grep -Fqx 'atuin/data/history.db' \"$list\" || exit 2;"));
+        assert!(script.ends_with(" wc -l < \"$list\"; rm -f \"$list\""));
+        let gzip = package_verify_script("/x/y.tar.gz", "s", &bundles[..1], false);
+        assert!(gzip.contains("gzip -t '/x/y.tar.gz'"));
+        assert!(gzip.contains("gzip -dc \"/x/y.tar.gz\""));
     }
 
     #[test]

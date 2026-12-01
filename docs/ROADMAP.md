@@ -36,7 +36,7 @@ the two never collide.
 | P3 | task engine | dependency resolution, parallel execution |
 | P3 | state manager | checkpoints, retry, resume |
 | P4 | app configuration | port `apps/*/configure.ps1` | done (scripts deleted) |
-| P4 | backup/restore | port `core/cleanup-before-shutdown.ps1` / `restore-backup.ps1` | cleanup done; restore open |
+| P4 | backup/restore | port `core/cleanup-before-shutdown.ps1` / `restore-backup.ps1` | cleanup and restore done |
 | done | `firefox status\|backup\|restore\|repair` | real 1 MB session: 31 tabs and 2 tab groups listed, backup round-trips, `repair` repoints a stale class and is idempotent |
 
 ## Release history
@@ -112,7 +112,7 @@ the two never collide.
   `node.exe` extension helper (a live node.exe blocked the previous copy), writes
   the snapshot master key to Credential Manager before copying, and keeps the
   local `vicinae.db*` / `clipboard.db*` when the snapshot key is missing or not
-  32 bytes. `core/restore-backup.ps1` calls it when the exe is present. The
+  32 bytes. `skoopub backup restore` calls it when the exe is present. The
   build path also puts the mingw `bin` on PATH, because `dlltool` is not shimmed.
 - **v0.8.0** — install-path fix: `skoopub tailscale sign-in [--timeout <s>]`
   runs `tailscale up --qr` in the current console and polls `status --json`,
@@ -140,10 +140,9 @@ the two never collide.
 - **v0.8.10** - the Tailscale phase is native only: `apps/tailscale/configure.ps1`
   and `core/setup/tailscale.ps1` are deleted. `skoopub tailscale` now also starts
   the service, sets it to Automatic and registers the tray in HKCU Run (the old
-  `Start-TailscaleDaemon`), and `skoopub backup restore --script
-  core/restore-backup.ps1 --app <name> [--user] [--force] [--fail-on]` owns the
+  `Start-TailscaleDaemon`), and `skoopub backup restore --app <name> [--user] [--force] [--fail-on]` owns the
   once-per-machine restore: markers, the polite Firefox close/relaunch and the
-  parallel per-app copies. `install.ps1` and `core/bootstrap.ps1` call those
+  one-package download with its per-app merge. `install.ps1` and `core/bootstrap.ps1` call those
   commands; a missing exe now means the restores are skipped instead of falling
   back to PowerShell.
 - **v0.8.15** - the installer runs the native config commands: `theme

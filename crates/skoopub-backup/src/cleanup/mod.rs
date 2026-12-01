@@ -14,7 +14,7 @@ mod json;
 pub(crate) mod line;
 mod stage;
 mod tailscale;
-mod upload;
+pub(crate) mod upload;
 mod wipe;
 
 use std::env;
@@ -63,7 +63,7 @@ pub(crate) struct Log {
 }
 
 impl Log {
-    fn new(path: PathBuf) -> Self {
+    pub(crate) fn new(path: PathBuf) -> Self {
         if let Some(parent) = path.parent() {
             let _ = fs::create_dir_all(parent);
         }

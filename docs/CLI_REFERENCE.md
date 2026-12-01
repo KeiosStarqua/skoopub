@@ -190,8 +190,8 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Phase 2 installs and signs in to Tailscale (`tailscale up --qr`), then
   restores everything from acer-ubuntu in one pass before GitHub auth and the
   repo clones: Vicinae, Pear Desktop, Firefox, Atuin, OpenCode config/state and
-  credentials, the SSH key and the registered repo list (core/restore-backup.ps1
-  -Only ssh / -Only repos for the last two). A marker file per app makes
+  credentials, the SSH key and the registered repo list (`skoopub backup
+  restore`, `--app ssh` / `--app repos` for the last two). A marker file per app makes
   repeated installs a no-op; Firefox is closed and relaunched around the copy
   and Atuin warns you to close other Atuin shells. The ponytail plugin
   (@dietrichgebert/ponytail) is then added to OpenCode once (via

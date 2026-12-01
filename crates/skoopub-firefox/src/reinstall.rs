@@ -3,8 +3,8 @@
 //! pinned build, deploy the policy, restore the newest profile snapshot, repair
 //! the profile selection and start Firefox.
 //!
-//! The snapshot copy itself is still `core/restore-backup.ps1` (ssh + tar); the
-//! same boundary `skoopub backup restore` uses. Everything else is here.
+//! The snapshot copy is `skoopub backup restore --app firefox` (one zstd package
+//! over ssh); everything else is here.
 
 use std::env;
 use std::fs;
@@ -21,7 +21,6 @@ use crate::{policy, profiles};
 const MANIFEST: &str = include_str!("../../../manifests/scoop.json");
 
 struct Options {
-    script: Option<PathBuf>,
     stamp: Option<String>,
     user: Option<String>,
     restore: bool,
@@ -39,7 +38,6 @@ pub(crate) fn run(args: &[String]) -> Result<ExitCode, String> {
 
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut options = Options {
-        script: None,
         stamp: None,
         user: None,
         restore: true,
@@ -47,12 +45,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
     };
     let mut at = 0;
     while at < args.len() {
-        match args[at].as_str() {
-            "--script" => {
-                at += 1;
-                options.script = Some(PathBuf::from(value(args, at, "--script")?));
-            }
-            "--stamp" => {
+        match args[at].as_str() {            "--stamp" => {
                 at += 1;
                 options.stamp = Some(value(args, at, "--stamp")?.to_string());
             }
@@ -105,12 +98,8 @@ fn reinstall(options: &Options) -> Result<ExitCode, String> {
     policy::deploy(false)?;
 
     if options.restore {
-        let script = restore_script(options.script.as_deref())?;
-        println!(
-            "==> restoring the newest Firefox profile from {}",
-            script.display()
-        );
-        restore(&script, options)?;
+        println!("==> restoring the newest Firefox profile");
+        restore(options)?;
         println!("==> repairing the profile selection");
         let profiles_root = profiles::firefox_root()
             .ok_or("no Firefox profile folder (%APPDATA%\\Mozilla\\Firefox) after the restore")?;
@@ -205,52 +194,19 @@ fn remove_app_tree(root: &Path) {
     let _ = fs::remove_dir_all(&app);
 }
 
-fn restore_script(explicit: Option<&Path>) -> Result<PathBuf, String> {
-    if let Some(path) = explicit {
-        return path
-            .is_file()
-            .then(|| path.to_path_buf())
-            .ok_or_else(|| format!("{} is not a file", path.display()));
-    }
-    let installed = env::var_os("LOCALAPPDATA")
-        .map(|dir| {
-            PathBuf::from(dir)
-                .join("skoop")
-                .join("core")
-                .join("restore-backup.ps1")
-        })
-        .filter(|path| path.is_file());
-    let checkout = PathBuf::from("core").join("restore-backup.ps1");
-    installed
-        .or_else(|| checkout.is_file().then_some(checkout))
-        .ok_or_else(|| {
-            "no restore-backup.ps1 found (pass --script core/restore-backup.ps1)".to_string()
-        })
-}
-
-fn restore(script: &Path, options: &Options) -> Result<(), String> {
-    let shell =
-        find_program("pwsh", &path_dirs()).unwrap_or_else(|| PathBuf::from("powershell.exe"));
-    let mut command = Command::new(&shell);
-    command
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
-        .arg(script)
-        .args(["-Only", "firefox"]);
+fn restore(options: &Options) -> Result<(), String> {
+    let exe = env::current_exe().map_err(|err| format!("could not locate skoopub.exe: {err}"))?;
+    let mut command = Command::new(exe);
+    command.args(["backup", "restore", "--app", "firefox"]);
     if let Some(stamp) = &options.stamp {
-        command.args(["-Stamp", stamp]);
+        command.args(["--stamp", stamp]);
     }
     if let Some(user) = &options.user {
-        command.args(["-User", user]);
+        command.args(["--user", user]);
     }
     let status = command
         .status()
-        .map_err(|err| format!("could not start {}: {err}", shell.display()))?;
+        .map_err(|err| format!("could not start the native restore: {err}"))?;
     if status.success() {
         Ok(())
     } else {
@@ -298,8 +254,6 @@ mod tests {
     #[test]
     fn options_parse_the_restore_switches() {
         let args = vec![
-            "--script".to_string(),
-            "core/restore-backup.ps1".to_string(),
             "--stamp".to_string(),
             "2026-11-30-150208".to_string(),
             "--user".to_string(),

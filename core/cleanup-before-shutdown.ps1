@@ -36,7 +36,7 @@
     ~/<OpenCodeRemotePath>/<timestamp>/opencode, the SSH key in
     ~/<SshRemotePath>/<timestamp>/ssh and the registered repo list in
     ~/<ReposRemotePath>/<timestamp>/repos on acer-ubuntu, so
-    restore-backup.ps1 can pick the latest of each app independently. Nothing is
+    `skoopub backup restore` can pick the latest of each app independently. Nothing is
     deleted until each remote copy has been verified; if verification fails, the
     staging copy is kept and the script stops. Close active Atuin shells before
     running where possible: SQLite WAL/SHM sidecars are copied alongside the

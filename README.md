@@ -80,9 +80,9 @@ Details and scenarios: [Quick start](docs/QUICKSTART.md).
 
 | Task | Command |
 |---|---|
-| Restore everything for this user | `.\core\restore-backup.ps1 -User <ssh-user>` |
-| List snapshots | `.\core\restore-backup.ps1 -List` |
-| Restore one app | `.\core\restore-backup.ps1 -Only firefox` |
+| Restore everything for this user | `.\skoopub.ps1 backup restore --user <ssh-user>` |
+| List snapshots | `.\skoopub.ps1 backup restore --list` |
+| Restore one app | `.\skoopub.ps1 backup restore --app firefox` |
 | Repeat the automatic Firefox restore | `.\install.ps1 -ForceFirefoxRestore` |
 | Back up without wiping local sign-ins | `skoopub backup cleanup --backup-only` (fallback `.\core\cleanup-before-shutdown.ps1 -BackupOnly`) |
 | Preview the shutdown cleanup | `skoopub backup cleanup --dry-run` (fallback `.\core\cleanup-before-shutdown.ps1 -DryRun`) |
@@ -134,7 +134,7 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 | Skip prompts | `.\install.ps1 -Peer <machine> -HerdrUser <user>` |
 | Sign in to Tailscale | `.\skoopub.ps1 tailscale sign-in` |
 | Advertise the tailnet ACL tag | `.\skoopub.ps1 tailscale tag` |
-| Tailscale sign-in and restore | `.\skoopub.ps1 tailscale sign-in` then `.\skoopub.ps1 backup restore --script core\restore-backup.ps1 --app opencode --app firefox` |
+| Tailscale sign-in and restore | `.\skoopub.ps1 tailscale sign-in` then `.\skoopub.ps1 backup restore --app opencode --app firefox` |
 
 </details>
 

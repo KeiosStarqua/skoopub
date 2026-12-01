@@ -73,7 +73,7 @@ Installs Tailscale, then the callback does everything that needs the network:
    after the apps phase; `SKOOP_SKIP_HERDR=1` skips the offer and the later
    `Connect-HerdrRemote` step stays as the fallback for a machine without the
    exe.
-4. Restore the SSH key (`core/restore-backup.ps1 -Only ssh`).
+4. Restore the SSH key (`skoopub backup restore --app ssh`).
 5. Restore the registered repo list (`-Only repos`).
 6. Apply the Vicinae config (Ctrl+Space) and autostart on top of the restored data
    (`skoopub vicinae configure` + `autostart`).

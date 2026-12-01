@@ -58,7 +58,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $repo = Split-Path -Parent $PSScriptRoot
 
 function Set-SkoopBackupUserCache {
-    # Remember the acer-ubuntu SSH user so restore-backup.ps1 and the Tailscale
+    # Remember the acer-ubuntu SSH user so `skoopub backup restore` and the Tailscale
     # hook never have to prompt on later installs.
     param([string]$Name)
     if (-not $Name -or -not $Name.Trim()) { return }
@@ -485,7 +485,7 @@ function Invoke-SkoopRestore {
     # per-app copies. Returns whether every requested snapshot landed.
     param([string[]]$Apps, [string[]]$Force = @(), [string[]]$FailOn = @())
     if (-not $script:skoopubExe) { return $false }
-    $list = @('backup', 'restore', '--script', (Join-Path $repo 'core\restore-backup.ps1'))
+    $list = @('backup', 'restore')
     foreach ($app in $Apps) { $list += @('--app', $app) }
     foreach ($app in $FailOn) { $list += @('--fail-on', $app) }
     foreach ($app in $Force) { $list += @('--force', $app) }

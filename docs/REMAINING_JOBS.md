@@ -85,18 +85,15 @@ and prints the checkout result or the log tail. `Ensure-RegisteredRepos` and
 `Complete-RegisteredRepoClones` prefer these commands and keep the PowerShell
 path as the no-exe fallback. (Requires `skoopub_windows::process_alive`.)
 
-### J4. Restore download and staging (backup restore, round 2)
+### J4. Restore download and staging — DONE
 
-`skoopub backup restore` only orchestrates the per-app children. Port
-`core/restore-backup.ps1` (1071 lines) into `crates/skoopub-backup`:
-`-Only firefox|vicinae|atuin|pear|opencode|ssh|repos`, `-Stamp`, `-List`,
-`-DryRun`, `-NoBackup`, `-NoRestart`, the newest-stamp probe per app only, the
-ssh-to-tar download with the `scp` fallback, the 2 s progress with
-`size-<app>-<stamp>.txt`, `restore-<app>-<stamp>.log` for each child, Firefox
-close/relaunch, Vicinae server/node stop, Atuin WAL/SHM delete, Pear lockfile
-handling, `skoopub firefox repair-profiles` after the profile copy. Then the
-engine and `core/bootstrap.ps1` run the native command instead of
-`pwsh -File core/restore-backup.ps1`.
+`skoopub backup restore` is native (`crates/skoopub-backup/src/restore/`):
+newest package or pinned stamp, one download with 2 s progress, local unpack
+(`zstd`, or remote decompression when the machine has no zstd yet), and the
+per-app merge (Firefox profiles/ini + `repair-profiles`, Vicinae through
+`vicinae restore`, Atuin with stale WAL/SHM removed, Pear with the lockfile
+dropped, `opencode auth import`, SSH keys, repo list). `core/restore-backup.ps1`
+is deleted and the engine and `core/bootstrap.ps1` call the native command.
 
 ### J5. Tray — DONE
 

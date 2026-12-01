@@ -14,7 +14,7 @@ still call:
 |---|---|
 | `core/scoop-phases.ps1` | phase validation, bucket/app imports, winget ids, the install time table (`core/bootstrap.ps1`) |
 | `core/bootstrap.ps1` | the offline fallback flow, for a machine with no exe |
-| `core/restore-backup.ps1` | the snapshot restore children (`skoopub backup restore --script`) |
+| `crates/skoopub-backup/src/restore/` | the native snapshot restore (package download, per-app merge) |
 | `core/install-shutdown-hook.ps1`, `core/shutdown-cleanup-guard.ps1` | the scheduled cleanup task |
 | `core/cleanup-before-shutdown.ps1`, `core/set-dark-mode.ps1`, `core/register-repos.ps1` | no-exe fallbacks for the native backup cleanup, theme and repo scan |
 

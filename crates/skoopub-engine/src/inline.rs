@@ -502,28 +502,21 @@ fn herdr_in_rio(ctx: &Ctx) -> Result<String, String> {
     Ok("Rio opened - Herdr is starting in it".to_string())
 }
 
-// --- the snapshot pieces still in PowerShell ------------------------------
+// --- the snapshot pieces the engine runs natively --------------------------
 
-fn restore_script_args(ctx: &Ctx, only: &str) -> Result<Vec<String>, String> {
-    let script = ctx.repo.join("core").join("restore-backup.ps1");
-    if !script.is_file() {
-        return Err(format!("{} not found - skipping", script.display()));
-    }
+fn restore_app_args(ctx: &Ctx, app: &str) -> Vec<String> {
     let mut args = vec![
-        "-NoProfile".to_string(),
-        "-ExecutionPolicy".to_string(),
-        "Bypass".to_string(),
-        "-File".to_string(),
-        script.display().to_string(),
-        "-Only".to_string(),
-        only.to_string(),
+        "backup".to_string(),
+        "restore".to_string(),
+        "--app".to_string(),
+        app.to_string(),
+        "--no-restart".to_string(),
     ];
     if let Some(user) = &ctx.opts.backup_user {
-        args.push("-User".to_string());
+        args.push("--user".to_string());
         args.push(user.clone());
     }
-    args.push("-NoRestart".to_string());
-    Ok(args)
+    args
 }
 
 fn ssh_restore(ctx: &Ctx) -> Result<String, String> {
@@ -538,11 +531,9 @@ fn ssh_restore(ctx: &Ctx) -> Result<String, String> {
     if marker.is_file() {
         return Ok("SSH key already restored (marker present)".to_string());
     }
-    let args = match restore_script_args(ctx, "ssh") {
-        Ok(args) => args,
-        Err(note) => return Ok(note),
-    };
-    let code = ctx.run(&shell_program(), &args)?;
+    let exe = std::env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
+    let args = restore_app_args(ctx, "ssh");
+    let code = ctx.run(&exe.to_string_lossy(), &args)?;
     if code != 0 {
         return Err(format!("the SSH key restore exited {code}"));
     }
@@ -555,11 +546,9 @@ fn ssh_restore(ctx: &Ctx) -> Result<String, String> {
 }
 
 fn repos_list_restore(ctx: &Ctx) -> Result<String, String> {
-    let args = match restore_script_args(ctx, "repos") {
-        Ok(args) => args,
-        Err(note) => return Ok(note),
-    };
-    let code = ctx.run(&shell_program(), &args)?;
+    let exe = std::env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
+    let args = restore_app_args(ctx, "repos");
+    let code = ctx.run(&exe.to_string_lossy(), &args)?;
     if code == 0 {
         Ok("registered repo list restored".to_string())
     } else {

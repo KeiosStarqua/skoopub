@@ -10,7 +10,6 @@ Shared orchestration for both bootstraps and the leftover PowerShell-only steps:
 - `scoop-phases.ps1` - validates `manifests/phases.json`, imports buckets and apps per phase, installs the phase's `Winget` ids, verifies each install. `Get-SkoopInstalledApps` asks `skoopub scoop installed` when the exe resolves and keeps the directory scan for `-RootOnly`.
 - `set-dark-mode.ps1` - single place for the OS theme in the offline bootstrap.
 - `cleanup-before-shutdown.ps1`, `install-shutdown-hook.ps1`, `shutdown-cleanup-guard.ps1` - the per-user shutdown backup and wipe: the hook registers `skoopub backup cleanup --user <u> --max-age-minutes <n>` and the guard delegates to it when the exe resolves; `cleanup-before-shutdown.ps1` is the fallback implementation for a machine without the exe.
-- `restore-backup.ps1` - standalone snapshot restore companion (the last large PowerShell port, tracked in `docs/REMAINING_JOBS.md`).
 - `register-repos.ps1` - refreshes `manifests/repos.json` from `~/repos`; prefers `skoopub repos scan` (same merge, `.bak`, `--dry-run`) when an exe resolves and keeps the PowerShell body as the fallback.
 
 ## Local Contracts

@@ -43,7 +43,7 @@ The authoritative package list is [`manifests/scoop.json`](../manifests/scoop.js
 |---|---|---|
 | LibreScroll | `skoopub librescoll` | Inertial middle-button scrolling, digest-verified release, Startup shortcut |
 | `skoopub-mouse` | `skoopub mouse-setup install`, `skoopub mouse-setup` | Wheel diagnostics (Raw Input vs `WM_MOUSEWHEEL`), opt-in inversion fix, Logitech HID++ DPI |
-| Backup / restore | `core/cleanup-before-shutdown.ps1`, `core/restore-backup.ps1` | [BACKUP_RESTORE.md](BACKUP_RESTORE.md) |
+| Backup / restore | `core/cleanup-before-shutdown.ps1`, `skoopub backup restore` | [BACKUP_RESTORE.md](BACKUP_RESTORE.md) |
 
 ## Re-applying a configuration
 
