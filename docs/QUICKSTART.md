@@ -61,6 +61,6 @@ Every run writes `%LOCALAPPDATA%\skoop\install-<timestamp>.log`. Override with `
 
 ## Updating later
 
-Re-run `.\install.ps1`. It checks the Scoop app directories and only imports what is missing; skipped names are printed per phase and a fully installed phase is not imported at all. `-ForceInstall` re-imports existing packages. Restores run once per machine; the force/skip switches are in [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
+Re-run `.\install.ps1`. Every finished step is recorded in `%LOCALAPPDATA%\skoop\state.json`, so a re-run only does what is left: a finished phase is not imported at all and a finished setup step (dark mode, shell policy/hook, mouse DPI, storage root, config deploys) is skipped with `N step(s) already done`. `-ForceInstall` re-installs existing packages, and `skoopub state clear` wipes the checkpoints so the next run redoes everything. Restores run once per machine; the force/skip switches are in [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
 
 Full option reference: [CLI_REFERENCE.md](CLI_REFERENCE.md). Exact execution order: [INSTALL_ORDER.md](../INSTALL_ORDER.md).

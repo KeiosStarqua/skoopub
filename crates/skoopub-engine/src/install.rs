@@ -399,6 +399,24 @@ fn checkpoint(mut step: InstallStep, names: &[String]) -> InstallStep {
     step
 }
 
+/// Per-session actions, not one-time setup: they run on every invocation even
+/// when the state file says the step finished before.
+const ALWAYS_RUN: [&str; 4] = ["wallpaper", "tailscale-tray", "sharex-tray", "repos-report"];
+
+/// Every step records its own id, so a re-run continues where the last one
+/// stopped instead of redoing the whole setup. `skoopub state clear` resets it.
+fn record_steps(steps: &mut [InstallStep]) {
+    for step in steps.iter_mut() {
+        if step.checkpoints.is_empty() && !ALWAYS_RUN.contains(&step.id.as_str()) {
+            step.checkpoints = vec![step.id.clone()];
+        }
+    }
+}
+
+fn already_done(step: &InstallStep, state: &State) -> bool {
+    !step.checkpoints.is_empty() && step.checkpoints.iter().all(|name| state.is_completed(name))
+}
+
 /// Index of the first phase without a checkpoint, like `skoopub state resume`.
 pub(crate) fn first_unmarked(state: &State, phases: &[String]) -> Option<usize> {
     phases.iter().position(|name| !state.is_completed(name))
@@ -1366,9 +1384,12 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
     let store = StateStore::default();
     let mut state = store.load();
     let steps = if mode == Mode::Herdr {
+        // Herdr mode is an explicit one-shot request: it always runs.
         herdr_steps(&opts, &repo)
     } else {
-        build_steps(&opts, &state, &phases)
+        let mut steps = build_steps(&opts, &state, &phases);
+        record_steps(&mut steps);
+        steps
     };
 
     sink.lock().unwrap().detail(&format!(
@@ -1387,7 +1408,12 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
     let mut failures: Vec<String> = Vec::new();
     let mut aborted: Option<String> = None;
 
+    let mut skipped = 0;
     for step in &steps {
+        if already_done(step, &state) {
+            skipped += 1;
+            continue;
+        }
         sink.lock().unwrap().step(&step.title);
         let result = match &step.action {
             Action::Command { argv } if step.interactive => ctx.command_live(argv).map(|_| String::new()),
@@ -1423,6 +1449,12 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
                 failures.push(step.id.clone());
             }
         }
+    }
+
+    if skipped > 0 {
+        sink.lock().unwrap().detail(&format!(
+            "{skipped} step(s) already done - skipped; `skoopub state clear` runs them again"
+        ));
     }
 
     summary(&sink, &ctx.opts, aborted.as_deref(), &failures);
@@ -1864,6 +1896,45 @@ mod tests {
         // The phase list stops at the tailscale callback: the repo clone step is
         // the last thing before the summary.
         assert_eq!(all.last().map(String::as_str), Some("repos-clone"));
+    }
+
+    #[test]
+    fn every_step_records_itself_so_a_rerun_skips_it() {
+        let mut steps = build_steps(&opts(), &State::default(), &phases());
+        record_steps(&mut steps);
+        for step in &steps {
+            if ALWAYS_RUN.contains(&step.id.as_str()) {
+                assert!(step.checkpoints.is_empty(), "`{}` must run every time", step.id);
+                continue;
+            }
+            assert!(
+                !step.checkpoints.is_empty(),
+                "`{}` records nothing, so a re-run repeats it",
+                step.id
+            );
+        }
+        // A plain step records its own id; a phase step keeps its phase names.
+        assert_eq!(
+            phases_step(&steps, "theme-dark").checkpoints,
+            vec!["theme-dark"]
+        );
+        assert_eq!(
+            phases_step(&steps, "phases-core").checkpoints,
+            vec!["core-terminal"]
+        );
+    }
+
+    #[test]
+    fn a_step_is_skipped_once_its_checkpoint_is_completed() {
+        let mut steps = build_steps(&opts(), &State::default(), &phases());
+        record_steps(&mut steps);
+        let mut state = State::default();
+        assert!(!already_done(phases_step(&steps, "theme-dark"), &state));
+        state.mark_completed("theme-dark");
+        assert!(already_done(phases_step(&steps, "theme-dark"), &state));
+        // A per-session action is never skipped, even when recorded.
+        state.mark_completed("wallpaper");
+        assert!(!already_done(phases_step(&steps, "wallpaper"), &state));
     }
 
     #[test]

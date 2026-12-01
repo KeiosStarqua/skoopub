@@ -98,7 +98,7 @@ re-launches from that copy.
 | `%LOCALAPPDATA%\skoop\storage.json` | the chosen root and the env paths derived from it |
 | `%LOCALAPPDATA%\skoop\install-<stamp>.log` | one transcript per installer run |
 | `%LOCALAPPDATA%\skoop\restore\`, `*-restore*.done` | snapshot downloads and the once-per-machine markers |
-| `%LOCALAPPDATA%\skoop\state.json` | native checkpoints written by `skoopub state mark`, read by `skoopub state resume` |
+| `%LOCALAPPDATA%\skoop\state.json` | native checkpoints written by `skoopub install` (one per finished step and phase) and by `skoopub state mark`; `skoopub state resume` prints the first phase without one, and `skoopub state clear` resets the file |
 | `%LOCALAPPDATA%\skoopub\bin\skoopub.exe` | the cached release binary `skoopub.ps1` verifies and runs |
 | `%APPDATA%`, `~/.config`, `Documents` | per-app config the `apps/*/configure.ps1` scripts deploy |
 
