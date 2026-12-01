@@ -60,6 +60,11 @@
                  {
                      "Info":  "",
                      "Source":  "main",
+                     "Name":  "zstd"
+                 },
+                 {
+                     "Info":  "",
+                     "Source":  "main",
                      "Name":  "charm-gum"
                  },
                  {

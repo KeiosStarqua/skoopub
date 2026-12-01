@@ -54,6 +54,7 @@ CLI tools, prompt and history search.
 | Package | Bucket | What it is | Installed size | Install time |
 |---|---|---|---|---|
 | `7zip` | main | Archive tool | 5.6 MB | — (already present in the logged run) |
+| `zstd` | main | Compression for the shutdown backup upload | 4.2 MB | — (installed separately while testing) |
 | `charm-gum` | main | Gum TUI helpers for the `-Menu` picker | 14.1 MB | 3.2 s |
 | `nu` | main | Nushell (`n` alias) | 188.0 MB | 23.1 s |
 | `zoxide` | main | Smarter `cd` | 1.3 MB | 1.7 s |

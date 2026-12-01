@@ -159,15 +159,14 @@ fn back_up(options: &args::Options, user: &str, base_dir: &Path, log: &Log) -> R
     Ok(())
 }
 
-/// Stage and upload one snapshot; `None` when there is nothing to save. Shared
-/// with the shutdown cleanup.
-pub(super) fn send(
+/// Stage one snapshot; `None` when there is nothing to save. Shared with the
+/// shutdown cleanup, which uploads every staged folder in one stream.
+pub(super) fn stage_snapshot(
     paths: &LocalPaths,
     staging: &Path,
     stamp: &str,
-    peer: &str,
     log: &Log,
-) -> Result<Option<String>, String> {
+) -> Result<Option<upload::Bundle>, String> {
     let app = App::Claude;
     let root = staging.join(app.dir_name());
     let plan = app.snapshot_plan(paths, stamp, &[]);
@@ -180,17 +179,27 @@ pub(super) fn send(
         .map(PathBuf::from)
         .filter(|file| root.join(file).is_file())
         .collect();
-    upload::send(
-        &root,
-        stamp,
-        peer,
-        app.dir_name(),
-        &format!("skoop-backups/{}", app.dir_name()),
-        &required_paths(&required),
-        plan.min_files,
-        log,
-    )
-    .map(Some)
+    Ok(Some(upload::Bundle {
+        folder: app.dir_name().to_string(),
+        remote_path: format!("skoop-backups/{}", app.dir_name()),
+        required: required_paths(&required),
+        min_files: plan.min_files,
+    }))
+}
+
+/// Stage and upload one snapshot on its own; `None` when there is nothing to save.
+pub(super) fn send(
+    paths: &LocalPaths,
+    staging: &Path,
+    stamp: &str,
+    peer: &str,
+    log: &Log,
+) -> Result<Option<String>, String> {
+    let Some(bundle) = stage_snapshot(paths, staging, stamp, log)? else {
+        return Ok(None);
+    };
+    upload::send_all(staging, stamp, peer, std::slice::from_ref(&bundle), log)
+        .map(|mut labels| labels.pop())
 }
 
 fn create_args(exe: &Path, user: &str, target_host: &str, hours: u32) -> Vec<String> {

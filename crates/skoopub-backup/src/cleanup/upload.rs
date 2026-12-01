@@ -1,17 +1,26 @@
 //! The remote half: one compressed tar stream into `ssh`, the `scp -r` fallback
 //! for a host without tar, the remote file-count verification and the upload
-//! progress line the shutdown log needs.
+//! progress line the shutdown log needs. Every staged snapshot travels in the
+//! same stream, so a run opens one connection instead of one per app.
 
 use std::io::{self, Read, Write};
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use skoopub_core::{find_program, path_dirs};
+use skoopub_core::{find_program, path_dirs, scoop_roots};
 
 use super::stage::dir_size;
 use super::Log;
 use crate::remote::{scp_argv, ssh_argv, ssh_stream_argv, upload_dir};
+
+/// One staged folder and where it lands under the remote home.
+pub(crate) struct Bundle {
+    pub folder: String,
+    pub remote_path: String,
+    pub required: Vec<String>,
+    pub min_files: usize,
+}
 
 /// `ssh` and `scp` are the only transport; Windows ships both as an optional
 /// feature, so this is checked once before the first upload.
@@ -24,6 +33,13 @@ pub(crate) fn check_tools() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// `tar` and `zstd` come from Scoop, which is not always on the task's PATH.
+fn tool(name: &str) -> Option<PathBuf> {
+    let mut dirs = path_dirs();
+    dirs.extend(scoop_roots().into_iter().map(|root| root.join("shims")));
+    find_program(name, &dirs)
 }
 
 /// Run the remote command and return its stdout; stderr is logged line by line.
@@ -46,19 +62,24 @@ fn ssh_capture(peer: &str, remote: &str, log: &Log) -> (bool, String) {
     }
 }
 
-/// Upload `local` (one staging folder) to `<remote path>/<stamp>/<folder>`,
-/// verify it and return the `peer:path` the log calls a backup.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn send(
-    local: &Path,
+fn has_tool(peer: &str, name: &str, log: &Log) -> bool {
+    match ssh_capture(peer, &format!("command -v {name} >/dev/null 2>&1; echo $?"), log) {
+        (true, text) => text.lines().last().unwrap_or("").trim() == "0",
+        (false, _) => false,
+    }
+}
+
+/// Upload every staged folder in one `tar` stream, then verify each remote copy.
+pub(crate) fn send_all(
+    staging: &Path,
     stamp: &str,
     peer: &str,
-    folder: &str,
-    remote_path: &str,
-    required: &[String],
-    min_files: usize,
+    bundles: &[Bundle],
     log: &Log,
-) -> Result<String, String> {
+) -> Result<Vec<String>, String> {
+    if bundles.is_empty() {
+        return Ok(Vec::new());
+    }
     log.line(format!(
         "ssh command: ssh {} printf %s \"$HOME\"",
         ssh_argv(peer).join(" ")
@@ -71,33 +92,53 @@ pub(crate) fn send(
     if remote_home.is_empty() {
         return Err("Could not determine the remote home directory.".to_string());
     }
-    let dir = upload_dir(&remote_home, remote_path, stamp, folder);
     log.line(format!("remote home: {remote_home}"));
-    log.line(format!("remote destination: {peer}:{dir}"));
-
-    log.line(format!(
-        "ssh command: ssh {} mkdir -p '{dir}'",
-        ssh_argv(peer).join(" ")
-    ));
-    if !ssh_capture(peer, &format!("mkdir -p '{dir}'"), log).0 {
-        return Err("Could not create the remote backup folder.".to_string());
+    let dirs: Vec<String> = bundles
+        .iter()
+        .map(|bundle| upload_dir(&remote_home, &bundle.remote_path, stamp, &bundle.folder))
+        .collect();
+    for dir in &dirs {
+        log.line(format!("remote destination: {peer}:{dir}"));
     }
 
-    let remote_tar = match ssh_capture(peer, "command -v tar >/dev/null 2>&1; echo $?", log) {
-        (true, text) => text.lines().last().unwrap_or("").trim() == "0",
-        (false, _) => false,
-    };
-    let local_tar = find_program("tar", &path_dirs());
-    match (local_tar, remote_tar) {
-        (Some(tar), true) => stream(&tar, local, peer, &dir, log)?,
-        _ => scp_copy(local, peer, &dir, log)?,
+    let local_tar = tool("tar");
+    let remote_tar = has_tool(peer, "tar", log);
+    match local_tar {
+        Some(tar) if remote_tar => {
+            let zstd = tool("zstd").filter(|_| has_tool(peer, "zstd", log));
+            stream(&tar, staging, stamp, peer, bundles, zstd.as_deref(), log)?;
+        }
+        _ => {
+            for (bundle, dir) in bundles.iter().zip(&dirs) {
+                log.line(format!(
+                    "ssh command: ssh {} mkdir -p '{dir}'",
+                    ssh_argv(peer).join(" ")
+                ));
+                if !ssh_capture(peer, &format!("mkdir -p '{dir}'"), log).0 {
+                    return Err("Could not create the remote backup folder.".to_string());
+                }
+                scp_copy(&staging.join(&bundle.folder), peer, dir, log)?;
+            }
+        }
     }
 
-    let count = verify(peer, &dir, folder, required, min_files, log)?;
-    log.line(format!(
-        "upload verified: {folder} {count} files at {peer}:{dir}"
-    ));
-    Ok(format!("{peer}:{dir}/{folder}"))
+    let mut labels = Vec::with_capacity(bundles.len());
+    for (bundle, dir) in bundles.iter().zip(&dirs) {
+        let count = verify(
+            peer,
+            dir,
+            &bundle.folder,
+            &bundle.required,
+            bundle.min_files,
+            log,
+        )?;
+        log.line(format!(
+            "upload verified: {} {count} files at {peer}:{dir}",
+            bundle.folder
+        ));
+        labels.push(format!("{peer}:{dir}/{}", bundle.folder));
+    }
+    Ok(labels)
 }
 
 /// The remote verification script: every required path must exist under the
@@ -144,53 +185,117 @@ fn verify(
     Ok(count)
 }
 
-/// `tar -czf - | ssh tar -xzf -` needs both sides: per-file scp over the tailnet
-/// took ~10 minutes for one Firefox profile.
-fn stream(tar: &Path, local: &Path, peer: &str, dir: &str, log: &Log) -> Result<(), String> {
-    let parent = local
-        .parent()
-        .ok_or_else(|| format!("{} has no parent folder", local.display()))?;
-    let leaf = local
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
-        .ok_or_else(|| format!("{} has no folder name", local.display()))?;
-    let total = dir_size(local);
+/// The remote half of the stream: unpack into a temp folder, then move each
+/// staged folder into `<remote path>/<stamp>/`. Keeping the documented
+/// per-app snapshot layout means the restore script needs no change.
+pub(crate) fn unpack_script(stamp: &str, bundles: &[Bundle], zstd: bool) -> String {
+    let unpack = if zstd {
+        "zstd -d --long=27 -q | tar -xf - -C \"$t\""
+    } else {
+        "tar -xzf - -C \"$t\""
+    };
+    let mut script = format!(
+        "set -e; t=\"$HOME/.skoop-upload-{stamp}\"; rm -rf \"$t\"; mkdir -p \"$t\"; {unpack};"
+    );
+    for bundle in bundles {
+        let path = &bundle.remote_path;
+        let folder = &bundle.folder;
+        // A same-stamp retry overwrites its own folder instead of nesting it.
+        script.push_str(&format!(
+            " mkdir -p \"$HOME/{path}/{stamp}\"; rm -rf \"$HOME/{path}/{stamp}/{folder}\"; mv \"$t/{folder}\" \"$HOME/{path}/{stamp}/\";"
+        ));
+    }
+    script.push_str(" rm -rf \"$t\"");
+    script
+}
+
+/// `tar | zstd | ssh` (or `tar -czf | ssh` without zstd): both sides are separate
+/// processes so the bytes can be counted and a dead ssh side is visible instead
+/// of silently truncated.
+fn stream(
+    tar: &Path,
+    staging: &Path,
+    stamp: &str,
+    peer: &str,
+    bundles: &[Bundle],
+    zstd: Option<&Path>,
+    log: &Log,
+) -> Result<(), String> {
+    let total = dir_size(staging);
+    let folders: Vec<&str> = bundles.iter().map(|bundle| bundle.folder.as_str()).collect();
+    let remote = unpack_script(stamp, bundles, zstd.is_some());
+    let compress = match zstd {
+        Some(path) => format!("{} -19 --long=27 -T4 -q -c", path.display()),
+        None => "(tar -z)".to_string(),
+    };
     log.line(format!(
-        "stream command: tar -czf - -C \"{}\" {} | ssh {} tar -xzf - -C '{dir}'",
-        parent.display(),
-        leaf,
+        "stream command: tar -cf - -C \"{}\" {} | {compress} | ssh {} {remote}",
+        staging.display(),
+        folders.join(" "),
         ssh_stream_argv(peer).join(" ")
     ));
+    log.line(format!(
+        "compression: {}",
+        if zstd.is_some() {
+            "zstd -19 --long=27, one tar stream"
+        } else {
+            "gzip (zstd not found locally or on the remote)"
+        }
+    ));
 
-    let mut producer = Command::new(tar)
-        .arg("-czf")
+    // Without zstd the gzip filter stays inside tar: Windows ships no gzip.exe.
+    let mut command = Command::new(tar);
+    command
+        .arg(if zstd.is_some() { "-cf" } else { "-czf" })
         .arg("-")
         .arg("-C")
-        .arg(parent)
-        .arg(&leaf)
+        .arg(staging);
+    for folder in &folders {
+        command.arg(folder);
+    }
+    let mut producer = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|err| format!("tar could not start: {err}"))?;
+    let tar_output = producer
+        .stdout
+        .take()
+        .ok_or_else(|| "tar produced no output stream".to_string())?;
+
+    let (source, compressor): (Box<dyn Read>, Option<Child>) = match zstd {
+        Some(path) => {
+            let mut child = Command::new(path)
+                .args(["-19", "--long=27", "-T4", "-q", "-c"])
+                .stdin(Stdio::from(tar_output))
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|err| format!("zstd could not start: {err}"))?;
+            let stdout = child
+                .stdout
+                .take()
+                .ok_or_else(|| "zstd produced no output stream".to_string())?;
+            (Box::new(stdout), Some(child))
+        }
+        None => (Box::new(tar_output), None),
+    };
+
     let mut consumer = Command::new("ssh")
         .args(ssh_stream_argv(peer))
-        .arg(format!("tar -xzf - -C '{dir}'"))
+        .arg(&remote)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|err| format!("ssh could not start: {err}"))?;
-
-    let Some(source) = producer.stdout.take() else {
-        return Err("tar produced no output stream".to_string());
-    };
     let Some(sink) = consumer.stdin.take() else {
         return Err("ssh accepted no input stream".to_string());
     };
 
     let started = Instant::now();
     let mut last = Instant::now();
-    let label = format!("{leaf} upload");
+    let label = "backup upload".to_string();
     let pumped = pump(source, sink, |sent| {
         if last.elapsed() < Duration::from_secs(2) {
             return;
@@ -200,8 +305,12 @@ fn stream(tar: &Path, local: &Path, peer: &str, dir: &str, log: &Log) -> Result<
     });
 
     let produced = producer.wait_with_output();
+    let compressed = compressor.map(|child| child.wait_with_output());
     let consumed = consumer.wait_with_output();
     log_stream_output("tar/ssh", &produced, log);
+    if let Some(Ok(output)) = &compressed {
+        log_stream_output("zstd", &Ok(output.clone()), log);
+    }
     let ssh_ok = matches!(&consumed, Ok(output) if output.status.success());
     if let Ok(output) = &consumed {
         for line in String::from_utf8_lossy(&output.stderr).lines() {
@@ -218,6 +327,11 @@ fn stream(tar: &Path, local: &Path, peer: &str, dir: &str, log: &Log) -> Result<
     }
     if !matches!(&produced, Ok(output) if output.status.success()) {
         return Err("tar-over-ssh upload failed (tar exited non-zero).".to_string());
+    }
+    if let Some(Ok(output)) = compressed {
+        if !output.status.success() {
+            return Err("tar-over-ssh upload failed (zstd exited non-zero).".to_string());
+        }
     }
     Ok(())
 }
@@ -288,6 +402,15 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
+    fn bundle(folder: &str, remote_path: &str) -> Bundle {
+        Bundle {
+            folder: folder.to_string(),
+            remote_path: remote_path.to_string(),
+            required: Vec::new(),
+            min_files: 1,
+        }
+    }
+
     #[test]
     fn verify_script_checks_required_paths_then_the_minimum_count() {
         let script = verify_script(
@@ -301,6 +424,25 @@ mod tests {
         let empty = verify_script("/x/y", &[], 1);
         assert!(!empty.contains("exit 2"));
         assert!(empty.contains("lt 1"));
+    }
+
+    #[test]
+    fn unpack_script_fans_every_bundle_into_the_documented_layout() {
+        let bundles = [
+            bundle("firefox", "skoop-backups/firefox"),
+            bundle("custom-a", "skoop-backups/custom"),
+        ];
+        let script = unpack_script("2026-11-29-120000", &bundles, true);
+        assert!(script.starts_with(
+            "set -e; t=\"$HOME/.skoop-upload-2026-11-29-120000\"; rm -rf \"$t\"; mkdir -p \"$t\"; zstd -d --long=27 -q | tar -xf - -C \"$t\";"
+        ));
+        assert!(script.contains(
+            "mkdir -p \"$HOME/skoop-backups/firefox/2026-11-29-120000\"; rm -rf \"$HOME/skoop-backups/firefox/2026-11-29-120000/firefox\"; mv \"$t/firefox\" \"$HOME/skoop-backups/firefox/2026-11-29-120000/\";"
+        ));
+        assert!(script.contains("mv \"$t/custom-a\" \"$HOME/skoop-backups/custom/2026-11-29-120000/\""));
+        assert!(script.ends_with(" rm -rf \"$t\""));
+        let gzip = unpack_script("s", &[bundle("ssh", "skoop-backups/ssh")], false);
+        assert!(gzip.contains("tar -xzf - -C \"$t\""));
     }
 
     #[test]

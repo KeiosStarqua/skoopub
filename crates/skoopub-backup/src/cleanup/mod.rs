@@ -361,6 +361,15 @@ fn required_paths(paths: &[PathBuf]) -> Vec<String> {
         .collect()
 }
 
+fn bundle(app: App, remote_path: &str, required: Vec<String>, min_files: usize) -> upload::Bundle {
+    upload::Bundle {
+        folder: app.dir_name().to_string(),
+        remote_path: remote_path.to_string(),
+        required,
+        min_files,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn upload_all(
     options: &args::Options,
@@ -373,6 +382,8 @@ fn upload_all(
     remote_backups: &mut Vec<String>,
 ) -> Result<(), String> {
     let peer = format!("{user}@{}", options.target_host);
+    // Every snapshot is staged first, then travels in one compressed stream.
+    let mut bundles: Vec<upload::Bundle> = Vec::new();
 
     let firefox_root = staging.join("firefox");
     stage::ensure_dir(&firefox_root)?;
@@ -383,16 +394,12 @@ fn upload_all(
         stage::count_files(&firefox_root),
         stage::dir_size(&firefox_root) as f64 / 1_048_576.0
     ));
-    remote_backups.push(upload::send(
-        &firefox_root,
-        stamp,
-        &peer,
-        App::Firefox.dir_name(),
+    bundles.push(bundle(
+        App::Firefox,
         &options.remote_path,
-        &required_paths(&firefox.required),
+        required_paths(&firefox.required),
         firefox.min_files,
-        log,
-    )?);
+    ));
 
     for custom in &options.backup_paths {
         let leaf = custom
@@ -422,32 +429,24 @@ fn upload_all(
             custom_root.display(),
             stage::count_files(&custom_root)
         ));
-        remote_backups.push(upload::send(
-            &custom_root,
-            stamp,
-            &peer,
-            &format!("custom-{leaf}"),
-            &options.backup_remote_path,
-            &[],
-            1,
-            log,
-        )?);
+        bundles.push(upload::Bundle {
+            folder: format!("custom-{leaf}"),
+            remote_path: options.backup_remote_path.clone(),
+            required: Vec::new(),
+            min_files: 1,
+        });
     }
 
     if !options.no_vicinae {
         let root = staging.join("vicinae");
         let plan = App::Vicinae.snapshot_plan(paths, stamp, &[]);
         if stage::vicinae(&options.vicinae_data_dir, &root, log) {
-            remote_backups.push(upload::send(
-                &root,
-                stamp,
-                &peer,
-                App::Vicinae.dir_name(),
+            bundles.push(bundle(
+                App::Vicinae,
                 &options.vicinae_remote_path,
-                &required_paths(&plan.required),
+                required_paths(&plan.required),
                 plan.min_files,
-                log,
-            )?);
+            ));
         }
     }
 
@@ -455,32 +454,24 @@ fn upload_all(
         let root = staging.join("atuin");
         if stage::atuin(&options.atuin_home, &root, log) {
             let plan = App::Atuin.snapshot_plan(paths, stamp, &[]);
-            remote_backups.push(upload::send(
-                &root,
-                stamp,
-                &peer,
-                App::Atuin.dir_name(),
+            bundles.push(bundle(
+                App::Atuin,
                 &options.atuin_remote_path,
-                &["data/history.db".to_string()],
+                vec!["data/history.db".to_string()],
                 plan.min_files,
-                log,
-            )?);
+            ));
         }
     }
 
     if !options.no_pear {
         let root = staging.join("pear");
         if stage::pear(paths, &root, log)? {
-            remote_backups.push(upload::send(
-                &root,
-                stamp,
-                &peer,
-                App::Pear.dir_name(),
+            bundles.push(bundle(
+                App::Pear,
                 &options.pear_remote_path,
-                &[],
+                Vec::new(),
                 App::Pear.snapshot_plan(paths, stamp, &[]).min_files,
-                log,
-            )?);
+            ));
         }
     }
 
@@ -492,28 +483,24 @@ fn upload_all(
             } else {
                 Vec::new()
             };
-            remote_backups.push(upload::send(
-                &root,
-                stamp,
-                &peer,
-                App::OpenCode.dir_name(),
+            bundles.push(bundle(
+                App::OpenCode,
                 &options.opencode_remote_path,
-                &required,
+                required,
                 App::OpenCode.snapshot_plan(paths, stamp, &[]).min_files,
-                log,
-            )?);
+            ));
         }
     }
 
     if !options.no_claude {
-        if let Some(remote) = claude::send(paths, staging, stamp, &peer, log)? {
-            remote_backups.push(remote);
+        if let Some(bundle) = claude::stage_snapshot(paths, staging, stamp, log)? {
+            bundles.push(bundle);
         }
     }
 
     if !options.no_line {
-        if let Some(remote) = line::send(paths, staging, stamp, &peer, log)? {
-            remote_backups.push(remote);
+        if let Some(bundle) = line::stage_snapshot(paths, staging, log)? {
+            bundles.push(bundle);
         }
     }
 
@@ -521,16 +508,12 @@ fn upload_all(
         let root = staging.join("ssh");
         let plan = App::Ssh.snapshot_plan(paths, stamp, &[]);
         if stage::ssh(&plan, &root, log) {
-            remote_backups.push(upload::send(
-                &root,
-                stamp,
-                &peer,
-                App::Ssh.dir_name(),
+            bundles.push(bundle(
+                App::Ssh,
                 &options.ssh_remote_path,
-                &[],
+                Vec::new(),
                 plan.min_files,
-                log,
-            )?);
+            ));
         }
     }
 
@@ -538,19 +521,16 @@ fn upload_all(
         let root = staging.join("repos");
         let plan = App::Repos.snapshot_plan(paths, stamp, &[]);
         if stage::repos(&plan, &root, log) {
-            remote_backups.push(upload::send(
-                &root,
-                stamp,
-                &peer,
-                App::Repos.dir_name(),
+            bundles.push(bundle(
+                App::Repos,
                 &options.repos_remote_path,
-                &required_paths(&plan.required),
+                required_paths(&plan.required),
                 plan.min_files,
-                log,
-            )?);
+            ));
         }
     }
 
+    remote_backups.extend(upload::send_all(staging, stamp, &peer, &bundles, log)?);
     Ok(())
 }
 

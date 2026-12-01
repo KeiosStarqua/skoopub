@@ -98,15 +98,13 @@ fn back_up(options: &args::Options, user: &str, base_dir: &Path, log: &Log) -> R
     Ok(())
 }
 
-/// Stage and upload one snapshot; `None` when LINE was never used on this PC.
-/// Shared with the shutdown cleanup.
-pub(super) fn send(
+/// Stage one snapshot; `None` when LINE was never used on this PC. Shared with
+/// the shutdown cleanup, which uploads every staged folder in one stream.
+pub(super) fn stage_snapshot(
     paths: &LocalPaths,
     staging: &Path,
-    stamp: &str,
-    peer: &str,
     log: &Log,
-) -> Result<Option<String>, String> {
+) -> Result<Option<upload::Bundle>, String> {
     let root = staging.join("line");
     if !stage::line(paths, &root, log)? {
         return Ok(None);
@@ -114,15 +112,25 @@ pub(super) fn send(
     let required: Vec<String> = stage::main_chat_database(&root.join("db"))
         .map(|name| vec![format!("db/{name}")])
         .unwrap_or_default();
-    upload::send(
-        &root,
-        stamp,
-        peer,
-        "line",
-        "skoop-backups/line",
-        &required,
-        1,
-        log,
-    )
-    .map(Some)
+    Ok(Some(upload::Bundle {
+        folder: "line".to_string(),
+        remote_path: "skoop-backups/line".to_string(),
+        required,
+        min_files: 1,
+    }))
+}
+
+/// Stage and upload one snapshot on its own; `None` when LINE was never used.
+pub(super) fn send(
+    paths: &LocalPaths,
+    staging: &Path,
+    stamp: &str,
+    peer: &str,
+    log: &Log,
+) -> Result<Option<String>, String> {
+    let Some(bundle) = stage_snapshot(paths, staging, log)? else {
+        return Ok(None);
+    };
+    upload::send_all(staging, stamp, peer, std::slice::from_ref(&bundle), log)
+        .map(|mut labels| labels.pop())
 }

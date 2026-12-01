@@ -46,7 +46,7 @@ Restore by hand: install LINE, keep it closed, copy `~/skoop-backups/line/<times
 `core/install-shutdown-hook.ps1` registers the per-user `SkoopCleanupOnShutdown` task, which runs `skoopub backup cleanup --user <ssh-user> --max-age-minutes 10`; `core/shutdown-cleanup-guard.ps1` delegates to the same command and `core/cleanup-before-shutdown.ps1` is the fallback when no `skoopub.exe` resolves. On shutdown/logoff it:
 
 1. Starts Tailscale when needed and waits for the remote host to resolve.
-2. Stages and uploads each snapshot, verifies the upload, then removes the local copy's secrets.
+2. Stages every snapshot, uploads them together in one tar stream compressed with `zstd -19 --long=27` (`tar -z` gzip when `zstd` is missing locally or on the host), unpacks it into the per-app `~/skoop-backups/<app>/<timestamp>/<app>` layout, verifies each remote copy, then removes the local copy's secrets.
 3. Clears local sign-ins only after verification: GitHub CLI/git/Credential Manager, SSH keys, `tailscale logout`, Pear Desktop userData, LINE `Data` (the account database and login tokens), OpenCode credentials and Firefox `logins.json` / `key4.db`.
 
 Controls:
