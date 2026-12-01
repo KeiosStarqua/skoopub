@@ -289,7 +289,7 @@ fn select_peer(peers: &[Peer]) -> Result<Option<Peer>, String> {
     for (index, label) in labels.iter().enumerate() {
         println!("  [{}] {}", index + 1, label);
     }
-    print!("Machine number (Enter to cancel): ");
+    println!("Machine number (Enter to cancel):");
     io::stdout().flush().ok();
     let mut answer = String::new();
     io::stdin()
@@ -308,7 +308,7 @@ fn read_manual_peer() -> Result<Option<Peer>, String> {
     }
     println!("    Enter the Tailscale IP (100.x.y.z) or MagicDNS name of the machine");
     println!("    that has Herdr, or press Enter to skip.");
-    print!("Tailnet machine: ");
+    println!("Tailnet machine:");
     io::stdout().flush().ok();
     let mut answer = String::new();
     io::stdin()

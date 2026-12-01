@@ -327,6 +327,9 @@ pub(crate) struct InstallStep {
     /// A failure here aborts the run (`core-terminal`, the Tailscale tag and the
     /// snapshot restore - the three places `flow.ps1` throws).
     pub fatal: bool,
+    /// Ask the operator a question: inherit the console instead of piping the
+    /// output into the log, otherwise a picker cannot draw or be read.
+    pub interactive: bool,
     /// Phases recorded in the state file once this step succeeded.
     pub checkpoints: Vec<String>,
     pub action: Action,
@@ -351,6 +354,7 @@ fn cmd(id: &str, title: &str, argv: &[&str]) -> InstallStep {
         id: id.to_string(),
         title: title.to_string(),
         fatal: false,
+        interactive: false,
         checkpoints: Vec::new(),
         action: Action::Command {
             argv: argv.iter().map(|s| (*s).to_string()).collect(),
@@ -363,6 +367,7 @@ fn cmd_v(id: &str, title: &str, argv: Vec<String>) -> InstallStep {
         id: id.to_string(),
         title: title.to_string(),
         fatal: false,
+        interactive: false,
         checkpoints: Vec::new(),
         action: Action::Command { argv },
     }
@@ -373,6 +378,7 @@ fn inline(id: &str, title: &str, kind: Inline) -> InstallStep {
         id: id.to_string(),
         title: title.to_string(),
         fatal: false,
+        interactive: false,
         checkpoints: Vec::new(),
         action: Action::Inline(kind),
     }
@@ -380,6 +386,11 @@ fn inline(id: &str, title: &str, kind: Inline) -> InstallStep {
 
 fn fatal(mut step: InstallStep) -> InstallStep {
     step.fatal = true;
+    step
+}
+
+fn live(mut step: InstallStep) -> InstallStep {
+    step.interactive = true;
     step
 }
 
@@ -538,21 +549,21 @@ pub(crate) fn storage_argv(opts: &Options) -> Vec<String> {
 fn herdr_steps(opts: &Options, repo: &Path) -> Vec<InstallStep> {
     vec![
         cmd("tailscale", "Starting Tailscale", &["tailscale"]),
-        cmd(
+        live(cmd(
             "tailscale-tag",
             "Tagging this device in the tailnet",
             &["tailscale", "tag"],
-        ),
+        )),
         cmd_v(
             "herdr-restore",
             "Restoring the Vicinae and Pear Desktop snapshots",
             restore_argv(repo, opts, false),
         ),
-        cmd_v(
+        live(cmd_v(
             "herdr-remote",
             "Picking a tailnet machine for Herdr",
             herdr_args(opts),
-        ),
+        )),
     ]
 }
 
@@ -662,6 +673,7 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                     title: "Installing phase 1: the terminal, Vicinae and the Herdr TUI"
                         .to_string(),
                     fatal: true,
+                    interactive: false,
                     checkpoints: Vec::new(),
                     action: Action::Phases {
                         from: phases[start].clone(),
@@ -709,6 +721,7 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                 id: "phases-tailscale".to_string(),
                 title: "Installing the Tailscale phase".to_string(),
                 fatal: false,
+                interactive: false,
                 checkpoints: Vec::new(),
                 action: Action::Phases {
                     from,
@@ -737,11 +750,11 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                 "Signing in to Tailscale",
                 &["tailscale", "sign-in"],
             ));
-            steps.push(fatal(cmd(
+            steps.push(fatal(live(cmd(
                 "tailscale-tag",
                 "Tagging this device in the tailnet",
                 &["tailscale", "tag"],
-            )));
+            ))));
             steps.push(fatal(cmd_v(
                 "backup-restore",
                 "Restoring the acer-ubuntu backups",
@@ -825,6 +838,7 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                     id: "phases-rest".to_string(),
                     title: "Installing the remaining phases".to_string(),
                     fatal: false,
+                    interactive: false,
                     checkpoints: Vec::new(),
                     action: Action::Phases {
                         from,
@@ -866,17 +880,17 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
         "Starting Tailscale and tagging this device again",
         &["tailscale"],
     ));
-    steps.push(cmd(
+    steps.push(live(cmd(
         "tailscale-tag-again",
         "Checking the tailnet tag",
         &["tailscale", "tag"],
-    ));
+    )));
     if !opts.no_herdr && !opts.skip_herdr_connect {
-        steps.push(cmd_v(
+        steps.push(live(cmd_v(
             "herdr-remote",
             "Picking a tailnet machine for Herdr",
             herdr_args(opts),
-        ));
+        )));
     }
 
     // --- 11. GNU Rust toolchain -------------------------------------------
@@ -1116,8 +1130,22 @@ impl Ctx {
 
     /// `skoopub <argv>`: the native command for a step, as a child of this exe.
     pub(crate) fn command(&self, argv: &[String]) -> Result<(), String> {
+        self.command_with(argv, false)
+    }
+
+    /// A step that asks the operator something (the Herdr peer picker): it owns
+    /// the console, because a picker cannot draw through the log pipes.
+    pub(crate) fn command_live(&self, argv: &[String]) -> Result<(), String> {
+        self.command_with(argv, true)
+    }
+
+    fn command_with(&self, argv: &[String], live: bool) -> Result<(), String> {
         let exe = env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
-        let code = self.run(&exe.display().to_string(), argv)?;
+        let code = if live {
+            self.run_live(&exe.display().to_string(), argv)?
+        } else {
+            self.run(&exe.display().to_string(), argv)?
+        };
         if code == 0 {
             Ok(())
         } else if code == 2 {
@@ -1176,6 +1204,16 @@ impl Ctx {
             let _ = handle.join();
         }
         Ok(status.code().unwrap_or(1))
+    }
+
+    /// An interactive step: the child owns the console, because a picker draws
+    /// on stderr and reads stdin, and neither survives the log pipes.
+    fn run_live(&self, program: &str, args: &[String]) -> Result<i32, String> {
+        let label = args.iter().take(2).cloned().collect::<Vec<_>>().join(" ");
+        match Command::new(program).args(args).status() {
+            Ok(status) => Ok(status.code().unwrap_or(1)),
+            Err(err) => Err(format!("cannot run {program} {label}: {err}")),
+        }
     }
 }
 
@@ -1338,6 +1376,7 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
     for step in &steps {
         sink.lock().unwrap().step(&step.title);
         let result = match &step.action {
+            Action::Command { argv } if step.interactive => ctx.command_live(argv).map(|_| String::new()),
             Action::Command { argv } => ctx.command(argv).map(|_| String::new()),
             Action::Phases { from, stop_after } => {
                 let argv = phases_argv(&manifests, &ctx.opts, from, stop_after.as_deref());
@@ -1998,6 +2037,22 @@ mod tests {
         ] {
             assert!(inline_ids.contains(&id), "`{id}` is not an inline step");
         }
+    }
+
+    #[test]
+    fn the_herdr_picker_steps_run_on_the_console() {
+        let steps = build_steps(&opts(), &State::default(), &phases());
+        let live = |id: &str| {
+            steps
+                .iter()
+                .find(|step| step.id == id)
+                .map(|step| step.interactive)
+        };
+        // A picker only works with the real console, never through the log pipes.
+        assert_eq!(live("tailscale-tag"), Some(true));
+        assert_eq!(live("tailscale-tag-again"), Some(true));
+        assert_eq!(live("herdr-remote"), Some(true));
+        assert_eq!(live("tailscale"), Some(false));
     }
 
     #[test]
