@@ -135,6 +135,17 @@ fn profile_script_path(repo_root: &Path) -> PathBuf {
     repo_root.join("shell").join(PROFILE_SCRIPT)
 }
 
+/// `fs::canonicalize` returns a verbatim `\\?\` path on Windows, and PowerShell
+/// refuses to dot-source one ("AuthorizationManager check failed"), so the hook
+/// must carry the plain form.
+fn plain_path(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else {
+        path.strip_prefix(r"\\?\").unwrap_or(path).to_string()
+    }
+}
+
 fn is_quoted_dot_source(line: &str) -> bool {
     let trimmed = line.trim_start();
     let rest = trimmed.strip_prefix('.').unwrap_or(trimmed);
@@ -212,11 +223,8 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
         repo_root
     };
     let profile_script = profile_script_path(&repo_root);
-    let profile_script = profile_script
-        .canonicalize()
-        .unwrap_or(profile_script)
-        .to_string_lossy()
-        .into_owned();
+    let resolved = profile_script.canonicalize().unwrap_or(profile_script);
+    let profile_script = plain_path(&resolved.to_string_lossy());
     let current = current.map(PathBuf::from);
     let documents = my_documents_dir();
     // Both editions are hooked: install.ps1 re-launches into pwsh, so neither
@@ -391,6 +399,18 @@ mod tests {
             hook_text(r"C:\repos\skoopub\shell\profile.ps1"),
             "# Load the repo-managed shell config. Edit that file, not this one.\n. \"C:\\repos\\skoopub\\shell\\profile.ps1\""
         );
+    }
+
+    #[test]
+    fn the_hook_never_carries_a_verbatim_path() {
+        // fs::canonicalize returns \\?\C:\... on Windows and PowerShell cannot
+        // authorization-check it, so the prefix must be gone.
+        assert_eq!(
+            plain_path(r"\\?\C:\repos\skoopub\shell\profile.ps1"),
+            r"C:\repos\skoopub\shell\profile.ps1"
+        );
+        assert_eq!(plain_path(r"\\?\UNC\host\share\profile.ps1"), r"\\host\share\profile.ps1");
+        assert_eq!(plain_path(r"C:\repos\skoopub\shell\profile.ps1"), r"C:\repos\skoopub\shell\profile.ps1");
     }
 
     #[test]
