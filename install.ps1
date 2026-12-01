@@ -34,7 +34,10 @@
 param(
     [string]$RepoRawBase = 'https://raw.githubusercontent.com/KeiosStarqua/skoopub/main',
     # Already-built executable to run instead of resolving a release.
-    [string]$Exe = "$env:SKOOPUB_EXE",
+    # Not named $Exe: PowerShell is case-insensitive and $exe below is the
+    # resolved path, so the two would overwrite each other.
+    [Alias('Exe')]
+    [string]$ExePath = "$env:SKOOPUB_EXE",
     [switch]$ForceUniKey,
     [Alias('Force')]
     [switch]$ForceInstall,
@@ -153,8 +156,8 @@ SKOOP_FORCE_INSTALL, SKOOP_LOG_PATH, SKOOP_NO_LOG, SKOOP_THROTTLE
 # -Exe runs a build that cannot be published (no tag, no network): skip the
 # bootstrapper completely. Otherwise skoopub.ps1 downloads the release, verifies
 # its SHA-256, or builds the checkout when that version has no asset yet.
-$exe = if ($Exe) {
-    (Resolve-Path -LiteralPath $Exe -ErrorAction SilentlyContinue).Path
+$exe = if ($ExePath) {
+    (Resolve-Path -LiteralPath $ExePath -ErrorAction SilentlyContinue).Path
 } else {
     $bootstrapper = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'skoopub.ps1' } else { $null }
     if (-not $bootstrapper -or -not (Test-Path -LiteralPath $bootstrapper))
@@ -177,7 +180,8 @@ $exe = if ($Exe) {
 
 if (-not $exe -or -not (Test-Path -LiteralPath $exe))
 {
-    throw 'skoopub.exe could not be prepared - pass -Exe <path> to a local build, run .\bootstrap.ps1 from a clone, or set SKOOPUB_REPO to a fork with a published release'
+    $what = if ($ExePath) { "-Exe '$ExePath' is not a file" } else { 'skoopub.exe could not be prepared' }
+    throw "$what - build it with cargo build --release --locked, run .\bootstrap.ps1 from a clone, or set SKOOPUB_REPO to a fork with a published release"
 }
 
 # --- 2. Map the options onto `skoopub install` -------------------------------
