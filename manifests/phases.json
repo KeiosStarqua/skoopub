@@ -89,7 +89,7 @@
         {
             "Name": "line",
             "Description": "LINE messaging app (winget)",
-            "Winget": [ "LINE.LINE" ]
+            "Winget": [ "XPFCC4CD725961" ]
         }
     ]
 }

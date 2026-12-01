@@ -139,7 +139,7 @@ pulled in as Zed's installer dependency) are installed but are not in
 |---|---|---|
 | `skoopub-mouse` | `%LOCALAPPDATA%\skoop\mouse` | 0.5 MB (+ Rust toolchain to build it, `-Build`) |
 | LibreScroll | `%LOCALAPPDATA%\skoop\librescoll\<tag>` | not installed on this machine, so not measured |
-| LINE (`LINE.LINE`) | winget's own install location | not measured |
+| LINE (`XPFCC4CD725961`, Microsoft Store id) | winget's own install location | not measured |
 
 ## Other space the setup uses
 

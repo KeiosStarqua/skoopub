@@ -7,7 +7,7 @@ Declarative inputs for the installer: which packages to install and in what orde
 ## Ownership
 
 - `scoop.json` - single source of truth for Scoop buckets and apps, in `scoop export` shape (`{ Info, Source, Name }`, held packages may add `Version`).
-- `phases.json` - ordered install phases; every app in `scoop.json` must appear in exactly one phase. A phase may also carry a `Winget` array of installer ids for apps Scoop does not have (the `line` phase installs `LINE.LINE`).
+- `phases.json` - ordered install phases; every app in `scoop.json` must appear in exactly one phase. A phase may also carry a `Winget` array of installer ids for apps Scoop does not have (the `line` phase installs LINE, `XPFCC4CD725961`, from the Store).
 - `repos.json` - registered checkouts (`name`, HTTPS `url`, `branch`); `install.ps1` clones missing ones into `~/repos`.
 
 ## Local Contracts

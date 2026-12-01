@@ -933,7 +933,7 @@ mod tests {
         let plan = crate::plan::parse_plan(SCOOP_JSON, PHASES_JSON).unwrap();
         assert!(!plan.phases.is_empty());
         assert_eq!(plan.phases.last().unwrap().name, "line");
-        assert_eq!(plan.phases.last().unwrap().winget, vec!["LINE.LINE"]);
+        assert_eq!(plan.phases.last().unwrap().winget, vec!["XPFCC4CD725961"]);
         for id in plan.phases.iter().flat_map(|phase: &Phase| &phase.winget) {
             assert!(crate::plan::valid_winget_id(id));
         }
