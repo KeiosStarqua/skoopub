@@ -6,6 +6,90 @@ use std::path::PathBuf;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Every command and its one-line help text, in the order they are listed.
+/// `skoopub-cli` builds its clap subcommands from it and `skoopub-tui` browses
+/// it, so a new command is named in one place. `doctor` is separate there
+/// because it takes no forwarded arguments.
+pub const COMMANDS: &[(&str, &str)] = &[
+    (
+        "backup",
+        "snapshot layout, plan and newest-stamp lookup for backup/restore",
+    ),
+    (
+        "default",
+        "make a browser the Windows default through the Settings UI",
+    ),
+    ("desktop", "switch between Seelen UI and Komorebi + YASB"),
+    (
+        "engine",
+        "DAG scheduler for install steps (library; --help only)",
+    ),
+    (
+        "firefox",
+        "back up and restore the open tabs and tab groups",
+    ),
+    ("gh", "is gh logged in, from its own config (no network)"),
+    ("git", "set the git author identity"),
+    (
+        "herdr",
+        "save a Tailnet machine in Herdr over Tailscale SSH",
+    ),
+    (
+        "komorebi",
+        "deploy the tiling config and arrange the open windows",
+    ),
+    (
+        "librescoll",
+        "install and start LibreScroll inertial scrolling",
+    ),
+    ("marimo", "set the marimo display theme permanently"),
+    (
+        "mouse-setup",
+        "install and drive skoopub-mouse wheel diagnostics",
+    ),
+    ("nushell", "give cmd.exe an `n` alias for Nushell"),
+    ("repos", "scan and clone the registered ~/repos checkouts"),
+    (
+        "rio",
+        "deploy the repo-managed Rio config (font size / zoom 16)",
+    ),
+    ("scoop", "installed apps, without parsing `scoop list`"),
+    ("sharex", "ShareX hotkeys for a keyboard without PrtSc"),
+    ("shell", "hook PowerShell profiles and allow local scripts"),
+    (
+        "starship",
+        "deploy the Starship prompt config and its Clink loader",
+    ),
+    (
+        "state",
+        "persistent state: checkpoints, failures and .done markers for resume",
+    ),
+    ("storage", "choose and persist the Scoop installation drive"),
+    ("tailscale", "keep exactly one tailscaled running"),
+    ("theme", "dark mode and desktop wallpaper"),
+    ("tray", "notification-area icon for backup and cleanup"),
+    (
+        "tui",
+        "browse and run the commands in a full-screen terminal UI",
+    ),
+    (
+        "unikey",
+        "Unicode/VNI Vietnamese typing setup and sanitized .reg backups",
+    ),
+    (
+        "vicinae",
+        "deploy the Ctrl+Space import and start the server at login",
+    ),
+    (
+        "yasb",
+        "deploy the status bar theme (wallpapers clone in background)",
+    ),
+    (
+        "zed",
+        "deploy the repo-managed Zed settings, keymap and tasks",
+    ),
+];
+
 pub mod progress;
 
 const PATHEXT: [&str; 5] = ["", ".exe", ".cmd", ".bat", ".ps1"];

@@ -37,6 +37,7 @@ skoopub-storage = { workspace = true }
 skoopub-tailscale = { workspace = true }
 skoopub-theme = { workspace = true }
 skoopub-tray = { workspace = true }
+skoopub-tui = { workspace = true }
 skoopub-unikey = { workspace = true }
 skoopub-vicinae = { workspace = true }
 skoopub-yasb = { workspace = true }

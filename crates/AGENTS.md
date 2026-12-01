@@ -3,19 +3,20 @@
 ## Purpose
 
 The Rust workspace behind `skoopub.exe`. One binary ships (`skoopub`), every other
-crate is an internal library. The only external dependency is `clap`, owned by
-`skoopub-cli` (top-level command list, help, version, bad-usage exit code); the
-feature crates stay dependency-free. The one exception is `skoopub-default`,
-which needs `uiautomation` + `windows` to drive the Settings UI, because the
-`UserChoice` registry route is blocked by UCPD. The binary has to build in
-CI and run on a public Windows PC with no Rust installed.
+crate is an internal library. The only external dependency is `clap`, owned by `skoopub-cli` (top-level command list, help, version, bad-usage exit code); the
+feature crates stay dependency-free. Two crates are the exceptions:
+`skoopub-default`, which needs `uiautomation` + `windows` to drive the Settings
+UI, because the `UserChoice` registry route is blocked by UCPD, and `skoopub-tui`,
+which needs `ratatui` (its crossterm backend) to draw the full-screen command
+browser. The binary has to build in CI and run on a public Windows PC with no Rust
+installed.
 
 ## Ownership
 
 Parent owns the workspace manifest, version, release profile and tag rules.
 
 - `skoopub-cli` - `main.rs`, clap owns the command list, help, version and dispatch; each command crate keeps its own flags and `--help` text. The only `[[bin]]`.
-- `skoopub-core` - Scoop root discovery, `find_program`, `field`, `VERSION` and `progress`: `wait` prints an elapsed line every 2 s while a child runs, `bytes` formats the one `N% (x / y MB, z MB/s)` stream line. Every long Rust command reports through these two helpers.
+- `skoopub-core` - Scoop root discovery, `find_program`, `field`, `VERSION`, the shared `COMMANDS` table (name + one-line help, read by `skoopub-cli`'s clap subcommands and by `skoopub-tui`) and `progress`: `wait` prints an elapsed line every 2 s while a child runs, `bytes` formats the one `N% (x / y MB, z MB/s)` stream line. Every long Rust command reports through these two helpers.
 - `skoopub-windows` - the only crate with `unsafe`: process/service inspection, WinHTTP `http_get`, `spawn_detached` (inherits the caller's handles), `spawn_detached_silent` (raw `CreateProcessW`, no inheritance - for a daemon whose caller may capture output), `local_stamp`; plus `volumes` (fixed NTFS discovery), `registry` (safe string/DWORD access, uninstall lookup), `shortcut` (COM `.lnk` create/read), `system` (elevation, `WM_SETTINGCHANGE`, wallpaper), `archive` (SHA-256 and zip extraction) and `shell` (My Documents). Every Win32 call is `cfg(windows)` with a portable stub so the workspace tests off Windows.
 - `skoopub-doctor` - `doctor`: OS, tools on PATH, TEMP write probe.
 - `skoopub-sharex` - `sharex --no-printscreen`; owns `apps/sharex/hotkeys.template.json` via `include_str!`.
@@ -38,6 +39,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 - `skoopub-repos` - `repos scan|clone`: manifest merge from `~/repos`, git clone command building, and `clone --background` / `clone --report`: each clone starts detached with its log in `%LOCALAPPDATA%\skoop\repo-clone-<name>.log`, the jobs are recorded in `repo-clone-jobs.json`, and `--report` waits on each pid (bounded) and prints the checkout result or the log tail. `Ensure-RegisteredRepos`/`Complete-RegisteredRepoClones` prefer these commands and keep the PowerShell path as the no-exe fallback.
 - `skoopub-herdr` - `herdr setup-ssh`: Tailnet peer discovery (with the same gum picker as the script) and `herdr machine add` over Tailscale SSH; `install.ps1` runs it and keeps the script as the no-exe fallback.
 - `skoopub-tray` - `tray install [--no-launch]|start|status|remove`: the notification-area icon (Win32 `Shell_NotifyIconW`, a message-only window, a `CreatePopupMenu`/`TrackPopupMenu` menu, `TaskbarCreated` re-add, all hand-declared in `skoopub-windows/src/tray.rs`), its per-user Startup shortcut (`Skoop Tray` -> `skoopub.exe tray start`) and the `Local\skoop-tray` single instance; the menu runs `skoopub backup cleanup [--backup-only]` in its own console ("Backup + sign out" asks first), `remove` closes the icon through its window class, and `apps/tray/configure.ps1` + `tray.ps1` stay the no-exe fallback. `install.ps1` runs `tray install`; `skoop-cleanup` in `shell/profile.ps1` prefers the native cleanup too.
+- `skoopub-tui` - `tui`: the `COMMANDS` table as a full-screen `ratatui` browser (filter by name/help, up/down, Enter). It hands the terminal back before running the chosen command through `current_exe()` - some are interactive, e.g. `tailscale sign-in` - waits for Enter and takes the screen back, and refuses to start when stdout is not a terminal. `EXTRA` carries `doctor`, which stays out of the shared table because it takes no forwarded args.
 - `skoopub-librescoll`, `skoopub-mouse-setup` - portable release download/verify/extract/Startup install for LibreScroll, and the CLI wrapper around the separately built `skoopub-mouse.exe` (`install` + `dpi --value`, used by `install.ps1`). `mouse-setup driver inspect|stack|filters|integrity|events|report` (`--vid-pid`, `--days`, `--deep`, `--json`, `--out`) is the native, read-only port of `apps/mouse/driver.ps1`: SetupAPI/CfgMgr32 PnP, parent chain, INF/version/provider, class filters, `WinVerifyTrust` and the `wevtutil qe` event log (`skoopub-windows/src/wmi.rs` + `driver.rs`); `Signer` stays empty in the JSON. `apps/mouse/mouse.ps1 driver` prefers it and keeps `driver.ps1` as the no-exe fallback.
 - `scoop installed` is what `-SkipInstalled` asks when the exe resolves; `sharex fix-printscreen` is the check-first PrtSc fix the installer runs before falling back to `apps/sharex/fix-printscreen.ps1`. `apps/firefox/reinstall.ps1` stays the no-exe fallback for `skoopub firefox reinstall`.
 - `firefox policy`, `default browser` and `sharex fix-printscreen` are the commands the installer now runs for those steps; each PowerShell script stays as the fallback.

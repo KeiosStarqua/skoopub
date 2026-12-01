@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-tui"
+version.workspace = true
+edition.workspace = true
+description = "Full-screen browser over the skoopub commands: filter, pick, run"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+ratatui = { workspace = true }
