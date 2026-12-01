@@ -196,7 +196,10 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   and Atuin warns you to close other Atuin shells. The ponytail plugin
   (@dietrichgebert/ponytail) is then added to OpenCode once (via
   `opencode plugin add`), checked against ~/.config/opencode/opencode.json;
-  a failure is reported but does not abort the bootstrap.
+  a failure is reported but does not abort the bootstrap. moshi is installed
+  once with its own one-liner
+  (`irm https://getmoshi.app/install.ps1 | iex; moshi-hook host setup`),
+  also non-fatal.
   Non-fatal, except a missing OpenCode/Firefox snapshot before the clone;
   supply -BackupUser or SKOOP_BACKUP_USER when running unattended.
   -SkipFirefoxRestore / -SkipAtuinRestore opt out (also

@@ -66,6 +66,7 @@ pub(crate) enum Inline {
     RustToolchain,
     NushellAutorun,
     OpenCodePlugin,
+    Moshi,
     ShutdownHook,
     ScoopAppsSharex,
 }
@@ -96,6 +97,7 @@ pub(crate) fn run(kind: Inline, ctx: &mut Ctx) -> Result<String, String> {
         Inline::RustToolchain => rust_toolchain(ctx),
         Inline::NushellAutorun => nushell_autorun(ctx),
         Inline::OpenCodePlugin => opencode_plugin(ctx),
+        Inline::Moshi => moshi(ctx),
         Inline::ShutdownHook => shutdown_hook(ctx),
         Inline::ScoopAppsSharex => start_sharex(),
     }
@@ -699,6 +701,26 @@ fn opencode_plugin(ctx: &Ctx) -> Result<String, String> {
         Ok("ponytail plugin added to OpenCode".to_string())
     } else {
         Err(format!("opencode plugin add exited {code}"))
+    }
+}
+
+/// The vendor's one-liner, kept in one place. The hook runs in the same shell as
+/// the installer so it sees the PATH that `iex` just changed.
+pub(crate) const MOSHI_COMMAND: &str = "irm https://getmoshi.app/install.ps1 | iex; moshi-hook host setup";
+
+fn moshi(ctx: &Ctx) -> Result<String, String> {
+    let args = vec![
+        "-NoProfile".to_string(),
+        "-ExecutionPolicy".to_string(),
+        "Bypass".to_string(),
+        "-Command".to_string(),
+        MOSHI_COMMAND.to_string(),
+    ];
+    let code = ctx.run(&shell_program(), &args)?;
+    if code == 0 {
+        Ok("moshi installed and the host hook configured".to_string())
+    } else {
+        Err(format!("moshi install exited {code}"))
     }
 }
 
