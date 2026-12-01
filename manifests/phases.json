@@ -31,6 +31,7 @@
             "Buckets": [ "main", "extras" ],
             "Apps": [
                 "7zip",
+                "zstd",
                 "charm-gum",
                 "nu",
                 "zoxide",
