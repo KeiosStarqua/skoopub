@@ -146,7 +146,10 @@ mod tests {
     fn reads_string_bool_object_and_array_fields() {
         let text = r#"{"BackendState":"Running","Self":{"Online":true},"AdvertiseTags":["tag:a","tag:b"],"note":"a \"quote\""}"#;
         let body = top_object(text).unwrap();
-        assert_eq!(string_field(body, "BackendState").as_deref(), Some("Running"));
+        assert_eq!(
+            string_field(body, "BackendState").as_deref(),
+            Some("Running")
+        );
         assert_eq!(string_field(body, "note").as_deref(), Some("a \"quote\""));
         assert_eq!(
             bool_field(object_field(body, "Self").unwrap(), "Online"),

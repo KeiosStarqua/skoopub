@@ -47,10 +47,7 @@ pub fn parse(text: &str) -> Option<Json> {
 }
 
 fn skip_space(bytes: &[u8], at: &mut usize) {
-    while matches!(
-        bytes.get(*at),
-        Some(b' ' | b'\t' | b'\n' | b'\r')
-    ) {
+    while matches!(bytes.get(*at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
         *at += 1;
     }
 }

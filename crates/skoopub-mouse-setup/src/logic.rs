@@ -197,7 +197,9 @@ mod tests {
         let good = r#"{"tag_name":"mouse-v0.2.0","assets":[{"name":"skoopub-mouse.exe","browser_download_url":"https://x/exe"}]}"#;
         assert_eq!(tagged_asset(good).unwrap(), "https://x/exe");
         let bad = r#"{"tag_name":"mouse-v0.2.0","assets":[{"name":"source.zip"}]}"#;
-        assert!(tagged_asset(bad).unwrap_err().contains("no skoopub-mouse.exe asset"));
+        assert!(tagged_asset(bad)
+            .unwrap_err()
+            .contains("no skoopub-mouse.exe asset"));
     }
 
     #[test]
@@ -216,13 +218,31 @@ mod tests {
         };
         assert_eq!(
             mouse_args("diagnose", &options),
-            vec!["diagnose", "--seconds", "45", "--debug-raw", "--cues", "--expect", "down@0-25"]
+            vec![
+                "diagnose",
+                "--seconds",
+                "45",
+                "--debug-raw",
+                "--cues",
+                "--expect",
+                "down@0-25"
+            ]
         );
         assert_eq!(
             mouse_args("fix", &options),
-            vec!["fix", "--adaptive", "--dry-run", "--force", "--from", "f.json"]
+            vec![
+                "fix",
+                "--adaptive",
+                "--dry-run",
+                "--force",
+                "--from",
+                "f.json"
+            ]
         );
-        assert_eq!(mouse_args("dpi", &options), vec!["dpi", "--value", "1600", "--dry-run"]);
+        assert_eq!(
+            mouse_args("dpi", &options),
+            vec!["dpi", "--value", "1600", "--dry-run"]
+        );
         assert_eq!(mouse_args("restore", &options), vec!["restore"]);
     }
 
@@ -230,7 +250,13 @@ mod tests {
     fn asset_downloads_follow_redirects() {
         assert_eq!(
             download_args("https://github.com/x/skoopub-mouse.exe"),
-            ["-L", "--fail", "--silent", "--show-error", "https://github.com/x/skoopub-mouse.exe"]
+            [
+                "-L",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "https://github.com/x/skoopub-mouse.exe"
+            ]
         );
     }
 
@@ -238,9 +264,24 @@ mod tests {
     fn dpi_support_and_install_state() {
         assert!(supports_dpi("Usage:\n  skoopub-mouse dpi [--value n]\n"));
         assert!(!supports_dpi("Usage:\n  skoopub-mouse diagnose\n"));
-        assert!(already_installed("mouse-v0.2.0", "mouse-v0.2.0", false, true));
-        assert!(!already_installed("mouse-v0.1.0", "mouse-v0.2.0", false, true));
-        assert!(!already_installed("mouse-v0.2.0", "mouse-v0.2.0", true, true));
+        assert!(already_installed(
+            "mouse-v0.2.0",
+            "mouse-v0.2.0",
+            false,
+            true
+        ));
+        assert!(!already_installed(
+            "mouse-v0.1.0",
+            "mouse-v0.2.0",
+            false,
+            true
+        ));
+        assert!(!already_installed(
+            "mouse-v0.2.0",
+            "mouse-v0.2.0",
+            true,
+            true
+        ));
         assert_eq!(
             install_dir(Some("C:/Users/me/AppData/Local"), None),
             PathBuf::from("C:/Users/me/AppData/Local/skoop/mouse")

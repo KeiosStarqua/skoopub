@@ -121,7 +121,10 @@ fn session_files(profile: &Path) -> Vec<PathBuf> {
 fn newest_session(profile: &Path) -> Option<PathBuf> {
     session_files(profile)
         .into_iter()
-        .filter(|path| path.file_name().is_some_and(|name| name != "recovery.baklz4"))
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name != "recovery.baklz4")
+        })
         .max_by_key(|path| fs::metadata(path).and_then(|meta| meta.modified()).ok())
 }
 

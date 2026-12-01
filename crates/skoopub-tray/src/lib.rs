@@ -99,16 +99,13 @@ fn install(args: &[String]) -> Result<ExitCode, String> {
     for arg in args {
         match arg.as_str() {
             "--no-launch" => no_launch = true,
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub tray install` (try `skoopub tray --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub tray install` (try `skoopub tray --help`)"
+            )),
         }
     }
 
-    let exe =
-        env::current_exe().map_err(|err| format!("cannot resolve this executable: {err}"))?;
+    let exe = env::current_exe().map_err(|err| format!("cannot resolve this executable: {err}"))?;
     let working_dir = exe
         .parent()
         .ok_or_else(|| format!("{} has no parent folder", exe.display()))?
@@ -227,7 +224,8 @@ fn remove() -> Result<ExitCode, String> {
 
 /// `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Skoop Tray.lnk`.
 fn startup_link() -> Result<PathBuf, String> {
-    let appdata = env::var_os("APPDATA").ok_or("APPDATA is not set - no per-user Startup folder")?;
+    let appdata =
+        env::var_os("APPDATA").ok_or("APPDATA is not set - no per-user Startup folder")?;
     let folder = Path::new(&appdata)
         .join("Microsoft")
         .join("Windows")

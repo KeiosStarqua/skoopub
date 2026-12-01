@@ -123,7 +123,9 @@ pub fn pick_wallpaper(seed: u64, images: &[PathBuf]) -> Option<&Path> {
     if images.is_empty() {
         return None;
     }
-    images.get((seed % images.len() as u64) as usize).map(PathBuf::as_path)
+    images
+        .get((seed % images.len() as u64) as usize)
+        .map(PathBuf::as_path)
 }
 
 fn images_dir() -> PathBuf {
@@ -205,9 +207,7 @@ fn wallpaper(args: &[String]) -> Result<ExitCode, String> {
     // Public/locked-down PCs can block wallpaper changes; best effort only.
     for op in wallpaper_policy_ops(is_elevated()) {
         let result = match op {
-            WallpaperOp::SetDword { path, name, value } => {
-                reg_set_dword(&path, name, value)
-            }
+            WallpaperOp::SetDword { path, name, value } => reg_set_dword(&path, name, value),
             WallpaperOp::RemoveValue { path, name } => reg_remove_value(&path, name),
         };
         if let Err(err) = result {
@@ -346,17 +346,16 @@ mod tests {
             ("NoDispBackgroundPage", format!("{POLICIES_HKCU}\\System"))
         );
         assert_eq!(
-            user[2..]
-                .iter()
-                .map(|op| op.name().0)
-                .collect::<Vec<_>>(),
+            user[2..].iter().map(|op| op.name().0).collect::<Vec<_>>(),
             ["Wallpaper", "WallpaperStyle", "TileWallpaper"]
         );
 
         let elevated = wallpaper_policy_ops(true);
         assert_eq!(elevated.len(), 10);
         assert_eq!(elevated[..5], user[..]);
-        assert!(elevated[5..].iter().all(|op| path_of(op).starts_with(POLICIES_HKLM)));
+        assert!(elevated[5..]
+            .iter()
+            .all(|op| path_of(op).starts_with(POLICIES_HKLM)));
         assert_eq!(elevated[5].name().0, "NoChangingWallPaper");
     }
 
@@ -387,7 +386,10 @@ mod tests {
 
     #[test]
     fn pick_wallpaper_is_bounded_and_handles_an_empty_directory() {
-        let images: Vec<PathBuf> = ["a.jpg", "b.png", "c.webp"].iter().map(PathBuf::from).collect();
+        let images: Vec<PathBuf> = ["a.jpg", "b.png", "c.webp"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
         assert_eq!(pick_wallpaper(0, &images), Some(Path::new("a.jpg")));
         assert_eq!(pick_wallpaper(4, &images), Some(Path::new("b.png")));
         assert_eq!(pick_wallpaper(100, &[]), None);

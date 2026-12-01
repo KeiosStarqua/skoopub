@@ -54,7 +54,10 @@ fn wide(text: &str) -> Vec<u16> {
 
 #[cfg(windows)]
 fn last_error(context: &str) -> String {
-    format!("{context}: Windows error {}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0))
+    format!(
+        "{context}: Windows error {}",
+        std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+    )
 }
 
 /// Whether the current process token is in the Administrators alias. The alias

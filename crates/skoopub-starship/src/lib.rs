@@ -113,9 +113,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--no-backup" => options.no_backup = true,
             "--no-cmd" => options.no_cmd = true,
             "--no-autorun" => options.no_autorun = true,
-            other => return Err(format!(
+            other => {
+                return Err(format!(
                 "unknown argument `{other}` for `skoopub starship` (try `skoopub starship --help`)"
-            )),
+            ))
+            }
         }
         index += 1;
     }

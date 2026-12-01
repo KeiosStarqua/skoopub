@@ -96,7 +96,11 @@ pub(crate) fn github(log: &Log, dry_run: bool) -> bool {
     };
     for key in GIT_CONFIG_KEYS {
         let values = stdout_of(&git, &["config", "--global", "--get-all", key]);
-        for value in values.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        for value in values
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+        {
             if key == "credential.helper" && !is_gh_helper(value) {
                 log.line(format!("keeping unrelated git helper: {value}"));
                 continue;
@@ -162,7 +166,12 @@ pub(crate) fn ssh(log: &Log, dry_run: bool) -> bool {
             .map(|entries| {
                 entries
                     .flatten()
-                    .filter(|entry| entry.file_type().map(|kind| kind.is_file()).unwrap_or(false))
+                    .filter(|entry| {
+                        entry
+                            .file_type()
+                            .map(|kind| kind.is_file())
+                            .unwrap_or(false)
+                    })
                     .map(|entry| entry.file_name().to_string_lossy().to_string())
                     .filter(|name| is_ssh_key_material(name))
                     .collect()
@@ -292,10 +301,8 @@ pub(crate) fn opencode(log: &Log, dry_run: bool) -> bool {
         if dry_run {
             log.line("DRYRUN would log out all opencode credentials");
         } else {
-            let mut targets = opencode_targets(&stdout_of(
-                &exe,
-                &["auth", "list", "--format", "json"],
-            ));
+            let mut targets =
+                opencode_targets(&stdout_of(&exe, &["auth", "list", "--format", "json"]));
             if targets.is_empty() {
                 targets = table_targets(&stdout_of(&exe, &["auth", "list"]));
             }
@@ -393,7 +400,9 @@ pub(crate) fn storage_root(log: &Log, dry_run: bool) -> bool {
     walk_files(&persist, &mut files);
     let mut ok = true;
     for file in files {
-        let name = file.file_name().map(|name| name.to_string_lossy().to_string());
+        let name = file
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string());
         if matches!(&name, Some(name) if is_storage_auth_name(name)) {
             ok &= remove_path(&file, false, dry_run, log);
         }
@@ -412,7 +421,9 @@ pub(crate) fn tailscale(log: &Log, dry_run: bool) -> bool {
         return true;
     }
     let Some(cli) = cli else {
-        log.line("tailscale.exe not found (PATH, Program Files or Scoop) - skipping Tailscale logout");
+        log.line(
+            "tailscale.exe not found (PATH, Program Files or Scoop) - skipping Tailscale logout",
+        );
         return true;
     };
     match Command::new(&cli).arg("logout").output() {
@@ -430,7 +441,9 @@ pub(crate) fn tailscale(log: &Log, dry_run: bool) -> bool {
                 log.line(format!("tailscale: {line}"));
             }
             if output.status.success() {
-                log.line("Tailscale logged out - this device is no longer signed in to the tailnet");
+                log.line(
+                    "Tailscale logged out - this device is no longer signed in to the tailnet",
+                );
             } else {
                 log.line(format!(
                     "WARNING: tailscale logout exited with code {}",
@@ -522,7 +535,9 @@ mod tests {
     #[test]
     fn only_gh_helpers_are_removed_from_git() {
         assert!(is_gh_helper("!gh auth git-credential"));
-        assert!(is_gh_helper("\"C:/Program Files/GitHub CLI/gh.exe\" auth git-credential"));
+        assert!(is_gh_helper(
+            "\"C:/Program Files/GitHub CLI/gh.exe\" auth git-credential"
+        ));
         assert!(!is_gh_helper("manager-core"));
         assert!(!is_gh_helper("store"));
         assert!(!is_gh_helper(""));

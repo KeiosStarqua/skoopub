@@ -59,19 +59,17 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         Some("repair") => repair(&args[1..]),
         Some("plan") => plan::run(&args[1..]),
         Some("phases") => phases::run(&args[1..]),
-        Some("detect") if args.len() == 1 => {
-            match detect() {
-                Some(provider) => {
-                    field("root", &provider.root.display().to_string());
-                    field("shim", &provider.shim.display().to_string());
-                    Ok(ExitCode::SUCCESS)
-                }
-                None => {
-                    println!("Scoop not found in the Scoop roots or on PATH");
-                    Ok(ExitCode::from(1))
-                }
+        Some("detect") if args.len() == 1 => match detect() {
+            Some(provider) => {
+                field("root", &provider.root.display().to_string());
+                field("shim", &provider.shim.display().to_string());
+                Ok(ExitCode::SUCCESS)
             }
-        }
+            None => {
+                println!("Scoop not found in the Scoop roots or on PATH");
+                Ok(ExitCode::from(1))
+            }
+        },
         Some("install") if args.len() >= 2 => install(&args[1..]),
         Some("invoke") if args.len() >= 2 => invoke(&args[1..]),
         Some("-h" | "--help") | None => {
@@ -275,20 +273,14 @@ pub fn detect() -> Option<Provider> {
 /// `name` or `name@version`, the same form `scoop import` uses.
 fn parse_app_spec(spec: &str) -> (&str, Option<&str>) {
     match spec.split_once('@') {
-        Some((name, version)) if !name.is_empty() && !version.is_empty() => {
-            (name, Some(version))
-        }
+        Some((name, version)) if !name.is_empty() && !version.is_empty() => (name, Some(version)),
         _ => (spec, None),
     }
 }
 
 fn install(args: &[String]) -> Result<ExitCode, String> {
     let dry_run = args.iter().any(|arg| arg == "--dry-run");
-    if let Some(bad) = args
-        .iter()
-        .skip(1)
-        .find(|arg| arg.as_str() != "--dry-run")
-    {
+    if let Some(bad) = args.iter().skip(1).find(|arg| arg.as_str() != "--dry-run") {
         return Err(format!(
             "unknown argument `{bad}` for `skoopub scoop install` (try `skoopub scoop --help`)"
         ));
@@ -331,8 +323,13 @@ fn invoke(args: &[String]) -> Result<ExitCode, String> {
         app_dir.join("current"),
         provider.root.join("shims"),
     ];
-    let program = find_program(&args[0], &dirs)
-        .ok_or_else(|| format!("{} is not installed in {}", args[0], provider.root.display()))?;
+    let program = find_program(&args[0], &dirs).ok_or_else(|| {
+        format!(
+            "{} is not installed in {}",
+            args[0],
+            provider.root.display()
+        )
+    })?;
     let mut child = Command::new(&program)
         .args(&args[1..])
         .spawn()

@@ -80,7 +80,9 @@ fn status(args: &[String]) -> Result<ExitCode, String> {
         field("host", &host);
         field(
             "account",
-            account.as_deref().unwrap_or("not logged in (run `gh auth login`)"),
+            account
+                .as_deref()
+                .unwrap_or("not logged in (run `gh auth login`)"),
         );
     }
     Ok(match account {
@@ -175,7 +177,9 @@ fn setup(args: &[String]) -> Result<ExitCode, String> {
 
     let helper = git_helper();
     if !helper_is_wired(&helper) {
-        return Err(format!("git credential helper was not configured: {helper}"));
+        return Err(format!(
+            "git credential helper was not configured: {helper}"
+        ));
     }
     field("git", &helper);
     println!("result: ok");
@@ -231,7 +235,12 @@ fn config_path() -> Option<PathBuf> {
     if let Some(xdg) = env::var_os("XDG_CONFIG_HOME") {
         return Some(PathBuf::from(xdg).join("gh").join("hosts.yml"));
     }
-    env::var_os("HOME").map(|home| PathBuf::from(home).join(".config").join("gh").join("hosts.yml"))
+    env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join(".config")
+            .join("gh")
+            .join("hosts.yml")
+    })
 }
 
 fn stored_account(host: &str) -> Option<String> {

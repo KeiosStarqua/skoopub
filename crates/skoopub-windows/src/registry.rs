@@ -98,11 +98,13 @@ impl RegKey {
         #[cfg(windows)]
         {
             let sub_w = wide(sub);
-            let access = if write { KEY_READ | KEY_WRITE } else { KEY_READ };
-            let mut handle: HKEY = std::ptr::null_mut();
-            let status = unsafe {
-                RegOpenKeyExW(hive, sub_w.as_ptr(), 0, access, &mut handle)
+            let access = if write {
+                KEY_READ | KEY_WRITE
+            } else {
+                KEY_READ
             };
+            let mut handle: HKEY = std::ptr::null_mut();
+            let status = unsafe { RegOpenKeyExW(hive, sub_w.as_ptr(), 0, access, &mut handle) };
             if status == ERROR_SUCCESS {
                 return Ok(Self(handle));
             }
@@ -429,7 +431,11 @@ pub fn reg_get_string(path: &str, name: &str) -> Option<String> {
     #[cfg(windows)]
     {
         let (hive, sub) = parse_reg_path(path)?;
-        RegKey::open(hive, sub, false).ok()?.string(name).ok().flatten()
+        RegKey::open(hive, sub, false)
+            .ok()?
+            .string(name)
+            .ok()
+            .flatten()
     }
     #[cfg(not(windows))]
     {
@@ -441,7 +447,8 @@ pub fn reg_get_string(path: &str, name: &str) -> Option<String> {
 pub fn reg_delete_value(path: &str, name: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
         RegKey::open(hive, sub, true)?.delete_value(name)
     }
     #[cfg(not(windows))]
@@ -454,7 +461,8 @@ pub fn reg_delete_value(path: &str, name: &str) -> Result<(), String> {
 pub fn reg_set_dword(path: &str, name: &str, value: u32) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
         RegKey::open(hive, sub, true)?.set_dword(name, value)
     }
     #[cfg(not(windows))]
@@ -467,7 +475,8 @@ pub fn reg_set_dword(path: &str, name: &str, value: u32) -> Result<(), String> {
 pub fn reg_set_string(path: &str, name: &str, value: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
         RegKey::open(hive, sub, true)?.set_string(name, value)
     }
     #[cfg(not(windows))]
@@ -480,7 +489,8 @@ pub fn reg_set_string(path: &str, name: &str, value: &str) -> Result<(), String>
 pub fn reg_get_binary(path: &str, name: &str) -> Result<Option<Vec<u8>>, String> {
     #[cfg(windows)]
     {
-        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
         RegKey::open(hive, sub, false)?.binary(name)
     }
     #[cfg(not(windows))]
@@ -493,7 +503,8 @@ pub fn reg_get_binary(path: &str, name: &str) -> Result<Option<Vec<u8>>, String>
 pub fn reg_set_binary(path: &str, name: &str, value: &[u8]) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
         RegKey::open(hive, sub, true)?.set_binary(name, value)
     }
     #[cfg(not(windows))]
@@ -506,7 +517,8 @@ pub fn reg_set_binary(path: &str, name: &str, value: &[u8]) -> Result<(), String
 pub fn reg_dword_values(path: &str) -> Result<Vec<(String, u32)>, String> {
     #[cfg(windows)]
     {
-        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
         let key = RegKey::open(hive, sub, false)?;
         let mut values = Vec::new();
         let mut index = 0u32;
@@ -626,19 +638,36 @@ fn uninstall_exe_paths(name_contains: &str) -> Vec<String> {
             let Ok(entry) = RegKey::open(hive, &sub, false) else {
                 continue;
             };
-            let display = entry.string("DisplayName").ok().flatten().unwrap_or_default();
+            let display = entry
+                .string("DisplayName")
+                .ok()
+                .flatten()
+                .unwrap_or_default();
             if !display.to_ascii_lowercase().contains(&needle) {
                 continue;
             }
-            let icon = entry.string("DisplayIcon").ok().flatten().unwrap_or_default();
+            let icon = entry
+                .string("DisplayIcon")
+                .ok()
+                .flatten()
+                .unwrap_or_default();
             if let Some(at) = icon.to_ascii_lowercase().find(".exe") {
                 found.push(icon[..at + 4].to_string());
                 continue;
             }
-            let install = entry.string("InstallLocation").ok().flatten().unwrap_or_default();
+            let install = entry
+                .string("InstallLocation")
+                .ok()
+                .flatten()
+                .unwrap_or_default();
             if !install.is_empty() {
                 let exe = format!("{name_contains}.exe");
-                found.push(std::path::Path::new(&install).join(exe).to_string_lossy().to_string());
+                found.push(
+                    std::path::Path::new(&install)
+                        .join(exe)
+                        .to_string_lossy()
+                        .to_string(),
+                );
             }
         }
     }

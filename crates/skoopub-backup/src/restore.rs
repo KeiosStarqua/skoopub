@@ -221,7 +221,13 @@ fn spawn(script: &Path, user: Option<&str>, app: App) -> Result<Child, String> {
     let shell = shell_exe()?;
     let mut command = Command::new(shell);
     command
-        .args(["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
         .arg(script)
         .args(["-Only", app.dir_name()]);
     if let Some(user) = user {

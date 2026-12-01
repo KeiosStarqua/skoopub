@@ -450,7 +450,12 @@ mod imp {
         data
     }
 
-    unsafe extern "system" fn wnd_proc(hwnd: Handle, message: u32, w_param: usize, l_param: isize) -> isize {
+    unsafe extern "system" fn wnd_proc(
+        hwnd: Handle,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+    ) -> isize {
         if message == WM_CLOSE {
             DestroyWindow(hwnd);
             return 0;
@@ -486,12 +491,7 @@ mod imp {
         }
         for (index, label) in context.labels.iter().enumerate() {
             let text = wide(label);
-            AppendMenuW(
-                menu,
-                MF_STRING,
-                super::FIRST_ITEM_ID + index,
-                text.as_ptr(),
-            );
+            AppendMenuW(menu, MF_STRING, super::FIRST_ITEM_ID + index, text.as_ptr());
         }
         AppendMenuW(menu, MF_SEPARATOR, super::EXIT_ID, ptr::null());
         let exit = wide("Exit");

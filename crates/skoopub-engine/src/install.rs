@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex};
@@ -1044,6 +1044,8 @@ pub(crate) fn detail_line(text: &str) -> String {
 /// One console + log sink shared with the reader threads of a child.
 pub(crate) struct Sink {
     file: Option<File>,
+    /// Only a `capture()` step keeps its child's lines; everything else streams.
+    capturing: bool,
     captured: Vec<String>,
 }
 
@@ -1063,6 +1065,7 @@ impl Sink {
         });
         Self {
             file,
+            capturing: false,
             captured: Vec::new(),
         }
     }
@@ -1089,7 +1092,9 @@ impl Sink {
     fn child(&mut self, line: &str) {
         println!("{line}");
         self.write(line);
-        self.captured.push(line.to_string());
+        if self.capturing {
+            self.captured.push(line.to_string());
+        }
     }
 }
 
@@ -1131,11 +1136,18 @@ impl Ctx {
     /// Run a step whose output this run needs (`storage init`): the lines it
     /// printed plus its exit code. Only a start failure is `Err`.
     pub(crate) fn capture(&self, argv: &[String]) -> Result<(Vec<String>, i32), String> {
-        self.sink.lock().unwrap().captured.clear();
-        let exe = env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
-        let code = self.run(&exe.display().to_string(), argv)?;
-        let lines = self.sink.lock().unwrap().captured.clone();
-        Ok((lines, code))
+        {
+            let mut sink = self.sink.lock().unwrap();
+            sink.captured.clear();
+            sink.capturing = true;
+        }
+        let result = env::current_exe()
+            .map_err(|err| format!("cannot locate skoopub.exe: {err}"))
+            .and_then(|exe| self.run(&exe.display().to_string(), argv));
+        let mut sink = self.sink.lock().unwrap();
+        sink.capturing = false;
+        let lines = sink.captured.clone();
+        result.map(|code| (lines, code))
     }
 
     /// A child process this step drives directly (pwsh, cmd, git).
@@ -1167,20 +1179,34 @@ impl Ctx {
     }
 }
 
+/// Mirror a child's stream into the console and the log, line by line. Both
+/// newlines end a line: Scoop draws its download progress with carriage returns,
+/// so splitting on `\n` alone would hold a whole progress bar back.
 fn forward(stream: impl Read + Send + 'static, sink: Arc<Mutex<Sink>>) -> JoinHandle<()> {
     thread::spawn(move || {
         let mut reader = BufReader::new(stream);
-        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let mut line: Vec<u8> = Vec::new();
         loop {
-            buffer.clear();
-            match reader.read_until(b'\n', &mut buffer) {
+            let read = match reader.read(&mut chunk) {
                 Ok(0) | Err(_) => break,
-                Ok(_) => {}
+                Ok(count) => count,
+            };
+            for &byte in &chunk[..read] {
+                if byte == b'\n' || byte == b'\r' {
+                    if !line.is_empty() {
+                        let text = String::from_utf8_lossy(&line).into_owned();
+                        sink.lock().unwrap().child(&text);
+                        line.clear();
+                    }
+                } else {
+                    line.push(byte);
+                }
             }
-            let text = String::from_utf8_lossy(&buffer);
-            sink.lock()
-                .unwrap()
-                .child(text.trim_end_matches(['\r', '\n']));
+        }
+        if !line.is_empty() {
+            let text = String::from_utf8_lossy(&line).into_owned();
+            sink.lock().unwrap().child(&text);
         }
     })
 }
@@ -1261,24 +1287,28 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
         }
         Mode::Essentials => {
             opts.essentials_only = true;
-            opts.no_herdr = true;
+            opts.skip_herdr_connect = true;
         }
-        Mode::Configure => opts.no_herdr = true,
+        Mode::Configure => opts.skip_herdr_connect = true,
         Mode::Full | Mode::Herdr => {}
     }
 
-    let repo = resolve_repo(&opts)
-        .ok_or("manifests/phases.json not found - run from the checkout or pass --repo <dir>")?;
+    let Some(repo) = resolve_repo(&opts) else {
+        sink.lock()
+            .unwrap()
+            .detail("manifests/phases.json not found - run from the checkout or pass --repo <dir>");
+        return Ok(ExitCode::from(1));
+    };
     opts.repo = Some(repo.clone());
 
-    let phases_text =
-        fs::read_to_string(repo.join("manifests").join("phases.json")).unwrap_or_default();
+    let phases_path = repo.join("manifests").join("phases.json");
+    let phases_text = fs::read_to_string(&phases_path).unwrap_or_default();
     let phases = phase_names(&phases_text);
     if phases.is_empty() && mode != Mode::Herdr {
-        return Err(format!(
-            "no phases found in {}",
-            repo.join("manifests").join("phases.json").display()
-        ));
+        sink.lock()
+            .unwrap()
+            .detail(&format!("no phases found in {}", phases_path.display()));
+        return Ok(ExitCode::from(1));
     }
 
     let store = StateStore::default();

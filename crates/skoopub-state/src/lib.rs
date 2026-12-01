@@ -763,20 +763,11 @@ mod tests {
         let mut state = State::default();
         state.mark_completed("core-terminal");
         state.mark_completed("tailscale");
-        let steps: Vec<String> = [
-            "core-terminal",
-            "tailscale",
-            "apps",
-            "firefox",
-            "apps",
-        ]
-        .iter()
-        .map(|name| name.to_string())
-        .collect();
-        assert_eq!(
-            resume_plan(&state, &steps),
-            vec!["apps", "firefox", "apps"]
-        );
+        let steps: Vec<String> = ["core-terminal", "tailscale", "apps", "firefox", "apps"]
+            .iter()
+            .map(|name| name.to_string())
+            .collect();
+        assert_eq!(resume_plan(&state, &steps), vec!["apps", "firefox", "apps"]);
         state.mark_completed("apps");
         assert_eq!(resume_plan(&state, &steps), vec!["firefox"]);
     }
@@ -825,7 +816,12 @@ mod tests {
         assert!(run(&["mark".into(), "--step".into()]).is_err());
         assert!(run(&["mark".into(), "--nope".into(), "x".into()]).is_err());
         assert!(run(&["resume".into()]).is_err());
-        assert!(run(&["resume".into(), "--phases".into(), "missing-phases.json".into()]).is_err());
+        assert!(run(&[
+            "resume".into(),
+            "--phases".into(),
+            "missing-phases.json".into()
+        ])
+        .is_err());
         assert!(run(&["reset".into(), "extra".into()]).is_err());
     }
 

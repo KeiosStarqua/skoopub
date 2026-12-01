@@ -19,7 +19,17 @@ pub(crate) fn registry_dword(path: &str, name: &str) -> Option<u32> {
 pub(crate) fn set_registry_dword(path: &str, name: &str, value: u32) -> Result<(), String> {
     let value = value.to_string();
     let output = Command::new("reg")
-        .args(["add", path, "/v", name, "/t", "REG_DWORD", "/d", &value, "/f"])
+        .args([
+            "add",
+            path,
+            "/v",
+            name,
+            "/t",
+            "REG_DWORD",
+            "/d",
+            &value,
+            "/f",
+        ])
         .output()
         .map_err(|err| err.to_string())?;
     if output.status.success() {
@@ -31,9 +41,10 @@ pub(crate) fn set_registry_dword(path: &str, name: &str, value: u32) -> Result<(
 
 /// `reg query` prints `name REG_DWORD 0x0`; anything else needs a write.
 pub(crate) fn parse_reg_dword(output: &str, name: &str) -> Option<u32> {
-    let line = output
-        .lines()
-        .find(|line| line.split_whitespace().any(|part| part.eq_ignore_ascii_case(name)))?;
+    let line = output.lines().find(|line| {
+        line.split_whitespace()
+            .any(|part| part.eq_ignore_ascii_case(name))
+    })?;
     let fields: Vec<&str> = line.split_whitespace().collect();
     let at = fields
         .iter()
@@ -45,9 +56,7 @@ pub(crate) fn parse_reg_dword(output: &str, name: &str) -> Option<u32> {
         return None;
     }
     let raw = fields.get(at + 2)?;
-    let hex = raw
-        .strip_prefix("0x")
-        .or_else(|| raw.strip_prefix("0X"))?;
+    let hex = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X"))?;
     u32::from_str_radix(hex, 16).ok()
 }
 
@@ -58,15 +67,27 @@ mod tests {
     #[test]
     fn reads_only_a_dword_zero() {
         let output = "HKEY_CURRENT_USER\\Control Panel\\Keyboard\r\n    PrintScreenKeyForSnippingEnabled    REG_DWORD    0x0\r\n";
-        assert_eq!(parse_reg_dword(output, "PrintScreenKeyForSnippingEnabled"), Some(0));
+        assert_eq!(
+            parse_reg_dword(output, "PrintScreenKeyForSnippingEnabled"),
+            Some(0)
+        );
     }
 
     #[test]
     fn a_missing_or_wrongly_typed_value_needs_a_write() {
         let output = "HKEY_CURRENT_USER\\Control Panel\\Keyboard\n    PrintScreenKeyForSnippingEnabled    REG_SZ    0\n";
-        assert_eq!(parse_reg_dword(output, "PrintScreenKeyForSnippingEnabled"), None);
-        assert_eq!(parse_reg_dword("no matching key here", "PrintScreenKeyForSnippingEnabled"), None);
+        assert_eq!(
+            parse_reg_dword(output, "PrintScreenKeyForSnippingEnabled"),
+            None
+        );
+        assert_eq!(
+            parse_reg_dword("no matching key here", "PrintScreenKeyForSnippingEnabled"),
+            None
+        );
         let one = "    PrintScreenKeyForSnippingEnabled    REG_DWORD    0x1\n";
-        assert_eq!(parse_reg_dword(one, "PrintScreenKeyForSnippingEnabled"), Some(1));
+        assert_eq!(
+            parse_reg_dword(one, "PrintScreenKeyForSnippingEnabled"),
+            Some(1)
+        );
     }
 }

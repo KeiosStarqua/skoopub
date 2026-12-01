@@ -33,8 +33,7 @@ pub(crate) fn release_url(repo: &str, tag: Option<&str>) -> String {
 
 /// First asset named `LibreScroll-*.zip` in the release response.
 pub(crate) fn select_asset(text: &str) -> Result<(String, ReleaseAsset), String> {
-    let body = json::top_object(text)
-        .ok_or("could not parse the GitHub release response")?;
+    let body = json::top_object(text).ok_or("could not parse the GitHub release response")?;
     let tag = json::string_field(body, "tag_name")
         .ok_or("could not determine a LibreScroll release tag")?;
     let asset = json::array_field(body, "assets")
@@ -50,7 +49,8 @@ pub(crate) fn select_asset(text: &str) -> Result<(String, ReleaseAsset), String>
                 Some(ReleaseAsset {
                     name,
                     url: json::string_field(item, "browser_download_url")?,
-                    digest: json::string_field(item, "digest").and_then(|value| sha256_digest(&value)),
+                    digest: json::string_field(item, "digest")
+                        .and_then(|value| sha256_digest(&value)),
                 })
             } else {
                 None
@@ -126,13 +126,18 @@ mod tests {
             asset.digest.as_deref(),
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
-        assert!(select_asset(r#"{"tag_name":"v1","assets":[{"name":"LibreScroll.zip"}]}"#).is_err());
+        assert!(
+            select_asset(r#"{"tag_name":"v1","assets":[{"name":"LibreScroll.zip"}]}"#).is_err()
+        );
     }
 
     #[test]
     fn digests_are_validated_and_compared_case_insensitively() {
         let upper = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
-        assert_eq!(sha256_digest(&format!("sha256:{upper}")).as_deref(), Some(upper.to_lowercase().as_str()));
+        assert_eq!(
+            sha256_digest(&format!("sha256:{upper}")).as_deref(),
+            Some(upper.to_lowercase().as_str())
+        );
         assert_eq!(sha256_digest("sha256:too-short"), None);
         assert_eq!(sha256_digest("md5:0123456789abcdef0123456789abcdef"), None);
         assert!(digests_match(&upper.to_lowercase(), upper));
@@ -151,7 +156,13 @@ mod tests {
     fn asset_downloads_follow_redirects() {
         assert_eq!(
             download_args("https://github.com/x/y.zip"),
-            ["-L", "--fail", "--silent", "--show-error", "https://github.com/x/y.zip"]
+            [
+                "-L",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "https://github.com/x/y.zip"
+            ]
         );
     }
 

@@ -213,7 +213,14 @@ pub fn shortcut_target(path: &Path) -> Option<String> {
             *mut c_void,
             u32,
         ) -> i32 = std::mem::transmute(slot(raw, 3));
-        if get_path(raw, buf.as_mut_ptr(), buf.len() as i32, std::ptr::null_mut(), 0) != 0 {
+        if get_path(
+            raw,
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+            std::ptr::null_mut(),
+            0,
+        ) != 0
+        {
             return None;
         }
         let len = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
@@ -248,8 +255,8 @@ pub fn create_startup_shortcut(
     working_dir: &Path,
     description: &str,
 ) -> Result<std::path::PathBuf, String> {
-    let appdata = std::env::var_os("APPDATA")
-        .ok_or("APPDATA is not set - no per-user Startup folder")?;
+    let appdata =
+        std::env::var_os("APPDATA").ok_or("APPDATA is not set - no per-user Startup folder")?;
     let folder = std::path::PathBuf::from(appdata)
         .join("Microsoft")
         .join("Windows")

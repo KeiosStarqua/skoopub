@@ -199,7 +199,10 @@ mod tests {
     fn firefox_download_excludes_the_deep_cache_folders() {
         let got = ssh_tar_command(App::Firefox, STAMP, PEER, HOME, Direction::Download);
         for pattern in FIREFOX_DOWNLOAD_EXCLUDES {
-            assert!(got.contains(&format!("--exclude='{pattern}'")), "missing {pattern}");
+            assert!(
+                got.contains(&format!("--exclude='{pattern}'")),
+                "missing {pattern}"
+            );
         }
         assert!(got.contains("&& tar -cf - --exclude='cache'"));
         let ssh = ssh_tar_command(App::Ssh, STAMP, PEER, HOME, Direction::Download);
@@ -210,7 +213,9 @@ mod tests {
     fn upload_command_pipes_tar_into_the_remote_extract() {
         let got = ssh_tar_command(App::Atuin, STAMP, PEER, HOME, Direction::Upload);
         assert!(got.starts_with("tar -czf - -C \"<staging>/atuin\" atuin | ssh "));
-        assert!(got.ends_with("\"tar -xzf - -C '/home/keios/skoop-backups/atuin/2026-11-29-120000/atuin'\""));
+        assert!(got.ends_with(
+            "\"tar -xzf - -C '/home/keios/skoop-backups/atuin/2026-11-29-120000/atuin'\""
+        ));
         assert!(got.contains("\"-n\""));
         assert!(got.contains("\"keios@acer-ubuntu\""));
     }

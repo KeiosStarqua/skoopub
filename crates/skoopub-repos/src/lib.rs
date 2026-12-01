@@ -87,7 +87,11 @@ pub fn parse_manifest(text: &str) -> Result<Manifest, String> {
         .filter_map(|entry| {
             let name = entry.get("name")?.as_text()?;
             let text = |key: &str| -> String {
-                entry.get(key).and_then(Json::as_text).unwrap_or("").to_string()
+                entry
+                    .get(key)
+                    .and_then(Json::as_text)
+                    .unwrap_or("")
+                    .to_string()
             };
             let note = entry
                 .get("note")
@@ -140,7 +144,11 @@ pub fn merge_scan(existing: Manifest, scanned: &[ScannedRepo]) -> MergeResult {
     for repo in scanned {
         seen.push(repo.name.clone());
         // A detached HEAD must not overwrite a recorded branch.
-        let branch = if repo.branch == "HEAD" { "" } else { &repo.branch };
+        let branch = if repo.branch == "HEAD" {
+            ""
+        } else {
+            &repo.branch
+        };
         if let Some(found) = items.iter_mut().find(|item| item.name == repo.name) {
             let mut changed = false;
             if !repo.url.is_empty() && found.url != repo.url {
@@ -249,7 +257,9 @@ pub struct CloneJob {
 /// `%LOCALAPPDATA%\skoop\repo-clone-<name>.log`, the path the PowerShell
 /// installer also used.
 pub fn job_log_path(local_app_data: &Path, name: &str) -> PathBuf {
-    local_app_data.join("skoop").join(format!("repo-clone-{name}.log"))
+    local_app_data
+        .join("skoop")
+        .join(format!("repo-clone-{name}.log"))
 }
 
 pub fn jobs_record_path(local_app_data: &Path) -> PathBuf {
@@ -345,16 +355,18 @@ fn scan(args: &[String]) -> Result<ExitCode, String> {
                 index += 1;
                 manifest_path = Some(args.get(index).ok_or("`--manifest` needs a value")?);
             }
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub repos scan` (try `skoopub repos --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub repos scan` (try `skoopub repos --help`)"
+            )),
         }
         index += 1;
     }
-    let scan_root = scan_root.map(PathBuf::from).unwrap_or_else(default_repos_dir);
-    let manifest_path = manifest_path.map(PathBuf::from).unwrap_or_else(default_manifest);
+    let scan_root = scan_root
+        .map(PathBuf::from)
+        .unwrap_or_else(default_repos_dir);
+    let manifest_path = manifest_path
+        .map(PathBuf::from)
+        .unwrap_or_else(default_manifest);
     let existing = if manifest_path.is_file() {
         parse_manifest(&fs::read_to_string(&manifest_path).map_err(|err| err.to_string())?)?
     } else {
@@ -366,7 +378,11 @@ fn scan(args: &[String]) -> Result<ExitCode, String> {
     let found = scan_git_dirs(&scan_root)?;
     let result = merge_scan(existing, &found);
 
-    println!("Scanned {} git checkouts in {}", found.len(), scan_root.display());
+    println!(
+        "Scanned {} git checkouts in {}",
+        found.len(),
+        scan_root.display()
+    );
     if !result.added.is_empty() {
         println!("  added: {}", result.added.join(", "));
     }
@@ -374,7 +390,10 @@ fn scan(args: &[String]) -> Result<ExitCode, String> {
         println!("  updated: {}", result.updated.join(", "));
     }
     if !result.missing.is_empty() {
-        println!("  kept from manifest (not on this machine): {}", result.missing.join(", "));
+        println!(
+            "  kept from manifest (not on this machine): {}",
+            result.missing.join(", ")
+        );
     }
     let old = fs::read_to_string(&manifest_path).unwrap_or_default();
     let new = render_manifest(&result.manifest);
@@ -422,11 +441,9 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
                 index += 1;
                 manifest_path = Some(args.get(index).ok_or("`--manifest` needs a value")?);
             }
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub repos clone` (try `skoopub repos --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub repos clone` (try `skoopub repos --help`)"
+            )),
         }
         index += 1;
     }
@@ -434,13 +451,21 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
     if report {
         return report_jobs(&local);
     }
-    let manifest_path = manifest_path.map(PathBuf::from).unwrap_or_else(default_manifest);
+    let manifest_path = manifest_path
+        .map(PathBuf::from)
+        .unwrap_or_else(default_manifest);
     if !manifest_path.is_file() {
-        println!("{} not found - skipping registered repo clones", manifest_path.display());
+        println!(
+            "{} not found - skipping registered repo clones",
+            manifest_path.display()
+        );
         return Ok(ExitCode::SUCCESS);
     }
-    let manifest = parse_manifest(&fs::read_to_string(&manifest_path).map_err(|err| err.to_string())?)?;
-    let repos_dir = repos_dir.map(PathBuf::from).unwrap_or_else(default_repos_dir);
+    let manifest =
+        parse_manifest(&fs::read_to_string(&manifest_path).map_err(|err| err.to_string())?)?;
+    let repos_dir = repos_dir
+        .map(PathBuf::from)
+        .unwrap_or_else(default_repos_dir);
     let Some(git) = find_program("git", &path_dirs()) else {
         println!("git not on PATH - skipping registered repo clones");
         return Ok(ExitCode::SUCCESS);
@@ -457,7 +482,11 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
             continue;
         }
         let args = clone_args(repo, &repos_dir).expect("skip_reason already handled an empty url");
-        println!("Cloning {} into {}", repo.name, repos_dir.join(&repo.name).display());
+        println!(
+            "Cloning {} into {}",
+            repo.name,
+            repos_dir.join(&repo.name).display()
+        );
         if dry_run {
             println!("  DRYRUN: git {}", args.join(" "));
             continue;
@@ -500,7 +529,10 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
         }
         fs::write(&record, render_jobs(&jobs))
             .map_err(|err| format!("could not record clone jobs: {err}"))?;
-        println!("Recorded {} background clone(s); run `skoopub repos clone --report` to check.", jobs.len());
+        println!(
+            "Recorded {} background clone(s); run `skoopub repos clone --report` to check.",
+            jobs.len()
+        );
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -508,7 +540,8 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
 /// Start one `git clone` detached with its stdout/stderr in the job log, so a
 /// slow network clone never holds the installer window open.
 fn start_background_clone(git: &Path, args: &[String], log: &Path) -> Result<u32, String> {
-    let stdout = fs::File::create(log).map_err(|err| format!("could not create {}: {err}", log.display()))?;
+    let stdout = fs::File::create(log)
+        .map_err(|err| format!("could not create {}: {err}", log.display()))?;
     let stderr = fs::File::create(format!("{}.err", log.display()))
         .map_err(|err| format!("could not create {}.err: {err}", log.display()))?;
     let mut command = Command::new(git);
@@ -584,7 +617,12 @@ fn default_repos_dir() -> PathBuf {
 }
 
 fn git_output(dir: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }
@@ -680,7 +718,10 @@ mod tests {
         };
         let result = merge_scan(
             existing,
-            &[scanned("a", "", ""), scanned("new", "https://new", "master")],
+            &[
+                scanned("a", "", ""),
+                scanned("new", "https://new", "master"),
+            ],
         );
         assert_eq!(result.manifest.comment, "keep");
         assert_eq!(result.added, ["new"]);
@@ -692,8 +733,14 @@ mod tests {
             result.manifest.repos[0].note.as_deref(),
             Some(LOCAL_ONLY_NOTE)
         );
-        assert_eq!(result.manifest.repos[1], repo("gone", "https://gone", "dev"));
-        assert_eq!(result.manifest.repos[2], repo("new", "https://new", "master"));
+        assert_eq!(
+            result.manifest.repos[1],
+            repo("gone", "https://gone", "dev")
+        );
+        assert_eq!(
+            result.manifest.repos[2],
+            repo("new", "https://new", "master")
+        );
     }
 
     #[test]
@@ -738,7 +785,10 @@ mod tests {
     fn skip_rules_cover_no_origin_checkout_and_occupied_directory() {
         let linked = repo("a", "https://x", "main");
         assert_eq!(skip_reason(&linked, TargetState::Absent), None);
-        assert_eq!(skip_reason(&linked, TargetState::GitCheckout), Some("already cloned"));
+        assert_eq!(
+            skip_reason(&linked, TargetState::GitCheckout),
+            Some("already cloned")
+        );
         assert_eq!(
             skip_reason(&linked, TargetState::Occupied),
             Some("exists but is not a git checkout - skipping")
@@ -785,7 +835,10 @@ mod tests {
 
     #[test]
     fn tail_detail_keeps_the_last_two_non_empty_lines() {
-        assert_eq!(tail_detail("one\n\n two \nthree\n", "err1\nerr2\n"), "err1 err2");
+        assert_eq!(
+            tail_detail("one\n\n two \nthree\n", "err1\nerr2\n"),
+            "err1 err2"
+        );
         assert_eq!(tail_detail("", ""), "");
         assert_eq!(tail_detail("only\n", ""), "only");
     }

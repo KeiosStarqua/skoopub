@@ -35,6 +35,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "save a Tailnet machine in Herdr over Tailscale SSH",
     ),
     (
+        "install",
+        "run the whole ordered Windows install (native flow)",
+    ),
+    (
         "komorebi",
         "deploy the tiling config and arrange the open windows",
     ),

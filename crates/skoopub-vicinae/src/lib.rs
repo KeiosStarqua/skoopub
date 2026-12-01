@@ -13,9 +13,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs, scoop_roots};
-use skoopub_windows::{
-    credential_write, local_stamp, processes_named, spawn_detached, terminate,
-};
+use skoopub_windows::{credential_write, local_stamp, processes_named, spawn_detached, terminate};
 
 /// Repo-managed import, so a piped install needs no checkout on disk.
 const KEYBINDS: &str = include_str!("../../../apps/vicinae/keybinds.json");
@@ -361,7 +359,10 @@ fn restore(args: &[String]) -> Result<ExitCode, String> {
         );
     };
     if !snapshot.is_dir() {
-        return Err(format!("Vicinae snapshot not found: {}", snapshot.display()));
+        return Err(format!(
+            "Vicinae snapshot not found: {}",
+            snapshot.display()
+        ));
     }
 
     // Write the key before the copy: a database restored without its key is

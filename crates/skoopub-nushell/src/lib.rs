@@ -36,9 +36,11 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     for arg in args {
         match arg.to_ascii_lowercase().as_str() {
             "--remove" | "-remove" => remove = true,
-            other => return Err(format!(
+            other => {
+                return Err(format!(
                 "unknown argument `{other}` for `skoopub nushell` (try `skoopub nushell --help`)"
-            )),
+            ))
+            }
         }
     }
 

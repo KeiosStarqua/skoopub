@@ -125,7 +125,8 @@ pub fn device(instance_id: &str) -> Option<Device> {
         }
         let mut info = SpDevinfoData::new();
         let id = wide(instance_id);
-        let opened = SetupDiOpenDeviceInfoW(set, id.as_ptr(), std::ptr::null_mut(), 0, &mut info) != 0;
+        let opened =
+            SetupDiOpenDeviceInfoW(set, id.as_ptr(), std::ptr::null_mut(), 0, &mut info) != 0;
         let found = opened.then(|| read_device(set, &mut info));
         SetupDiDestroyDeviceInfoList(set);
         found
@@ -376,7 +377,12 @@ impl SpDevinfoData {
     fn new() -> Self {
         SpDevinfoData {
             cb_size: std::mem::size_of::<SpDevinfoData>() as u32,
-            class_guid: Guid { d1: 0, d2: 0, d3: 0, d4: [0; 8] },
+            class_guid: Guid {
+                d1: 0,
+                d2: 0,
+                d3: 0,
+                d4: [0; 8],
+            },
             dev_inst: 0,
             reserved: 0,
         }
@@ -458,7 +464,8 @@ extern "system" {
 #[cfg(windows)]
 #[link(name = "cfgmgr32")]
 extern "system" {
-    fn CM_Get_DevNode_Status(status: *mut u32, problem: *mut u32, dev_inst: u32, flags: u32) -> u32;
+    fn CM_Get_DevNode_Status(status: *mut u32, problem: *mut u32, dev_inst: u32, flags: u32)
+        -> u32;
     fn CM_Get_Parent(parent: *mut u32, dev_inst: u32, flags: u32) -> u32;
     fn CM_Get_Device_IDW(dev_inst: u32, buffer: *mut u16, size: u32, flags: u32) -> u32;
 }
@@ -466,8 +473,13 @@ extern "system" {
 #[cfg(windows)]
 #[link(name = "advapi32")]
 extern "system" {
-    fn RegOpenKeyExW(key: Handle, sub: *const u16, options: u32, access: u32, result: *mut Handle)
-        -> i32;
+    fn RegOpenKeyExW(
+        key: Handle,
+        sub: *const u16,
+        options: u32,
+        access: u32,
+        result: *mut Handle,
+    ) -> i32;
     fn RegQueryValueExW(
         key: Handle,
         value: *const u16,
@@ -494,8 +506,12 @@ extern "system" {
 extern "system" {
     fn GetFileVersionInfoSizeW(file: *const u16, handle: *mut u32) -> u32;
     fn GetFileVersionInfoW(file: *const u16, handle: u32, len: u32, data: *mut c_void) -> i32;
-    fn VerQueryValueW(data: *const c_void, sub: *const u16, out: *mut *mut c_void, len: *mut u32)
-        -> i32;
+    fn VerQueryValueW(
+        data: *const c_void,
+        sub: *const u16,
+        out: *mut *mut c_void,
+        len: *mut u32,
+    ) -> i32;
 }
 
 #[cfg(windows)]
@@ -511,7 +527,10 @@ fn wide(text: &str) -> Vec<u16> {
 
 #[cfg(windows)]
 fn utf16_to_string(units: &[u16]) -> String {
-    let end = units.iter().position(|&unit| unit == 0).unwrap_or(units.len());
+    let end = units
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(units.len());
     String::from_utf16_lossy(&units[..end])
 }
 
@@ -528,7 +547,8 @@ unsafe fn read_device(set: Handle, info: &mut SpDevinfoData) -> Device {
     let mut id_buffer = [0u16; MAX_VALUE as usize];
     let mut needed = 0u32;
     let instance_id =
-        if SetupDiGetDeviceInstanceIdW(set, info, id_buffer.as_mut_ptr(), MAX_VALUE, &mut needed) != 0
+        if SetupDiGetDeviceInstanceIdW(set, info, id_buffer.as_mut_ptr(), MAX_VALUE, &mut needed)
+            != 0
         {
             utf16_to_string(&id_buffer)
         } else {

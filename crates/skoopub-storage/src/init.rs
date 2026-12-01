@@ -115,9 +115,16 @@ pub enum Target {
 /// What `Initialize-ScoopStorage` would do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Choice {
-    Reuse { existing_root: PathBuf },
-    Fresh { target: Target },
-    Partial { target: Target, existing_root: PathBuf },
+    Reuse {
+        existing_root: PathBuf,
+    },
+    Fresh {
+        target: Target,
+    },
+    Partial {
+        target: Target,
+        existing_root: PathBuf,
+    },
 }
 
 pub fn decide(input: &InitInputs) -> Choice {
@@ -279,9 +286,9 @@ pub(crate) fn run_init(args: &[String]) -> Result<ExitCode, String> {
     let existing_root = detect_existing_root();
     // A corrupt config is swallowed, as `try { ... } catch { }` does.
     let config = StorageConfig::load().ok().flatten();
-    let config_root_writable = config
-        .as_ref()
-        .is_some_and(|config| config.root.is_dir() && probe_write(&config.root, PROBE_BYTES).is_ok());
+    let config_root_writable = config.as_ref().is_some_and(|config| {
+        config.root.is_dir() && probe_write(&config.root, PROBE_BYTES).is_ok()
+    });
     let env_scoop = env::var_os("SCOOP")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);
@@ -299,7 +306,12 @@ pub(crate) fn run_init(args: &[String]) -> Result<ExitCode, String> {
 
     match decide(&inputs) {
         Choice::Reuse { existing_root } => {
-            let vars = reuse_env(config.as_ref(), &existing_root, env_scoop.as_deref(), has_shim);
+            let vars = reuse_env(
+                config.as_ref(),
+                &existing_root,
+                env_scoop.as_deref(),
+                has_shim,
+            );
             let final_root = vars
                 .iter()
                 .rev()
@@ -401,11 +413,7 @@ fn choose(target: &Target, options: &InitOptions) -> Result<Option<Chosen>, Stri
                     candidates.push(volume);
                 }
             }
-            let ranked = score_volumes(
-                &candidates,
-                options.min_free_gb,
-                options.allow_game_drives,
-            );
+            let ranked = score_volumes(&candidates, options.min_free_gb, options.allow_game_drives);
             match ranked.into_iter().next() {
                 Some(best) => Ok(Some(Chosen::Volume(best))),
                 None => {
@@ -430,7 +438,11 @@ fn install_at(
     if root.as_os_str().is_empty() {
         return Err("storage root is empty".into());
     }
-    let vars = env_for(&root, options.scoop_dir.as_deref(), options.scoop_global_dir.as_deref());
+    let vars = env_for(
+        &root,
+        options.scoop_dir.as_deref(),
+        options.scoop_global_dir.as_deref(),
+    );
 
     let mut dirs = vec![root.clone()];
     for (_, path) in &vars {
@@ -495,11 +507,7 @@ fn config_cache_path(scoop_root: &Path, cache: &Path) {
 }
 
 fn set_user_var(name: &str, value: &Path) -> Result<(), String> {
-    skoopub_windows::reg_set_string(
-        "HKCU\\Environment",
-        name,
-        &value.to_string_lossy(),
-    )?;
+    skoopub_windows::reg_set_string("HKCU\\Environment", name, &value.to_string_lossy())?;
     skoopub_windows::system::broadcast_setting_change("Environment")
 }
 
@@ -511,8 +519,16 @@ fn seed_cli(source_root: &Path, target_root: &Path) -> Result<(), String> {
 
     let plan = seed_plan(&SeedInputs {
         same_root: same_path(source_root, target_root),
-        source_app_installed: source_app.join("current").join("lib").join("core.ps1").is_file(),
-        target_app_installed: target_app.join("current").join("lib").join("core.ps1").is_file(),
+        source_app_installed: source_app
+            .join("current")
+            .join("lib")
+            .join("core.ps1")
+            .is_file(),
+        target_app_installed: target_app
+            .join("current")
+            .join("lib")
+            .join("core.ps1")
+            .is_file(),
         source_shims: shim_names(&source_shims),
         target_shims: shim_names(&target_shims),
     });
@@ -774,18 +790,12 @@ mod tests {
             Some(Path::new("D:\\elsewhere\\global")),
         );
         assert_eq!(vars.len(), 10);
-        assert!(vars.contains(&(
-            "SCOOP".to_string(),
-            PathBuf::from("D:\\elsewhere\\scoop")
-        )));
+        assert!(vars.contains(&("SCOOP".to_string(), PathBuf::from("D:\\elsewhere\\scoop"))));
         assert!(vars.contains(&(
             "SCOOP_GLOBAL".to_string(),
             PathBuf::from("D:\\elsewhere\\global")
         )));
-        assert!(vars.contains(&(
-            "SCOOP_CACHE".to_string(),
-            root.join("cache").join("scoop")
-        )));
+        assert!(vars.contains(&("SCOOP_CACHE".to_string(), root.join("cache").join("scoop"))));
     }
 
     #[test]
@@ -813,19 +823,21 @@ mod tests {
             }),
             SeedPlan::default()
         );
-        assert!(!seed_plan(&SeedInputs {
-            source_app_installed: false,
-            target_app_installed: false,
-            ..SeedInputs::default()
-        })
-        .copy_app);
+        assert!(
+            !seed_plan(&SeedInputs {
+                source_app_installed: false,
+                target_app_installed: false,
+                ..SeedInputs::default()
+            })
+            .copy_app
+        );
         assert!(seed_plan(&SeedInputs {
             source_app_installed: true,
             target_app_installed: true,
             ..SeedInputs::default()
         })
         .copy_app
-            .eq(&false));
+        .eq(&false));
     }
 
     #[test]
@@ -850,9 +862,7 @@ mod tests {
             PathBuf::from("D:\\scoop"),
         ];
         assert_eq!(
-            first_with_shim(&candidates, |path| path
-                .to_string_lossy()
-                .starts_with("D:")),
+            first_with_shim(&candidates, |path| path.to_string_lossy().starts_with("D:")),
             Some(PathBuf::from("D:\\scoop"))
         );
         assert_eq!(first_with_shim(&candidates, |_| false), None);

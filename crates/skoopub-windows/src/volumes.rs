@@ -95,8 +95,14 @@ pub fn logical_volumes() -> Vec<VolumeInfo> {
             continue;
         }
         let mut free_bytes = 0u64;
-        if unsafe { GetDiskFreeSpaceExW(root_w.as_ptr(), &mut free_bytes, ptr::null_mut(), ptr::null_mut()) }
-            == 0
+        if unsafe {
+            GetDiskFreeSpaceExW(
+                root_w.as_ptr(),
+                &mut free_bytes,
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        } == 0
         {
             continue;
         }

@@ -33,7 +33,12 @@ impl LocalPaths {
         let repo_root = env::var_os("SKOOP_REPO")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join("repos/skoopub"));
-        Self { home, appdata, local_appdata, repo_root }
+        Self {
+            home,
+            appdata,
+            local_appdata,
+            repo_root,
+        }
     }
 
     pub fn firefox_base(&self) -> PathBuf {
@@ -478,7 +483,13 @@ impl App {
                 1
             }
         };
-        SnapshotPlan { app: self, stamp: stamp.to_string(), sources, required, min_files }
+        SnapshotPlan {
+            app: self,
+            stamp: stamp.to_string(),
+            sources,
+            required,
+            min_files,
+        }
     }
 
     /// Pure restore plan, the mirror of `snapshot_plan`.
@@ -627,7 +638,11 @@ impl App {
                 optional: false,
             }),
         }
-        RestorePlan { app: self, stamp: stamp.to_string(), entries }
+        RestorePlan {
+            app: self,
+            stamp: stamp.to_string(),
+            entries,
+        }
     }
 }
 
@@ -652,7 +667,10 @@ pub fn pear_targets(paths: &LocalPaths) -> Vec<(&'static str, &'static str, Path
 
 fn pear_scopes(paths: &LocalPaths) -> Vec<(&'static str, &'static str, PathBuf)> {
     let mut roots = Vec::new();
-    for (scope, base) in PEAR_SCOPES.iter().zip([&paths.appdata, &paths.local_appdata]) {
+    for (scope, base) in PEAR_SCOPES
+        .iter()
+        .zip([&paths.appdata, &paths.local_appdata])
+    {
         for app in PEAR_APPS {
             roots.push((*scope, app, base.join(app)));
         }
@@ -750,9 +768,15 @@ mod tests {
         let plan = App::Firefox.snapshot_plan(
             &paths(),
             "S",
-            &[PathBuf::from("/home/u/AppData/Roaming/Mozilla/Firefox/Profiles/abc")],
+            &[PathBuf::from(
+                "/home/u/AppData/Roaming/Mozilla/Firefox/Profiles/abc",
+            )],
         );
-        let tos: Vec<_> = plan.sources.iter().map(|s| s.to.to_string_lossy()).collect();
+        let tos: Vec<_> = plan
+            .sources
+            .iter()
+            .map(|s| s.to.to_string_lossy())
+            .collect();
         assert_eq!(tos, ["profiles.ini", "installs.ini", "abc"]);
         assert_eq!(plan.required, vec![PathBuf::from("profiles.ini")]);
         assert_eq!(plan.min_files, 2);
@@ -763,19 +787,30 @@ mod tests {
     #[test]
     fn vicinae_plan_keeps_only_config_data_state_and_the_credential_key() {
         let plan = App::Vicinae.snapshot_plan(&paths(), "S", &[]);
-        let tos: Vec<_> = plan.sources.iter().map(|s| s.to.to_string_lossy()).collect();
+        let tos: Vec<_> = plan
+            .sources
+            .iter()
+            .map(|s| s.to.to_string_lossy())
+            .collect();
         assert_eq!(
             tos,
             ["config", "data", "state", "keychain/vicinae-master-key"]
         );
         assert!(!tos.iter().any(|s| s == "cache"));
-        assert!(plan.sources[3].from.to_string_lossy().contains("vicinae-master-key"));
+        assert!(plan.sources[3]
+            .from
+            .to_string_lossy()
+            .contains("vicinae-master-key"));
     }
 
     #[test]
     fn atuin_plan_keeps_sidecars_but_restore_purges_them() {
         let backup = App::Atuin.snapshot_plan(&paths(), "S", &[]);
-        let data = backup.sources.iter().find(|s| s.to == PathBuf::from("data")).unwrap();
+        let data = backup
+            .sources
+            .iter()
+            .find(|s| s.to == PathBuf::from("data"))
+            .unwrap();
         assert!(!data.excludes.excludes_file("history.db-wal"));
         let restore = App::Atuin.restore_plan(&paths(), "S");
         let data = restore.entries.last().unwrap();
@@ -816,11 +851,17 @@ mod tests {
         assert_eq!(ssh.sources[0].from, PathBuf::from("/home/u/.ssh"));
         assert_eq!(ssh.sources[0].to, PathBuf::from("."));
         assert!(ssh.sources[0].excludes.excludes_file("known_hosts"));
-        assert_eq!(App::Ssh.restore_plan(&paths(), "S").entries[0].from, PathBuf::from("."));
+        assert_eq!(
+            App::Ssh.restore_plan(&paths(), "S").entries[0].from,
+            PathBuf::from(".")
+        );
         let repos = App::Repos.snapshot_plan(&paths(), "S", &[]);
         assert_eq!(repos.sources[0].to, PathBuf::from("repos.json"));
         let restore = App::Repos.restore_plan(&paths(), "S");
-        assert_eq!(restore.entries[0].to, PathBuf::from("/home/u/AppData/Local/skoop/repos.json"));
+        assert_eq!(
+            restore.entries[0].to,
+            PathBuf::from("/home/u/AppData/Local/skoop/repos.json")
+        );
     }
 
     #[test]
@@ -836,10 +877,19 @@ mod tests {
             }
         }
         let ff = App::Firefox.restore_plan(&paths(), "S");
-        assert!(ff.entries.iter().any(|e| e.to == paths().firefox_base().join("profiles.ini") && e.backup));
-        assert!(ff.entries.iter().any(|e| e.from == PathBuf::from(".") && e.tree));
+        assert!(ff
+            .entries
+            .iter()
+            .any(|e| e.to == paths().firefox_base().join("profiles.ini") && e.backup));
+        assert!(ff
+            .entries
+            .iter()
+            .any(|e| e.from == PathBuf::from(".") && e.tree));
         let oc = App::OpenCode.restore_plan(&paths(), "S");
-        assert!(oc.entries.iter().any(|e| e.to.to_string_lossy() == "credential:opencode auth import"));
+        assert!(oc
+            .entries
+            .iter()
+            .any(|e| e.to.to_string_lossy() == "credential:opencode auth import"));
     }
 
     #[test]

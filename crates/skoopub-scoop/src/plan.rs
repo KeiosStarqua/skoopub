@@ -73,8 +73,10 @@ fn text(value: &Json, key: &str) -> Option<String> {
 
 /// Parse both documents and run every check `Get-SkoopPhasePlan` runs.
 pub fn parse_plan(scoop_json: &str, phases_json: &str) -> Result<Plan, String> {
-    let manifest = parse_json(scoop_json).map_err(|err| format!("Could not read scoop.json: {err}"))?;
-    let phase_doc = parse_json(phases_json).map_err(|err| format!("Could not read phases.json: {err}"))?;
+    let manifest =
+        parse_json(scoop_json).map_err(|err| format!("Could not read scoop.json: {err}"))?;
+    let phase_doc =
+        parse_json(phases_json).map_err(|err| format!("Could not read phases.json: {err}"))?;
 
     let apps: Vec<App> = manifest
         .get("apps")
@@ -241,11 +243,9 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                         .ok_or("`--phases` needs a value (try `skoopub scoop --help`)")?,
                 );
             }
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub scoop plan` (try `skoopub scoop --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub scoop plan` (try `skoopub scoop --help`)"
+            )),
         }
         index += 1;
     }
@@ -314,22 +314,34 @@ mod tests {
     #[test]
     fn unknown_and_duplicate_apps_fail() {
         let unknown = r#"{"phases":[{"Name":"a","Apps":["git","firefox","line","nope"]}]}"#;
-        assert!(parse_plan(SCOOP, unknown).unwrap_err().contains("not in scoop.json"));
+        assert!(parse_plan(SCOOP, unknown)
+            .unwrap_err()
+            .contains("not in scoop.json"));
         let duplicate = r#"{"phases":[{"Name":"a","Apps":["git","firefox","line"]},{"Name":"b","Apps":["git"]}]}"#;
-        assert!(parse_plan(SCOOP, duplicate).unwrap_err().contains("in both"));
+        assert!(parse_plan(SCOOP, duplicate)
+            .unwrap_err()
+            .contains("in both"));
     }
 
     #[test]
     fn unknown_bucket_and_bad_winget_fail() {
-        let bucket = r#"{"phases":[{"Name":"a","Buckets":["nope"],"Apps":["git","firefox","line"]}]}"#;
-        assert!(parse_plan(SCOOP, bucket).unwrap_err().contains("bucket 'nope'"));
-        let winget = r#"{"phases":[{"Name":"a","Apps":["git","firefox","line"],"Winget":["bad id"]}]}"#;
-        assert!(parse_plan(SCOOP, winget).unwrap_err().contains("invalid Winget id"));
+        let bucket =
+            r#"{"phases":[{"Name":"a","Buckets":["nope"],"Apps":["git","firefox","line"]}]}"#;
+        assert!(parse_plan(SCOOP, bucket)
+            .unwrap_err()
+            .contains("bucket 'nope'"));
+        let winget =
+            r#"{"phases":[{"Name":"a","Apps":["git","firefox","line"],"Winget":["bad id"]}]}"#;
+        assert!(parse_plan(SCOOP, winget)
+            .unwrap_err()
+            .contains("invalid Winget id"));
     }
 
     #[test]
     fn no_phases_or_no_name_fails() {
-        assert!(parse_plan(SCOOP, r#"{"phases":[]}"#).unwrap_err().contains("No phases"));
+        assert!(parse_plan(SCOOP, r#"{"phases":[]}"#)
+            .unwrap_err()
+            .contains("No phases"));
         assert!(parse_plan(SCOOP, r#"{"phases":[{"Apps":["git"]}]}"#)
             .unwrap_err()
             .contains("no Name"));

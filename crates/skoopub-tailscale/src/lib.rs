@@ -209,7 +209,9 @@ fn sign_in(args: &[String]) -> Result<ExitCode, String> {
     }
 
     let Some(cli) = resolve_cli() else {
-        println!("    tailscale.exe was not found - install Tailscale, then run `tailscale up --qr`.");
+        println!(
+            "    tailscale.exe was not found - install Tailscale, then run `tailscale up --qr`."
+        );
         return Ok(ExitCode::from(1));
     };
     if connected(&cli) {
@@ -338,7 +340,12 @@ fn tag(args: &[String]) -> Result<ExitCode, String> {
         .args(["up"])
         .arg(format!("--advertise-tags={wanted}"))
         .output()
-        .map_err(|err| format!("could not run `{}` up --advertise-tags: {err}", cli.display()))?;
+        .map_err(|err| {
+            format!(
+                "could not run `{}` up --advertise-tags: {err}",
+                cli.display()
+            )
+        })?;
     if !output.status.success() {
         let text = format!(
             "{}{}",
@@ -528,7 +535,10 @@ fn start_tray(dry_run: bool) -> String {
     }
     // Prefer the Scoop Apps shortcut over the exe: it keeps the identity
     // Windows uses for the notification-area icon and its sign-in notification.
-    let Some(target) = tray_shortcut().filter(|path| path.is_file()).or_else(tray_exe) else {
+    let Some(target) = tray_shortcut()
+        .filter(|path| path.is_file())
+        .or_else(tray_exe)
+    else {
         return "not installed".to_string();
     };
     if dry_run {
@@ -541,7 +551,10 @@ fn start_tray(dry_run: bool) -> String {
     // when it shows up, but do not call a slow tray a failure.
     match wait_tray(10) {
         Some(pid) => format!("started (pid {pid}) from {}", target.display()),
-        None => format!("started from {} (tailscale-ipn is slow to appear)", target.display()),
+        None => format!(
+            "started from {} (tailscale-ipn is slow to appear)",
+            target.display()
+        ),
     }
 }
 
@@ -734,7 +747,9 @@ mod tests {
     #[test]
     fn sc_qc_output_tells_an_automatic_service_from_a_demand_one() {
         assert!(is_automatic("START_TYPE         : 2   AUTO_START\r\n"));
-        assert!(is_automatic("START_TYPE         : 2   AUTO_START (DELAYED)\r\n"));
+        assert!(is_automatic(
+            "START_TYPE         : 2   AUTO_START (DELAYED)\r\n"
+        ));
         assert!(!is_automatic("START_TYPE         : 3   DEMAND_START\r\n"));
         assert!(!is_automatic(""));
     }

@@ -195,14 +195,25 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].get("id").and_then(Json::as_str), Some("github"));
         let connections = items[0].get("connections").unwrap().as_array().unwrap();
-        assert_eq!(connections[1].get("id").and_then(Json::as_str), Some("home"));
-        assert!(items[1].get("connections").unwrap().as_array().unwrap().is_empty());
+        assert_eq!(
+            connections[1].get("id").and_then(Json::as_str),
+            Some("home")
+        );
+        assert!(items[1]
+            .get("connections")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
     fn parses_storage_json_with_windows_paths_and_survives_a_bom() {
         let value = parse("\u{feff}{\"root\": \"D:\\\\skoopub\", \"migrate\": true}").unwrap();
-        assert_eq!(value.get("root").and_then(Json::as_str), Some("D:\\skoopub"));
+        assert_eq!(
+            value.get("root").and_then(Json::as_str),
+            Some("D:\\skoopub")
+        );
         assert_eq!(value.get("migrate"), Some(&Json::Bool(true)));
     }
 

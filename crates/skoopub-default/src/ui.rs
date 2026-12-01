@@ -34,8 +34,9 @@ pub fn set_default(app_names: &[&str], row_id: &str) -> Result<(), String> {
     let walker = automation
         .get_control_view_walker()
         .map_err(|err| format!("control view walker: {err}"))?;
-    let frame = poll(Duration::from_secs(15), find_system_settings)
-        .ok_or("the Settings window never appeared (ApplicationFrameWindow + SystemSettings.exe)")?;
+    let frame = poll(Duration::from_secs(15), find_system_settings).ok_or(
+        "the Settings window never appeared (ApplicationFrameWindow + SystemSettings.exe)",
+    )?;
     raise(frame)?;
     focus_content(&automation)?;
     let row = poll(Duration::from_secs(15), || {
@@ -55,7 +56,9 @@ pub fn set_default(app_names: &[&str], row_id: &str) -> Result<(), String> {
     if let Ok(scroller) = entry.get_pattern::<UIScrollItemPattern>() {
         let _ = scroller.scroll_into_view();
     }
-    entry.click().map_err(|err| format!("picker click: {err}"))?;
+    entry
+        .click()
+        .map_err(|err| format!("picker click: {err}"))?;
     sleep(Duration::from_millis(500));
     Ok(())
 }
@@ -74,7 +77,11 @@ fn restart_settings() -> Result<(), String> {
 }
 
 /// The flyout entry in the visible picker (a hidden instance may linger).
-fn picker_entry(automation: &UIAutomation, walker: &UITreeWalker, names: &[&str]) -> Option<UIElement> {
+fn picker_entry(
+    automation: &UIAutomation,
+    walker: &UITreeWalker,
+    names: &[&str],
+) -> Option<UIElement> {
     let root = automation.get_root_element().ok()?;
     let popups = automation
         .create_matcher()
@@ -115,7 +122,9 @@ fn raise(frame: HWND) -> Result<(), String> {
 /// The content is a separate SystemSettings process; the flyout only opens once
 /// that core window holds focus.
 fn focus_content(automation: &UIAutomation) -> Result<(), String> {
-    let root = automation.get_root_element().map_err(|err| err.to_string())?;
+    let root = automation
+        .get_root_element()
+        .map_err(|err| err.to_string())?;
     let windows = automation
         .create_matcher()
         .from(root)
@@ -183,7 +192,8 @@ fn find_matching(
     if !name.is_empty()
         && names.iter().any(|wanted| {
             let wanted = wanted.to_lowercase();
-            !wanted.is_empty() && (name == wanted || name.contains(&wanted) || wanted.contains(&name))
+            !wanted.is_empty()
+                && (name == wanted || name.contains(&wanted) || wanted.contains(&name))
         })
     {
         return Some(element.clone());
@@ -203,7 +213,8 @@ fn find_matching(
         next = sibling;
     }
     None
-}fn poll<T>(budget: Duration, mut probe: impl FnMut() -> Option<T>) -> Option<T> {
+}
+fn poll<T>(budget: Duration, mut probe: impl FnMut() -> Option<T>) -> Option<T> {
     let deadline = Instant::now() + budget;
     loop {
         if let Some(value) = probe() {
@@ -259,7 +270,13 @@ unsafe extern "system" fn window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
 /// right one when a SystemSettings.exe window is its child.
 fn find_system_settings() -> Option<HWND> {
     let mut state = FrameSearch::default();
-    unsafe { EnumWindows(Some(window_proc), LPARAM(&mut state as *mut FrameSearch as isize)) }.ok();
+    unsafe {
+        EnumWindows(
+            Some(window_proc),
+            LPARAM(&mut state as *mut FrameSearch as isize),
+        )
+    }
+    .ok();
     (!state.found.0.is_null()).then_some(state.found)
 }
 

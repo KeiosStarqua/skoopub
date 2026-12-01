@@ -125,7 +125,10 @@ pub fn ucpd_summary() -> String {
             let driver = std::env::var("SystemRoot")
                 .map(|root| format!(r"{root}\System32\drivers\ucpd.sys"))
                 .unwrap_or_default();
-            format!("present (Start={start}, driver={})", std::path::Path::new(&driver).exists())
+            format!(
+                "present (Start={start}, driver={})",
+                std::path::Path::new(&driver).exists()
+            )
         }
         None => "not installed".to_string(),
     }
@@ -137,7 +140,9 @@ pub fn user_choice_key(target: &str) -> String {
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{target}\UserChoice"
         )
     } else {
-        format!(r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{target}\UserChoice")
+        format!(
+            r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{target}\UserChoice"
+        )
     }
 }
 
@@ -219,8 +224,14 @@ mod tests {
     fn a_browser_covers_all_four_targets() {
         let expected = firefox().expected();
         assert_eq!(expected.len(), 4);
-        assert_eq!(expected[0], ("http".to_string(), "FirefoxURL-FEE1".to_string()));
-        assert_eq!(expected[3], (".htm".to_string(), "FirefoxHTML-FEE1".to_string()));
+        assert_eq!(
+            expected[0],
+            ("http".to_string(), "FirefoxURL-FEE1".to_string())
+        );
+        assert_eq!(
+            expected[3],
+            (".htm".to_string(), "FirefoxHTML-FEE1".to_string())
+        );
     }
 
     #[test]
@@ -248,13 +259,19 @@ mod tests {
     #[test]
     fn reg_output_is_read_by_value_name() {
         let output = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice\r\n    ProgId    REG_SZ    FirefoxURL-FEE1\r\n    Hash      REG_SZ    abc=\r\n\r\n";
-        assert_eq!(value_of(output, "ProgId").as_deref(), Some("FirefoxURL-FEE1"));
+        assert_eq!(
+            value_of(output, "ProgId").as_deref(),
+            Some("FirefoxURL-FEE1")
+        );
         assert_eq!(value_of(output, "Missing"), None);
     }
 
     #[test]
     fn subkeys_skip_values_and_nested_entries() {
         let output = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Clients\\StartMenuInternet\r\n    (Default)    REG_SZ    \r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Clients\\StartMenuInternet\\Firefox-FEE1\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Clients\\StartMenuInternet\\Firefox-FEE1\\Capabilities\r\n\r\n";
-        assert_eq!(subkeys_of(output, r"HKLM\SOFTWARE\Clients\StartMenuInternet"), vec!["Firefox-FEE1"]);
+        assert_eq!(
+            subkeys_of(output, r"HKLM\SOFTWARE\Clients\StartMenuInternet"),
+            vec!["Firefox-FEE1"]
+        );
     }
 }

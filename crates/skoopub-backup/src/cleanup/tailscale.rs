@@ -26,7 +26,12 @@ pub(crate) fn find_cli() -> Option<PathBuf> {
         }
     }
     if let Some(root) = scoop_root_with("tailscale") {
-        candidates.push(root.join("apps").join("tailscale").join("current").join("tailscale.exe"));
+        candidates.push(
+            root.join("apps")
+                .join("tailscale")
+                .join("current")
+                .join("tailscale.exe"),
+        );
     }
     for root in skoopub_core::scoop_roots() {
         candidates.push(root.join("shims").join("tailscale.exe"));
@@ -162,7 +167,9 @@ mod tests {
     #[test]
     fn backend_state_is_read_with_any_whitespace() {
         assert!(backend_running(r#"{"BackendState": "Running"}"#));
-        assert!(backend_running("{\n  \"BackendState\" :\"Running\",\n\"Self\":{}}"));
+        assert!(backend_running(
+            "{\n  \"BackendState\" :\"Running\",\n\"Self\":{}}"
+        ));
         assert!(!backend_running(r#"{"BackendState":"NeedsLogin"}"#));
         assert!(!backend_running(""));
     }

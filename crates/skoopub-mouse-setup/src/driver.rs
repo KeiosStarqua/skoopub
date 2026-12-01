@@ -16,14 +16,29 @@ const DEFAULT_DAYS: i64 = 7;
 const EVENT_LIMIT: u32 = 1000;
 const RECENT_LIMIT: usize = 25;
 
-const ACTIONS: [&str; 6] = ["inspect", "stack", "filters", "integrity", "events", "report"];
+const ACTIONS: [&str; 6] = [
+    "inspect",
+    "stack",
+    "filters",
+    "integrity",
+    "events",
+    "report",
+];
 
 /// Setup classes whose filter lists matter for a wheel problem, with the one
 /// filter each class legitimately carries.
 const CLASSES: [(&str, &str, &[&str]); 3] = [
-    ("Mouse", "{4D36E96F-E325-11CE-BFC1-08002BE10318}", &["mouclass"]),
+    (
+        "Mouse",
+        "{4D36E96F-E325-11CE-BFC1-08002BE10318}",
+        &["mouclass"],
+    ),
     ("HIDClass", "{745A17A0-74D3-11D0-B6FE-00A0C90F57DA}", &[]),
-    ("USB", "{36FC9E60-C465-11CF-8056-444553540000}", &["usbccgp"]),
+    (
+        "USB",
+        "{36FC9E60-C465-11CF-8056-444553540000}",
+        &["usbccgp"],
+    ),
 ];
 
 const NOTES: [&str; 3] = [
@@ -191,7 +206,9 @@ pub(crate) struct InspectRow {
 fn inspect_rows(devices: &[wmi::Device]) -> Vec<InspectRow> {
     devices
         .iter()
-        .map(|device| InspectRow { device: device.clone() })
+        .map(|device| InspectRow {
+            device: device.clone(),
+        })
         .collect()
 }
 
@@ -274,7 +291,10 @@ fn stack_rows(devices: &[wmi::Device]) -> Vec<StackRow> {
             let node = wmi::device(&id);
             rows.push(StackRow {
                 depth,
-                name: node.as_ref().map(|node| node.name.clone()).unwrap_or_default(),
+                name: node
+                    .as_ref()
+                    .map(|node| node.name.clone())
+                    .unwrap_or_default(),
                 class: node
                     .as_ref()
                     .map(|node| node.class.clone())
@@ -601,7 +621,13 @@ impl Events {
         object(&[
             (
                 "Summary",
-                array(&self.summary.iter().map(|row| row.json()).collect::<Vec<_>>()),
+                array(
+                    &self
+                        .summary
+                        .iter()
+                        .map(|row| row.json())
+                        .collect::<Vec<_>>(),
+                ),
             ),
             (
                 "Recent",
@@ -621,11 +647,7 @@ impl Events {
         );
         let recent = table(
             &["Time", "Id", "Provider", "Level", "Message"],
-            &self
-                .recent
-                .iter()
-                .map(EventRow::cells)
-                .collect::<Vec<_>>(),
+            &self.recent.iter().map(EventRow::cells).collect::<Vec<_>>(),
         );
         format!("Summary:\n{summary}Recent:\n{recent}")
     }
@@ -700,7 +722,9 @@ fn event_rows(days: i64) -> Result<Events, String> {
 
 fn wevtutil() -> String {
     let system_root = env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
-    let candidate = std::path::Path::new(&system_root).join("System32").join("wevtutil.exe");
+    let candidate = std::path::Path::new(&system_root)
+        .join("System32")
+        .join("wevtutil.exe");
     if candidate.is_file() {
         candidate.to_string_lossy().into_owned()
     } else {
@@ -725,7 +749,9 @@ pub(crate) fn parse_events(xml: &str) -> Vec<EventRow> {
         let record = &rest[start..start + end];
         rest = &rest[start + end + "</Event>".len()..];
         let system = inner(record, "System").unwrap_or(record);
-        let Some(provider) = system.find("<Provider").and_then(|at| attr(&system[at..], "Name"))
+        let Some(provider) = system
+            .find("<Provider")
+            .and_then(|at| attr(&system[at..], "Name"))
         else {
             continue;
         };
@@ -1046,7 +1072,11 @@ mod tests {
     #[test]
     fn device_selection_follows_the_script_fallbacks() {
         let all = vec![
-            device("HID\\VID_046D&PID_C08F&MI_01\\a", "HIDClass", "HID-compliant mouse"),
+            device(
+                "HID\\VID_046D&PID_C08F&MI_01\\a",
+                "HIDClass",
+                "HID-compliant mouse",
+            ),
             device("HID\\VID_1234&PID_5678\\b", "Mouse", "Optical sensor"),
             device("USB\\ROOT_HUB\\c", "USB", "USB Root Hub"),
         ];
@@ -1062,7 +1092,11 @@ mod tests {
         // A class Mouse device whose name says mouse wins before the fallback.
         let named = vec![
             device("HID\\VID_1234&PID_5678\\b", "Mouse", "USB Optical Mouse"),
-            device("HID\\VID_046D&PID_C08F\\a", "HIDClass", "HID-compliant mouse"),
+            device(
+                "HID\\VID_046D&PID_C08F\\a",
+                "HIDClass",
+                "HID-compliant mouse",
+            ),
         ];
         let both = select(&named, "VID_FFFF");
         assert_eq!(both.len(), 1);
@@ -1111,9 +1145,15 @@ mod tests {
         assert!(service_matches("LogiLDA", None));
         assert!(service_matches("rzpnk", None));
         assert!(service_matches("kbdclass", None));
-        assert!(service_matches("foo", Some("\\SystemRoot\\System32\\drivers\\razer.sys")));
+        assert!(service_matches(
+            "foo",
+            Some("\\SystemRoot\\System32\\drivers\\razer.sys")
+        ));
         assert!(!service_matches("foo", None));
-        assert!(!service_matches("tcpip", Some("\\SystemRoot\\System32\\drivers\\tcpip.sys")));
+        assert!(!service_matches(
+            "tcpip",
+            Some("\\SystemRoot\\System32\\drivers\\tcpip.sys")
+        ));
     }
 
     #[test]
@@ -1139,7 +1179,10 @@ mod tests {
         let built = Events::build(events);
         assert_eq!(built.summary.len(), 1);
         assert_eq!(built.summary[0].count, 30);
-        assert_eq!(built.summary[0].provider, "Microsoft-Windows-Kernel-PnP, 411");
+        assert_eq!(
+            built.summary[0].provider,
+            "Microsoft-Windows-Kernel-PnP, 411"
+        );
         assert_eq!(built.recent.len(), RECENT_LIMIT);
         assert_eq!(built.recent[0].time, "2026-12-01T10:29:00.0000000Z");
     }
@@ -1157,13 +1200,19 @@ mod tests {
             rows[0].message,
             "Device HID\\VID_046D&PID_C08F not migrated"
         );
-        assert_eq!(rows[1].level, "4", "a rendering level never overrides the System level");
+        assert_eq!(
+            rows[1].level, "4",
+            "a rendering level never overrides the System level"
+        );
         assert!(rows[1].message.is_empty());
     }
 
     #[test]
     fn xml_entities_decode_to_text() {
-        assert_eq!(xml_unescape("a &amp; b &lt;c&gt; &#13;&#10;d"), "a & b <c> \r\nd");
+        assert_eq!(
+            xml_unescape("a &amp; b &lt;c&gt; &#13;&#10;d"),
+            "a & b <c> \r\nd"
+        );
         assert_eq!(xml_unescape("&unknown; &"), "&unknown; &");
     }
 
@@ -1177,10 +1226,7 @@ mod tests {
 
     #[test]
     fn last_lines_join_the_sfc_tail() {
-        assert_eq!(
-            last_lines("a\n\nb\nc\nd\ne\nf\n", 5),
-            "b | c | d | e | f"
-        );
+        assert_eq!(last_lines("a\n\nb\nc\nd\ne\nf\n", 5), "b | c | d | e | f");
     }
 
     #[test]
@@ -1208,20 +1254,31 @@ mod tests {
     #[test]
     fn json_strings_escape_quotes_backslashes_and_controls() {
         assert_eq!(quote("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
-        assert_eq!(quote("HID\\VID_046D&PID_C08F"), "\"HID\\\\VID_046D&PID_C08F\"");
+        assert_eq!(
+            quote("HID\\VID_046D&PID_C08F"),
+            "\"HID\\\\VID_046D&PID_C08F\""
+        );
         assert_eq!(quote("\u{1}"), "\"\\u0001\"");
     }
 
     #[test]
     fn a_section_keeps_the_script_action_and_data_shape() {
-        let row = InspectRow { device: device("HID\\x", "Mouse", "Wheel") };
+        let row = InspectRow {
+            device: device("HID\\x", "Mouse", "Wheel"),
+        };
         let text = section_json("inspect", array(&[row.json()]));
         let body = json::top_object(&text).unwrap();
-        assert_eq!(json::string_field(body, "action").as_deref(), Some("inspect"));
+        assert_eq!(
+            json::string_field(body, "action").as_deref(),
+            Some("inspect")
+        );
         let data = json::array_field(body, "data").unwrap();
         let item = json::object_items(data);
         assert_eq!(item.len(), 1);
-        assert_eq!(json::string_field(item[0], "Name").as_deref(), Some("Wheel"));
+        assert_eq!(
+            json::string_field(item[0], "Name").as_deref(),
+            Some("Wheel")
+        );
     }
 
     #[test]
@@ -1306,13 +1363,17 @@ fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
         for (index, cell) in cells.iter().enumerate() {
             if index > 0 {
                 text.push_str("  ");
-                text.push_str(&" ".repeat(widths[index - 1].saturating_sub(cells[index - 1].chars().count())));
+                text.push_str(
+                    &" ".repeat(widths[index - 1].saturating_sub(cells[index - 1].chars().count())),
+                );
             }
             text.push_str(cell);
         }
         text.trim_end().to_string()
     };
-    out.push_str(&line(headers.iter().map(|header| header.to_string()).collect()));
+    out.push_str(&line(
+        headers.iter().map(|header| header.to_string()).collect(),
+    ));
     out.push('\n');
     for row in rows {
         out.push_str(&line(row.clone()));
@@ -1343,7 +1404,11 @@ fn iso_from_unix(secs: i64) -> String {
 /// Howard Hinnant's civil-from-days, so the report needs no date crate.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let shifted = days + 719_468;
-    let era = if shifted >= 0 { shifted } else { shifted - 146_096 } / 146_097;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
     let day_of_era = (shifted - era * 146_097) as u64;
     let year_of_era =
         (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;

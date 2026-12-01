@@ -168,9 +168,8 @@ fn install(args: &[String]) -> Result<ExitCode, String> {
 }
 
 fn build_locally(target: &Path, version_file: &Path) -> Result<ExitCode, String> {
-    let cargo = find_program("cargo", &path_dirs()).ok_or(
-        "cargo not found on PATH; install rustup or omit --build to download a release",
-    )?;
+    let cargo = find_program("cargo", &path_dirs())
+        .ok_or("cargo not found on PATH; install rustup or omit --build to download a release")?;
     let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/mouse/Cargo.toml");
     println!("==> building {manifest} (x86_64-pc-windows-gnu)");
     let previous_toolchain = env::var("RUSTUP_TOOLCHAIN").ok();
@@ -200,7 +199,10 @@ fn build_locally(target: &Path, version_file: &Path) -> Result<ExitCode, String>
         "/../../apps/mouse/target/x86_64-pc-windows-gnu/release/skoopub-mouse.exe"
     ));
     if !built.is_file() {
-        return fail(&format!("built executable not found at {}", built.display()));
+        return fail(&format!(
+            "built executable not found at {}",
+            built.display()
+        ));
     }
     if let Err(err) = fs::copy(&built, target) {
         return fail(&format!("{}: {err}", target.display()));
@@ -262,7 +264,10 @@ fn drive(command: &str, args: &[String]) -> Result<ExitCode, String> {
         install(&[])?;
     }
     if !exe.is_file() {
-        return fail(&format!("skoopub-mouse executable not found at {}", exe.display()));
+        return fail(&format!(
+            "skoopub-mouse executable not found at {}",
+            exe.display()
+        ));
     }
 
     if command == "dpi" {
@@ -322,7 +327,8 @@ fn value(args: &[String], index: &mut usize, name: &str) -> Result<String, Strin
 }
 
 fn parse_int(value: Option<&String>, name: &str) -> Result<i32, String> {
-    let value = value.ok_or_else(|| format!("`{name}` needs a value (try `skoopub mouse-setup --help`)"))?;
+    let value = value
+        .ok_or_else(|| format!("`{name}` needs a value (try `skoopub mouse-setup --help`)"))?;
     value
         .parse()
         .map_err(|_| format!("`{name}` needs an integer, got `{value}`"))

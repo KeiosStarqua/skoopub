@@ -91,8 +91,8 @@ pub(crate) fn run(args: &[String]) -> Result<ExitCode, String> {
     match running_pid() {
         Some(pid) => println!("  Terminal layout watcher is already running (pid {pid})"),
         None => {
-            let exe = env::current_exe()
-                .map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
+            let exe =
+                env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
             let child = vec![
                 "komorebi".to_string(),
                 "pin".to_string(),
@@ -128,7 +128,10 @@ fn reorder(komorebic: &Path) -> Result<(), String> {
         run_komorebic(komorebic, &["move", "left"]);
         sleep(MOVE_PAUSE);
     }
-    let line = format!("reordered Terminal: {}", terminal_exes(komorebic)?.join(", "));
+    let line = format!(
+        "reordered Terminal: {}",
+        terminal_exes(komorebic)?.join(", ")
+    );
     log(&line);
     println!("  {line}");
     if foreground != 0 {
@@ -218,7 +221,10 @@ fn running_pid() -> Option<u32> {
 fn own_image() -> String {
     env::current_exe()
         .ok()
-        .and_then(|exe| exe.file_name().map(|name| name.to_string_lossy().into_owned()))
+        .and_then(|exe| {
+            exe.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
         .unwrap_or_else(|| "skoopub.exe".to_string())
 }
 
@@ -304,7 +310,10 @@ mod tests {
         assert!(terminal_exes_from(r#"{"monitors":{"elements":[]}}"#).is_empty());
         assert!(terminal_exes_from("").is_empty());
         assert!(terminal_exes_from("not json at all").is_empty());
-        assert!(terminal_exes_from(r#"{"monitors":{"elements":[{"workspaces":{"elements":[{"name":"Web"}]}}]}}"#).is_empty());
+        assert!(terminal_exes_from(
+            r#"{"monitors":{"elements":[{"workspaces":{"elements":[{"name":"Web"}]}}]}}"#
+        )
+        .is_empty());
     }
 
     #[test]

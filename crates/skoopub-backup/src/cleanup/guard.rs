@@ -154,7 +154,10 @@ mod tests {
         fs::write(&marker, b"{}").unwrap();
         let age = age_minutes(&marker).unwrap();
         assert!((0.0..1.0).contains(&age), "{age}");
-        assert_eq!(last_cleanup_path(&dir).file_name().unwrap(), "last-cleanup.json");
+        assert_eq!(
+            last_cleanup_path(&dir).file_name().unwrap(),
+            "last-cleanup.json"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 }

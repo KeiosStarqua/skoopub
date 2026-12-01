@@ -101,11 +101,7 @@ pub(crate) fn copy_entry(from: &Path, to: &Path, log: &Log) {
 /// (`vicinae-master-key`, `opencode auth export`) are staged by their own
 /// function, not from a file.
 fn copy_source(spec: &SourceSpec, dest_root: &Path, log: &Log) -> Option<PathBuf> {
-    if spec
-        .from
-        .to_string_lossy()
-        .starts_with("credential:")
-    {
+    if spec.from.to_string_lossy().starts_with("credential:") {
         return None;
     }
     let target = if spec.to == Path::new(".") {
@@ -187,9 +183,7 @@ pub(crate) fn vicinae(source: &Path, dest: &Path, log: &Log) -> bool {
                 log.warn("could not stage the Vicinae master key");
             }
         }
-        None => log.line(
-            "Vicinae master key not in Windows Credential Manager; nothing to stage",
-        ),
+        None => log.line("Vicinae master key not in Windows Credential Manager; nothing to stage"),
     }
     if count_files(dest) < 1 {
         log.line("Vicinae data had no files to back up; no snapshot will be uploaded");
@@ -312,10 +306,7 @@ fn export_auth(cli: Option<&Path>, auth_dir: &Path, log: &Log) -> Result<bool, S
         log.line("opencode CLI not found - skipping credential export");
         return Ok(false);
     };
-    if !has_credentials(&command_stdout(
-        exe,
-        &["auth", "list", "--format", "json"],
-    )) {
+    if !has_credentials(&command_stdout(exe, &["auth", "list", "--format", "json"])) {
         log.line("opencode has no stored credentials - skipping credential export");
         return Ok(false);
     }
@@ -343,15 +334,19 @@ fn export_auth(cli: Option<&Path>, auth_dir: &Path, log: &Log) -> Result<bool, S
             }
         }
     }
-    Err("opencode auth export failed; refusing to remove credentials without a verified backup."
-        .to_string())
+    Err(
+        "opencode auth export failed; refusing to remove credentials without a verified backup."
+            .to_string(),
+    )
 }
 
 pub(crate) fn opencode(paths: &LocalPaths, dest: &Path, log: &Log) -> Result<bool, String> {
     let defaults = paths.opencode();
     let cli = find_program("opencode", &path_dirs());
     let resolved: OpenCodePaths = match &cli {
-        Some(exe) => opencode_paths_from_debug(&command_stdout(exe, &["debug", "paths"]), &defaults),
+        Some(exe) => {
+            opencode_paths_from_debug(&command_stdout(exe, &["debug", "paths"]), &defaults)
+        }
         None => defaults.clone(),
     };
 
@@ -382,7 +377,10 @@ pub(crate) fn opencode(paths: &LocalPaths, dest: &Path, log: &Log) -> Result<boo
     for (name, path) in [
         ("config-auth.json", resolved.config.join("auth.json")),
         ("data-auth.json", resolved.data.join("auth.json")),
-        ("localappdata-auth.json", resolved.local_appdata.join("auth.json")),
+        (
+            "localappdata-auth.json",
+            resolved.local_appdata.join("auth.json"),
+        ),
     ] {
         if path.is_file() {
             fs::copy(&path, auth_dir.join(name))
@@ -406,7 +404,12 @@ pub(crate) fn ssh(plan: &SnapshotPlan, dest: &Path, log: &Log) -> bool {
         .map(|entries| {
             entries
                 .flatten()
-                .filter(|entry| entry.file_type().map(|kind| kind.is_file()).unwrap_or(false))
+                .filter(|entry| {
+                    entry
+                        .file_type()
+                        .map(|kind| kind.is_file())
+                        .unwrap_or(false)
+                })
                 .map(|entry| entry.file_name().to_string_lossy().to_string())
                 .filter(|name| spec.excludes.selects_file(name))
                 .collect()

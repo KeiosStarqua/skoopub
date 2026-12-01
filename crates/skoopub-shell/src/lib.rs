@@ -40,7 +40,11 @@ pub enum Edition {
 
 /// The current edition's `$PROFILE` plus the other edition's path; duplicates
 /// are removed in order, like PowerShell's `Select-Object -Unique`.
-pub fn profile_targets(current: Option<&Path>, documents: Option<&Path>, edition: Edition) -> Vec<PathBuf> {
+pub fn profile_targets(
+    current: Option<&Path>,
+    documents: Option<&Path>,
+    edition: Edition,
+) -> Vec<PathBuf> {
     let mut targets = Vec::new();
     if let Some(current) = current {
         targets.push(current.to_path_buf());
@@ -192,11 +196,9 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
                 index += 1;
                 current = Some(args.get(index).ok_or("`--current-profile` needs a value")?);
             }
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub shell hook` (try `skoopub shell --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub shell hook` (try `skoopub shell --help`)"
+            )),
         }
         index += 1;
     }
@@ -272,7 +274,9 @@ fn policy(args: &[String]) -> Result<ExitCode, String> {
     }
     let current = execution_policy();
     match execution_policy_decision(current.as_deref()) {
-        PolicyDecision::AlreadyOk(policy) => println!("execution policy for CurrentUser is already {policy}"),
+        PolicyDecision::AlreadyOk(policy) => {
+            println!("execution policy for CurrentUser is already {policy}")
+        }
         PolicyDecision::Unknown => println!("could not read the execution policy (non-fatal)"),
         PolicyDecision::SetRemoteSigned => {
             if dry_run {
@@ -363,7 +367,10 @@ mod tests {
             profile_targets(Some(&current51), Some(docs), Edition::Core),
             vec![current51]
         );
-        assert_eq!(profile_targets(None, None, Edition::Core), Vec::<PathBuf>::new());
+        assert_eq!(
+            profile_targets(None, None, Edition::Core),
+            Vec::<PathBuf>::new()
+        );
     }
 
     #[test]
@@ -372,8 +379,10 @@ mod tests {
             profile_script_path(Path::new(r"C:\repos\skoopub")),
             Path::new(r"C:\repos\skoopub\shell\profile.ps1")
         );
-        assert!(hook_text(&profile_script_path(Path::new(r"C:\repos\skoopub")).to_string_lossy())
-            .ends_with(r#". "C:\repos\skoopub\shell\profile.ps1""#));
+        assert!(
+            hook_text(&profile_script_path(Path::new(r"C:\repos\skoopub")).to_string_lossy())
+                .ends_with(r#". "C:\repos\skoopub\shell\profile.ps1""#)
+        );
     }
 
     #[test]
@@ -420,10 +429,17 @@ mod tests {
             "# Load the repo-managed shell config\r\n",
             "keep me\r\n"
         );
-        let plan = plan_hook(existing, r"C:\repos\skoopub\shell\profile.ps1", r"C:\repos\skoopub");
+        let plan = plan_hook(
+            existing,
+            r"C:\repos\skoopub\shell\profile.ps1",
+            r"C:\repos\skoopub",
+        );
         assert_eq!(
             normalize(&plan.desired),
-            format!("keep me\n{}", hook_text(r"C:\repos\skoopub\shell\profile.ps1"))
+            format!(
+                "keep me\n{}",
+                hook_text(r"C:\repos\skoopub\shell\profile.ps1")
+            )
         );
     }
 

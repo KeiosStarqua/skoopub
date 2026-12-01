@@ -71,8 +71,8 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     let command = args[0].as_str();
     let (profile_arg, rest) = take_option(&args[1..], "--profile");
-    let root =
-        profiles::firefox_root().ok_or("no Firefox profile folder (%APPDATA%\\Mozilla\\Firefox)")?;
+    let root = profiles::firefox_root()
+        .ok_or("no Firefox profile folder (%APPDATA%\\Mozilla\\Firefox)")?;
     let profile = || -> Result<PathBuf, String> {
         let dir = match profile_arg.clone() {
             Some(dir) => PathBuf::from(dir),

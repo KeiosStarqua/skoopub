@@ -133,7 +133,11 @@ pub(crate) fn repair_selection(root: &Path, dry_run: bool) -> Result<ExitCode, S
         println!(
             "retarget {} install entr{} at Profiles/{}",
             selection.retargeted,
-            if selection.retargeted == 1 { "y" } else { "ies" },
+            if selection.retargeted == 1 {
+                "y"
+            } else {
+                "ies"
+            },
             selection.target
         );
     }
@@ -147,7 +151,8 @@ pub(crate) fn repair_selection(root: &Path, dry_run: bool) -> Result<ExitCode, S
     }
     backup(&ini);
     fs::write(&ini, &selection.text)
-        .map_err(|err| format!("could not write {}: {err}", ini.display()))?;    if installs_new != installs_text {
+        .map_err(|err| format!("could not write {}: {err}", ini.display()))?;
+    if installs_new != installs_text {
         backup(&installs);
         fs::write(&installs, &installs_new)
             .map_err(|err| format!("could not write {}: {err}", installs.display()))?;
@@ -212,9 +217,10 @@ fn selection(root: &Path, text: &str) -> Result<Selection, String> {
     for block in blocks.iter_mut().filter(|b| b.name.starts_with("Profile")) {
         remove_key(&mut block.lines, "Default");
     }
-    if let Some(block) = blocks.iter_mut().find(|b| {
-        section_path(root, b).as_deref() == Some(target_dir.as_path())
-    }) {
+    if let Some(block) = blocks
+        .iter_mut()
+        .find(|b| section_path(root, b).as_deref() == Some(target_dir.as_path()))
+    {
         // Before the blank line that separates sections, not after it.
         let at = block
             .lines
@@ -236,7 +242,9 @@ fn selection(root: &Path, text: &str) -> Result<Selection, String> {
 }
 
 fn weight(dir: &Path) -> (usize, Option<SystemTime>) {
-    let entries = fs::read_dir(dir).map(|dir| dir.flatten().count()).unwrap_or(0);
+    let entries = fs::read_dir(dir)
+        .map(|dir| dir.flatten().count())
+        .unwrap_or(0);
     (entries, last_activity(dir))
 }
 
@@ -311,7 +319,9 @@ fn eol(text: &str) -> &'static str {
 /// `Path=` with `/` as the separator, which is what both files use.
 fn section_path(root: &Path, block: &Block) -> Option<PathBuf> {
     let raw = value_of(&block.lines, "Path")?;
-    let relative = value_of(&block.lines, "IsRelative").map(|v| v != "0").unwrap_or(true);
+    let relative = value_of(&block.lines, "IsRelative")
+        .map(|v| v != "0")
+        .unwrap_or(true);
     let path = raw.replace('/', std::path::MAIN_SEPARATOR_STR);
     Some(if relative {
         root.join(path)
@@ -435,8 +445,16 @@ mod tests {
         let profiles = root.join("Profiles");
         fs::create_dir_all(profiles.join("eche.default-release")).unwrap();
         fs::create_dir_all(profiles.join("84uv.default-release")).unwrap();
-        fs::write(profiles.join("eche.default-release/prefs.js"), b"// restored").unwrap();
-        fs::write(profiles.join("84uv.default-release/prefs.js"), b"// restored").unwrap();
+        fs::write(
+            profiles.join("eche.default-release/prefs.js"),
+            b"// restored",
+        )
+        .unwrap();
+        fs::write(
+            profiles.join("84uv.default-release/prefs.js"),
+            b"// restored",
+        )
+        .unwrap();
         let text = "[General]\r\nStartWithLastProfile=1\r\n\r\n\
 [Profile0]\r\nName=default\r\nIsRelative=1\r\nPath=Profiles/eche.default-release\r\nDefault=1\r\n\r\n\
 [Install23BED4AB61DF5D3C]\r\nDefault=Profiles/missing.default-release\r\nLocked=1\r\n\r\n\
@@ -446,7 +464,9 @@ mod tests {
         assert_eq!(picked.target, "eche.default-release");
         assert_eq!(picked.dropped, vec!["missing.default-release"]);
         assert!(!picked.text.contains("missing.default-release"));
-        assert!(picked.text.contains("Default=Profiles/eche.default-release"));
+        assert!(picked
+            .text
+            .contains("Default=Profiles/eche.default-release"));
         assert_eq!(picked.text.matches("Default=1").count(), 1);
         assert!(picked.text.contains("\r\n"), "line endings are kept");
 

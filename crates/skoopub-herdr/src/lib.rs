@@ -104,7 +104,11 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     };
 
-    let host = if peer.dns.is_empty() { &peer.ip } else { &peer.dns };
+    let host = if peer.dns.is_empty() {
+        &peer.ip
+    } else {
+        &peer.dns
+    };
     let preferred = user_arg
         .or_else(|| (!peer.user.is_empty()).then_some(peer.user.clone()))
         .unwrap_or_default();
@@ -125,9 +129,7 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
             .args(logic::ssh_probe_args(candidate, host))
             .output()
         {
-            if output.status.success()
-                && logic::probe_ok(&output.stdout, &output.stderr)
-            {
+            if output.status.success() && logic::probe_ok(&output.stdout, &output.stderr) {
                 ssh_user = Some(candidate.clone());
                 break;
             }
@@ -135,7 +137,9 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
     }
     let Some(ssh_user) = ssh_user else {
         println!("No permitted SSH user found on {host}.");
-        println!("On that machine run: tailscale set --ssh=true  (and check the tailnet SSH policy).");
+        println!(
+            "On that machine run: tailscale set --ssh=true  (and check the tailnet SSH policy)."
+        );
         println!("Or re-run this command with --user <name>.");
         return Ok(ExitCode::SUCCESS);
     };
@@ -151,7 +155,11 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
     // `herdr machine add` prepares the remote server and keeps the profile in
     // the sidebar; it works from inside a Herdr pane too (`herdr --remote` does not).
     let target = format!("{ssh_user}@{host}");
-    let label = if peer.alias.is_empty() { host } else { &peer.alias };
+    let label = if peer.alias.is_empty() {
+        host
+    } else {
+        &peer.alias
+    };
     println!("Adding {host} to Herdr");
     let list = Command::new(&exe)
         .args(logic::herdr_list_args())
@@ -195,7 +203,10 @@ fn select_from_tailnet() -> Result<Option<Peer>, String> {
         None => {
             cli_error = Some("tailscale.exe was not found (PATH, Program Files or Scoop)".into());
         }
-        Some(exe) => match Command::new(&exe).args(logic::tailscale_status_args()).output() {
+        Some(exe) => match Command::new(&exe)
+            .args(logic::tailscale_status_args())
+            .output()
+        {
             Ok(output) if output.status.success() => {
                 let text = String::from_utf8_lossy(&output.stdout);
                 match logic::parse_status(&text) {
@@ -224,7 +235,9 @@ fn select_from_tailnet() -> Result<Option<Peer>, String> {
             println!("Tailscale itself is running - the CLI is only used to list machines.");
             return read_manual_peer();
         }
-        println!("Tailscale does not look installed or running either; skipping the Herdr remote setup.");
+        println!(
+            "Tailscale does not look installed or running either; skipping the Herdr remote setup."
+        );
         return Ok(None);
     }
     if let Some(status) = &status {
@@ -279,7 +292,9 @@ fn select_peer(peers: &[Peer]) -> Result<Option<Peer>, String> {
     print!("Machine number (Enter to cancel): ");
     io::stdout().flush().ok();
     let mut answer = String::new();
-    io::stdin().read_line(&mut answer).map_err(|err| err.to_string())?;
+    io::stdin()
+        .read_line(&mut answer)
+        .map_err(|err| err.to_string())?;
     match logic::parse_pick(&answer, peers.len())? {
         Some(index) => Ok(Some(peers[index].clone())),
         None => Ok(None),
@@ -296,7 +311,9 @@ fn read_manual_peer() -> Result<Option<Peer>, String> {
     print!("Tailnet machine: ");
     io::stdout().flush().ok();
     let mut answer = String::new();
-    io::stdin().read_line(&mut answer).map_err(|err| err.to_string())?;
+    io::stdin()
+        .read_line(&mut answer)
+        .map_err(|err| err.to_string())?;
     let answer = answer.trim();
     Ok(if answer.is_empty() {
         None

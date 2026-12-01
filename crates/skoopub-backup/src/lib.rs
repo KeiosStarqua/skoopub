@@ -121,12 +121,7 @@ pub mod stamp {
     }
 
     fn valid_time(hh: &str, mm: &str, ss: &str) -> bool {
-        digits(hh)
-            && digits(mm)
-            && digits(ss)
-            && num(hh) <= 23
-            && num(mm) <= 59
-            && num(ss) <= 59
+        digits(hh) && digits(mm) && digits(ss) && num(hh) <= 23 && num(mm) <= 59 && num(ss) <= 59
     }
 
     fn valid_date(yyyy: &str, mm: &str, dd: &str) -> bool {
@@ -154,7 +149,13 @@ pub mod stamp {
     /// `Get-Date -Format 'yyyyMMdd-HHmmss'`.
     pub fn backup_suffix(stamp: &str) -> String {
         if stamp.len() == 17 && is_valid(stamp) {
-            format!("{}{}{}-{}", &stamp[0..4], &stamp[5..7], &stamp[8..10], &stamp[11..])
+            format!(
+                "{}{}{}-{}",
+                &stamp[0..4],
+                &stamp[5..7],
+                &stamp[8..10],
+                &stamp[11..]
+            )
         } else {
             stamp.to_string()
         }
@@ -254,10 +255,20 @@ fn print_plan(apps: &[App]) {
     let stamp = "<stamp>";
     for app in apps {
         let snapshot = app.snapshot_plan(&paths, stamp, &profiles);
-        println!("{} snapshot: skoop-backups/{}/{stamp}/{}", app.label(), app.dir_name(), app.dir_name());
+        println!(
+            "{} snapshot: skoop-backups/{}/{stamp}/{}",
+            app.label(),
+            app.dir_name(),
+            app.dir_name()
+        );
         for source in &snapshot.sources {
             let note = if source.optional { " (optional)" } else { "" };
-            println!("  + {} -> {}{}", source.from.to_string_lossy(), source.to.to_string_lossy(), note);
+            println!(
+                "  + {} -> {}{}",
+                source.from.to_string_lossy(),
+                source.to.to_string_lossy(),
+                note
+            );
         }
         let required = snapshot
             .required
@@ -271,7 +282,12 @@ fn print_plan(apps: &[App]) {
         println!("{} restore:", app.label());
         for entry in &restore.entries {
             let note = if entry.backup { " (bak)" } else { "" };
-            println!("  + {} -> {}{}", entry.from.to_string_lossy(), entry.to.to_string_lossy(), note);
+            println!(
+                "  + {} -> {}{}",
+                entry.from.to_string_lossy(),
+                entry.to.to_string_lossy(),
+                note
+            );
         }
         if let Some(marker) = app.restore_marker() {
             println!("  marker: {}", marker_path(marker).to_string_lossy());
@@ -347,8 +363,14 @@ mod tests {
         assert_eq!(App::Firefox.label(), "Firefox");
         assert_eq!(App::Ssh.label(), "SSH key");
         assert_eq!(App::Repos.restore_marker(), None);
-        assert_eq!(App::Vicinae.restore_marker(), Some(VICINAE_RESTORE_ON_CONNECT_DONE));
-        assert_eq!(App::Pear.restore_marker(), Some(PEAR_RESTORE_ON_CONNECT_DONE));
+        assert_eq!(
+            App::Vicinae.restore_marker(),
+            Some(VICINAE_RESTORE_ON_CONNECT_DONE)
+        );
+        assert_eq!(
+            App::Pear.restore_marker(),
+            Some(PEAR_RESTORE_ON_CONNECT_DONE)
+        );
     }
 
     #[test]
@@ -369,7 +391,10 @@ mod tests {
             fs::create_dir(dir.join(name)).unwrap();
         }
         fs::write(dir.join("2027-01-01-000000"), b"not a dir").unwrap();
-        assert_eq!(newest_stamp(&base, App::Firefox), Some("20261130-010101".into()));
+        assert_eq!(
+            newest_stamp(&base, App::Firefox),
+            Some("20261130-010101".into())
+        );
         assert_eq!(newest_stamp(&base, App::Ssh), None);
         fs::remove_dir_all(&base).unwrap();
     }
@@ -382,7 +407,10 @@ mod tests {
         for name in ["2026-01-02-030405", "2026-01-01-000000", "notes"] {
             fs::create_dir(dir.join(name)).unwrap();
         }
-        assert_eq!(newest_stamp(&base, App::Atuin), Some("2026-01-02-030405".into()));
+        assert_eq!(
+            newest_stamp(&base, App::Atuin),
+            Some("2026-01-02-030405".into())
+        );
         fs::remove_dir_all(&base).unwrap();
     }
 
@@ -406,7 +434,9 @@ mod tests {
             PathBuf::from("/localappdata/skoop/firefox-restore.done")
         );
         assert_eq!(
-            marker_path_in(base, VICINAE_RESTORE_ON_CONNECT_DONE).file_name().unwrap(),
+            marker_path_in(base, VICINAE_RESTORE_ON_CONNECT_DONE)
+                .file_name()
+                .unwrap(),
             "vicinae-restore-on-connect.done"
         );
         assert_eq!(

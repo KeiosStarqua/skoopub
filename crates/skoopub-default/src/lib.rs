@@ -88,10 +88,10 @@ fn browser(args: &[String]) -> Result<ExitCode, String> {
             other => name = Some(other.to_string()),
         }
     }
-    let name = name.ok_or("`skoopub default browser` needs a browser name (try `skoopub default list`)")?;
-    let browser = assoc::find_browser(&name).ok_or_else(|| {
-        format!("no browser matching `{name}` (try `skoopub default list`)")
-    })?;
+    let name =
+        name.ok_or("`skoopub default browser` needs a browser name (try `skoopub default list`)")?;
+    let browser = assoc::find_browser(&name)
+        .ok_or_else(|| format!("no browser matching `{name}` (try `skoopub default list`)"))?;
     let expected = browser.expected();
     if expected.is_empty() {
         return Err(format!(
@@ -113,8 +113,11 @@ fn browser(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    ui::set_default(&[browser.name.as_str(), name.as_str()], assoc::browser_row_id(assoc::build()))
-        .map_err(|err| format!("could not set the default browser: {err}"))?;
+    ui::set_default(
+        &[browser.name.as_str(), name.as_str()],
+        assoc::browser_row_id(assoc::build()),
+    )
+    .map_err(|err| format!("could not set the default browser: {err}"))?;
 
     if assoc::wait_until_default(&expected, std::time::Duration::from_secs(15)) {
         println!("result: ok");

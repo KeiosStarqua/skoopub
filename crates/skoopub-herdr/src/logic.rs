@@ -47,14 +47,16 @@ pub(crate) fn parse_target(input: &str) -> Peer {
 
 fn is_ipv4(value: &str) -> bool {
     let parts: Vec<&str> = value.split('.').collect();
-    parts.len() == 4 && parts.iter().all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    parts.len() == 4
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The peers from `tailscale status --json`, online first. The CLI exposes
 /// peers as an object keyed by nodekey, not as an array.
 pub(crate) fn parse_status(text: &str) -> Result<TailscaleStatus, String> {
-    let body = json::top_object(text)
-        .ok_or("could not parse 'tailscale status --json' output")?;
+    let body = json::top_object(text).ok_or("could not parse 'tailscale status --json' output")?;
     let backend_state = json::string_field(body, "BackendState").unwrap_or_default();
     let mut peers = Vec::new();
     if let Some(peer_map) = json::object_field(body, "Peer") {
@@ -322,12 +324,18 @@ mod tests {
 
     #[test]
     fn gum_answers_have_their_escape_codes_stripped() {
-        assert_eq!(strip_ansi("\u{1b}[38;5;9m box (ip) - online\u{1b}[0m"), " box (ip) - online");
+        assert_eq!(
+            strip_ansi("\u{1b}[38;5;9m box (ip) - online\u{1b}[0m"),
+            " box (ip) - online"
+        );
     }
 
     #[test]
     fn command_arguments_are_stable() {
-        assert_eq!(herdr_add_args("u@h", "h"), ["machine", "add", "u@h", "--label", "h"]);
+        assert_eq!(
+            herdr_add_args("u@h", "h"),
+            ["machine", "add", "u@h", "--label", "h"]
+        );
         assert_eq!(tailscale_status_args(), ["status", "--json"]);
         assert_eq!(
             ssh_probe_args("u", "h"),

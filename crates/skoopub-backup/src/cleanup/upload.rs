@@ -18,7 +18,9 @@ use crate::remote::{scp_argv, ssh_argv, upload_dir};
 pub(crate) fn check_tools() -> Result<(), String> {
     for tool in ["ssh", "scp"] {
         if find_program(tool, &path_dirs()).is_none() {
-            return Err(format!("{tool} is not installed (enable Windows OpenSSH Client)."));
+            return Err(format!(
+                "{tool} is not installed (enable Windows OpenSSH Client)."
+            ));
         }
     }
     Ok(())
@@ -26,7 +28,11 @@ pub(crate) fn check_tools() -> Result<(), String> {
 
 /// Run the remote command and return its stdout; stderr is logged line by line.
 fn ssh_capture(peer: &str, remote: &str, log: &Log) -> (bool, String) {
-    match Command::new("ssh").args(ssh_argv(peer)).arg(remote).output() {
+    match Command::new("ssh")
+        .args(ssh_argv(peer))
+        .arg(remote)
+        .output()
+    {
         Ok(output) => {
             let text = String::from_utf8_lossy(&output.stdout).to_string();
             for line in String::from_utf8_lossy(&output.stderr).lines() {
@@ -53,7 +59,10 @@ pub(crate) fn send(
     min_files: usize,
     log: &Log,
 ) -> Result<String, String> {
-    log.line(format!("ssh command: ssh {} printf %s \"$HOME\"", ssh_argv(peer).join(" ")));
+    log.line(format!(
+        "ssh command: ssh {} printf %s \"$HOME\"",
+        ssh_argv(peer).join(" ")
+    ));
     let (ok, output) = ssh_capture(peer, "printf %s \"$HOME\"", log);
     if !ok {
         return Err(format!("ssh to {peer} failed: {output}"));
@@ -85,7 +94,9 @@ pub(crate) fn send(
     }
 
     let count = verify(peer, &dir, folder, required, min_files, log)?;
-    log.line(format!("upload verified: {folder} {count} files at {peer}:{dir}"));
+    log.line(format!(
+        "upload verified: {folder} {count} files at {peer}:{dir}"
+    ));
     Ok(format!("{peer}:{dir}/{folder}"))
 }
 
@@ -110,7 +121,10 @@ fn verify(
     log: &Log,
 ) -> Result<usize, String> {
     let script = verify_script(&format!("{dir}/{folder}"), required, min_files);
-    log.line(format!("verify command: ssh {} {script}", ssh_argv(peer).join(" ")));
+    log.line(format!(
+        "verify command: ssh {} {script}",
+        ssh_argv(peer).join(" ")
+    ));
     let (ok, text) = ssh_capture(peer, &script, log);
     if !ok {
         return Err(format!("Remote backup verification failed for {folder}."));
@@ -294,7 +308,10 @@ mod tests {
         let data = vec![7u8; 200_000];
         let mut sink: Vec<u8> = Vec::new();
         let mut reports = Vec::new();
-        let sent = pump(Cursor::new(data.clone()), &mut sink, |bytes| reports.push(bytes)).unwrap();
+        let sent = pump(Cursor::new(data.clone()), &mut sink, |bytes| {
+            reports.push(bytes)
+        })
+        .unwrap();
         assert_eq!(sent, data.len() as u64);
         assert_eq!(sink, data);
         assert_eq!(reports.last(), Some(&(data.len() as u64)));

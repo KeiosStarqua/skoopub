@@ -86,7 +86,9 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let expected = match asset.digest {
         Some(digest) => digest,
         None if allow_unverified => {
-            println!("WARNING: no digest published - installing unverified binary (--allow-unverified)");
+            println!(
+                "WARNING: no digest published - installing unverified binary (--allow-unverified)"
+            );
             String::new()
         }
         None => {

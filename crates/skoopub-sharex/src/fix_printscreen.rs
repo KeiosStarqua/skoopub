@@ -150,7 +150,10 @@ pub(crate) fn run(args: &[String], hotkeys_template: &str) -> Result<ExitCode, S
                 if let Err(err) = fs::write(path, hotkeys_template) {
                     return fail(&format!("{}: {err}", path.display()));
                 }
-                println!("Seeded {} (PrtSc -> full screen, Ctrl+PrtSc -> region).", path.display());
+                println!(
+                    "Seeded {} (PrtSc -> full screen, Ctrl+PrtSc -> region).",
+                    path.display()
+                );
             } else {
                 println!("ShareX HotkeysConfig.json already present (left untouched).");
             }
@@ -171,7 +174,10 @@ pub(crate) fn run(args: &[String], hotkeys_template: &str) -> Result<ExitCode, S
         match exe {
             Some(exe) => {
                 if let Err(err) = Command::new(&exe).spawn() {
-                    println!("ShareX was running but {} could not be started: {err}", exe.display());
+                    println!(
+                        "ShareX was running but {} could not be started: {err}",
+                        exe.display()
+                    );
                 } else {
                     sleep(Duration::from_secs(3));
                     println!("ShareX restarted: {}", exe.display());
@@ -252,7 +258,10 @@ mod tests {
 
     #[test]
     fn force_reapplies_everything_and_restarts() {
-        let actions = decide(State { force: true, ..state() });
+        let actions = decide(State {
+            force: true,
+            ..state()
+        });
         assert!(!actions.already_applied);
         assert!(actions.write_registry);
         assert!(actions.seed_app_config);
@@ -262,7 +271,10 @@ mod tests {
 
     #[test]
     fn only_missing_config_is_seeded() {
-        let actions = decide(State { app_config_exists: false, ..state() });
+        let actions = decide(State {
+            app_config_exists: false,
+            ..state()
+        });
         assert!(actions.seed_app_config);
         assert!(!actions.seed_hotkeys);
         assert!(actions.restart_sharex);
@@ -270,12 +282,19 @@ mod tests {
 
     #[test]
     fn no_scoop_skips_seeding_and_no_restart_skips_the_process() {
-        let actions = decide(State { scoop_found: false, ..state() });
+        let actions = decide(State {
+            scoop_found: false,
+            ..state()
+        });
         assert!(actions.skipped_config);
         assert!(!actions.seed_app_config);
         assert!(!actions.seed_hotkeys);
 
-        let actions = decide(State { no_restart: true, force: true, ..state() });
+        let actions = decide(State {
+            no_restart: true,
+            force: true,
+            ..state()
+        });
         assert!(!actions.restart_sharex);
     }
 
@@ -292,7 +311,13 @@ mod tests {
         assert_eq!(REG_PATH, "HKCU\\Control Panel\\Keyboard");
         assert_eq!(REG_NAME, "PrintScreenKeyForSnippingEnabled");
         let (app, hotkeys) = config_paths(Path::new("C:/scoop"));
-        assert_eq!(app, PathBuf::from("C:/scoop/persist/sharex/ShareX/ApplicationConfig.json"));
-        assert_eq!(hotkeys, PathBuf::from("C:/scoop/persist/sharex/ShareX/HotkeysConfig.json"));
+        assert_eq!(
+            app,
+            PathBuf::from("C:/scoop/persist/sharex/ShareX/ApplicationConfig.json")
+        );
+        assert_eq!(
+            hotkeys,
+            PathBuf::from("C:/scoop/persist/sharex/ShareX/HotkeysConfig.json")
+        );
     }
 }

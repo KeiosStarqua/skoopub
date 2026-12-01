@@ -25,8 +25,7 @@ use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs, scoop_roots};
 use skoopub_windows::{
-    local_stamp, processes_named, reg_get_binary, reg_set_binary, spawn_detached_silent,
-    terminate,
+    local_stamp, processes_named, reg_get_binary, reg_set_binary, spawn_detached_silent, terminate,
 };
 
 /// The repo's config files, so a piped install needs no checkout on disk.
@@ -65,7 +64,8 @@ arms the \"Skoop Komorebi Pin\" Startup shortcut; --watch is what the watcher an
 the shortcut run, --once arranges the columns now and exits, --stop stops the
 recorded watcher. The pin-terminal-layout.ps1 script stays the no-exe fallback.";
 
-const TASKBAR_KEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3";
+const TASKBAR_KEY: &str =
+    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
@@ -135,7 +135,10 @@ fn apply(args: &[String]) -> Result<ExitCode, String> {
             println!("  applying {}", config.display());
             run_komorebic(&["replace-configuration", &config.display().to_string()]);
         } else {
-            println!("  {} is missing - Komorebi not reconfigured", config.display());
+            println!(
+                "  {} is missing - Komorebi not reconfigured",
+                config.display()
+            );
         }
     } else {
         start_komorebi(&config);

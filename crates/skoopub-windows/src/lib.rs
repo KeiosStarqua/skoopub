@@ -19,18 +19,19 @@ pub mod system;
 pub mod tray;
 pub mod volumes;
 pub mod wmi;
+pub use archive::{extract_zip, sha256_hex};
 pub use registry::{
     command_processor_autorun, delete_command_processor_autorun, reg_delete_value,
     reg_dword_values, reg_get_binary, reg_get_string, reg_key_exists, reg_set_binary,
     reg_set_dword, reg_set_string, reg_uninstall_exe_paths, reg_value_names,
     set_command_processor_autorun, RegKey, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
 };
-pub use archive::{extract_zip, sha256_hex};
-pub use shortcut::{
-    create_shortcut, create_startup_shortcut, shortcut_target, unblock_file,
+pub use shortcut::{create_shortcut, create_startup_shortcut, shortcut_target, unblock_file};
+pub use tray::{
+    close_running, confirm, detach_console, instance_running, run_icon, single_instance,
+    spawn_console, Instance,
 };
 pub use volumes::{logical_volumes, VolumeInfo};
-pub use tray::{close_running, confirm, detach_console, instance_running, run_icon, single_instance, spawn_console, Instance};
 
 type Handle = *mut c_void;
 
@@ -184,7 +185,12 @@ extern "system" {
     ) -> i32;
     fn QueryServiceConfigW(service: Handle, buf: *mut u8, len: u32, needed: *mut u32) -> i32;
     fn CloseServiceHandle(handle: Handle) -> i32;
-    fn CredReadW(target: *const u16, kind: u32, flags: u32, credential: *mut *mut Credential) -> i32;
+    fn CredReadW(
+        target: *const u16,
+        kind: u32,
+        flags: u32,
+        credential: *mut *mut Credential,
+    ) -> i32;
     fn CredWriteW(credential: *const Credential, flags: u32) -> i32;
     fn CredFree(buffer: *mut c_void);
 }
@@ -248,8 +254,13 @@ extern "system" {
         index: *mut u32,
     ) -> i32;
     fn WinHttpReadData(request: Handle, buffer: *mut c_void, len: u32, read: *mut u32) -> i32;
-    fn WinHttpSetTimeouts(session: Handle, resolve: i32, connect: i32, send: i32, receive: i32)
-        -> i32;
+    fn WinHttpSetTimeouts(
+        session: Handle,
+        resolve: i32,
+        connect: i32,
+        send: i32,
+        receive: i32,
+    ) -> i32;
     fn WinHttpCloseHandle(handle: Handle) -> i32;
 }
 
@@ -435,9 +446,7 @@ pub fn spawn_detached(command: &mut std::process::Command) -> Result<u32, String
 /// daemon exits (`Command::spawn` always passes the caller's handles on).
 #[cfg(windows)]
 pub fn spawn_detached_silent(exe: &std::path::Path, args: &[String]) -> Result<u32, String> {
-    let wide = |text: &str| -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    };
+    let wide = |text: &str| -> Vec<u16> { text.encode_utf16().chain(std::iter::once(0)).collect() };
     let application = wide(&exe.to_string_lossy());
     let mut line = quote_arg(&exe.to_string_lossy());
     for arg in args {
@@ -577,8 +586,15 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
         if request.0.is_null() {
             return Err(format!("cannot request {url}"));
         }
-        let sent = WinHttpSendRequest(request.0, std::ptr::null(), 0, std::ptr::null_mut(), 0, 0, 0)
-            != 0
+        let sent = WinHttpSendRequest(
+            request.0,
+            std::ptr::null(),
+            0,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+        ) != 0
             && WinHttpReceiveResponse(request.0, std::ptr::null_mut()) != 0;
         if !sent {
             return Err(format!("{url}: request failed"));

@@ -84,8 +84,8 @@ pub fn declared_families(css: &str) -> Vec<String> {
             continue;
         };
         let property = trimmed[..colon].trim();
-        let is_font = property == "font-family"
-            || (property.starts_with("--") && property.contains("font"));
+        let is_font =
+            property == "font-family" || (property.starts_with("--") && property.contains("font"));
         if !is_font {
             continue;
         }
@@ -118,7 +118,9 @@ pub fn installed_from_value_names(names: &[String]) -> Vec<String> {
 pub fn missing_families(declared: &[String], installed: &[String]) -> Vec<String> {
     let mut missing: Vec<String> = declared
         .iter()
-        .filter(|name| name.as_str() != "Segoe UI Variable" && name.as_str() != "Segoe Fluent Icons")
+        .filter(|name| {
+            name.as_str() != "Segoe UI Variable" && name.as_str() != "Segoe Fluent Icons"
+        })
         .filter(|name| {
             if installed.iter().any(|font| font == *name) {
                 return false;
@@ -162,7 +164,10 @@ pub fn plan_with_specials(missing: &[String], declared: &[String]) -> FontPlan {
 
 /// `Rubik Light.ttf` -> `Rubik-Light.ttf` next to the other per-user fonts.
 pub fn google_file_name(family: &str) -> String {
-    format!("{}.ttf", family.replace(|c: char| !c.is_ascii_alphanumeric(), "-"))
+    format!(
+        "{}.ttf",
+        family.replace(|c: char| !c.is_ascii_alphanumeric(), "-")
+    )
 }
 
 fn installed_families() -> Vec<String> {
@@ -235,12 +240,19 @@ fn install_scoop(package: &str) {
 }
 
 fn font_dir() -> std::path::PathBuf {
-    local_app_data().join("Microsoft").join("Windows").join("Fonts")
+    local_app_data()
+        .join("Microsoft")
+        .join("Windows")
+        .join("Fonts")
 }
 
 fn register_font(family: &str, path: &Path) {
     let key = "HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts";
-    if let Err(err) = reg_set_string(key, &format!("{family} (TrueType)"), &path.to_string_lossy()) {
+    if let Err(err) = reg_set_string(
+        key,
+        &format!("{family} (TrueType)"),
+        &path.to_string_lossy(),
+    ) {
         println!("  fonts: could not register {family} (non-fatal): {err}");
     }
 }
@@ -256,7 +268,10 @@ fn install_google(family: &str, url: &str) {
     };
     let dir = font_dir();
     if let Err(err) = fs::create_dir_all(&dir) {
-        println!("  fonts: could not create {} (non-fatal): {err}", dir.display());
+        println!(
+            "  fonts: could not create {} (non-fatal): {err}",
+            dir.display()
+        );
         return;
     }
     let destination = dir.join(google_file_name(family));
@@ -289,7 +304,10 @@ fn install_segoe() {
         return;
     };
     if let Err(err) = fs::create_dir_all(&dir) {
-        println!("  fonts: could not create {} (non-fatal): {err}", dir.display());
+        println!(
+            "  fonts: could not create {} (non-fatal): {err}",
+            dir.display()
+        );
         return;
     }
     let destination = dir.join("Segoe Fluent Icons.ttf");
@@ -299,7 +317,10 @@ fn install_segoe() {
     }
     register_font("Segoe Fluent Icons", &destination);
     fs::remove_dir_all(&staging).ok();
-    println!("  fonts: installed Segoe Fluent Icons at {}", destination.display());
+    println!(
+        "  fonts: installed Segoe Fluent Icons at {}",
+        destination.display()
+    );
 }
 
 fn find_ttf(dir: &Path) -> Option<std::path::PathBuf> {
@@ -372,7 +393,10 @@ mod tests {
         let installed = vec!["JetBrainsMono Nerd Font Propo".to_string()];
         assert_eq!(
             missing_families(&declared, &installed),
-            vec!["JetBrainsMono Nerd Font".to_string(), "Rubik Light".to_string()]
+            vec![
+                "JetBrainsMono Nerd Font".to_string(),
+                "Rubik Light".to_string()
+            ]
         );
     }
 
@@ -428,11 +452,9 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                 );
             }
             "--list" => list = true,
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub yasb fonts` (try `skoopub yasb --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub yasb fonts` (try `skoopub yasb --help`)"
+            )),
         }
         index += 1;
     }

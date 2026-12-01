@@ -45,7 +45,12 @@ pub(crate) fn snapshot_stamp(compact: &str) -> String {
 /// `HH:mm:ss` for the `[hh:mm:ss]` log prefix.
 pub(crate) fn clock(compact: &str) -> String {
     if compact.len() >= 15 {
-        format!("{}:{}:{}", &compact[9..11], &compact[11..13], &compact[13..15])
+        format!(
+            "{}:{}:{}",
+            &compact[9..11],
+            &compact[11..13],
+            &compact[13..15]
+        )
     } else {
         compact.to_string()
     }
@@ -245,7 +250,9 @@ fn execute(options: &args::Options) -> ExitCode {
     }
 
     if !skoopub_windows::processes_named("firefox.exe").is_empty() {
-        log.line("Firefox is running - close it and reopen before use so the login changes take effect");
+        log.line(
+            "Firefox is running - close it and reopen before use so the login changes take effect",
+        );
     }
     if !skoopub_windows::processes_named("YouTube Music.exe").is_empty() {
         log.line("Pear Desktop is running - close it and reopen before use so the login changes take effect");

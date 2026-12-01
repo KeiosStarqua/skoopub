@@ -98,7 +98,10 @@ fn json_value(bytes: &[u8], at: &mut usize) -> Result<Json, String> {
         Some(_) => {
             // Numbers, true/false, null: consume one token and ignore it.
             while *at < bytes.len()
-                && !matches!(bytes[*at], b' ' | b'\t' | b'\n' | b'\r' | b',' | b']' | b'}')
+                && !matches!(
+                    bytes[*at],
+                    b' ' | b'\t' | b'\n' | b'\r' | b',' | b']' | b'}'
+                )
             {
                 *at += 1;
             }
@@ -169,8 +172,10 @@ mod tests {
 
     #[test]
     fn parses_the_manifest_shape_and_escapes() {
-        let value = parse_json(r#"{"_comment":"a\\b\n","repos":[{"name":"x","url":"","branch":""}],"n":1,"ok":true}"#)
-            .unwrap();
+        let value = parse_json(
+            r#"{"_comment":"a\\b\n","repos":[{"name":"x","url":"","branch":""}],"n":1,"ok":true}"#,
+        )
+        .unwrap();
         assert_eq!(value.get("_comment").unwrap().as_text(), Some("a\\b\n"));
         assert_eq!(value.get("repos").unwrap().as_array().unwrap().len(), 1);
         assert_eq!(

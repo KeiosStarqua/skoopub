@@ -119,11 +119,9 @@ fn deploy(args: &[String]) -> Result<ExitCode, String> {
             "--no-backup" => no_backup = true,
             "--no-wallpapers" => no_wallpapers = true,
             "--restart" => restart = true,
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub yasb deploy` (try `skoopub yasb --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub yasb deploy` (try `skoopub yasb --help`)"
+            )),
         }
         index += 1;
     }
@@ -209,7 +207,10 @@ fn wallpapers_step(env_file: &Path) -> Result<bool, String> {
         return Ok(false);
     }
 
-    let log = local_app_data().join("skoop").join("wallpapers").join("clone.log");
+    let log = local_app_data()
+        .join("skoop")
+        .join("wallpapers")
+        .join("clone.log");
     let exe = env::current_exe().map_err(|err| format!("current exe: {err}"))?;
     let mut command = Command::new(&exe);
     command
@@ -512,7 +513,8 @@ fn split_key<'a>(line: &'a str, key: &str) -> Option<(&'a str, &'a str)> {
 fn deploy_file(path: &Path, content: &str, no_backup: bool) -> Result<bool, String> {
     let desired = content.replace("\r\n", "\n").trim_end().to_string();
     if path.exists() {
-        let existing = fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
+        let existing =
+            fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
         if existing.replace("\r\n", "\n").trim_end() == desired {
             println!("  {}: up to date", path.display());
             return Ok(false);
@@ -569,7 +571,11 @@ fn set_env_value(file: &Path, name: &str, value: &str) -> Result<bool, String> {
         .split('\n')
         .map(str::to_string)
         .collect();
-    while lines.last().map(|line| line.trim().is_empty()).unwrap_or(false) {
+    while lines
+        .last()
+        .map(|line| line.trim().is_empty())
+        .unwrap_or(false)
+    {
         lines.pop();
     }
 
@@ -636,8 +642,7 @@ fn local_app_data() -> PathBuf {
     env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .or_else(|| {
-            env::var_os("USERPROFILE")
-                .map(|home| PathBuf::from(home).join("AppData").join("Local"))
+            env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("AppData").join("Local"))
         })
         .unwrap_or_else(|| PathBuf::from("."))
 }
@@ -715,11 +720,17 @@ widgets:
     #[test]
     fn patch_adds_the_widget_and_its_bar_entry() {
         let text = patched();
-        assert_eq!(text.matches("type: \"yasb.wallpapers.WallpapersWidget\"").count(), 1);
+        assert_eq!(
+            text.matches("type: \"yasb.wallpapers.WallpapersWidget\"")
+                .count(),
+            1
+        );
         assert!(text.contains("  wallpapers:\n    type: \"yasb.wallpapers.WallpapersWidget\""));
         assert!(text.contains("right: [\n        \"wallpapers\",\n        \"notifications\""));
         // The block is a child of the top-level `widgets:`, never of `bars:`.
-        assert!(text.contains("widgets:\n  wallpapers:") || text.contains("widgets:\n  wallpapers"));
+        assert!(
+            text.contains("widgets:\n  wallpapers:") || text.contains("widgets:\n  wallpapers")
+        );
     }
 
     #[test]
@@ -748,7 +759,11 @@ widgets:
         let dir = env::temp_dir().join(format!("skoopub-yasb-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join(".env");
-        fs::write(&file, "YASB_WEATHER_API_KEY=secret\r\nYASB_WALLPAPER_DIR=old\r\n").unwrap();
+        fs::write(
+            &file,
+            "YASB_WEATHER_API_KEY=secret\r\nYASB_WALLPAPER_DIR=old\r\n",
+        )
+        .unwrap();
 
         assert_eq!(env_value(&file, "YASB_WEATHER_LOCATION"), "");
         assert!(set_env_value(&file, "YASB_WALLPAPER_DIR", "C:/images").unwrap());

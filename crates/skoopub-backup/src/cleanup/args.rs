@@ -126,7 +126,9 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
             "--user" => options.user = Some(value(args, &mut index, &flag)?),
             "--target-host" => options.target_host = value(args, &mut index, &flag)?,
             "--remote-path" => options.remote_path = value(args, &mut index, &flag)?,
-            "--vicinae-remote-path" => options.vicinae_remote_path = value(args, &mut index, &flag)?,
+            "--vicinae-remote-path" => {
+                options.vicinae_remote_path = value(args, &mut index, &flag)?
+            }
             "--vicinae-data-dir" => {
                 options.vicinae_data_dir = PathBuf::from(value(args, &mut index, &flag)?)
             }
@@ -141,9 +143,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
             "--backup-path" => options
                 .backup_paths
                 .push(PathBuf::from(value(args, &mut index, &flag)?)),
-            "--backup-remote-path" => {
-                options.backup_remote_path = value(args, &mut index, &flag)?
-            }
+            "--backup-remote-path" => options.backup_remote_path = value(args, &mut index, &flag)?,
             "--staging-dir" => {
                 options.staging_dir = Some(PathBuf::from(value(args, &mut index, &flag)?))
             }

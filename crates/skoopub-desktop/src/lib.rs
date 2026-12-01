@@ -20,9 +20,7 @@ use std::time::Duration;
 use skoopub_core::{find_program, path_dirs, scoop_roots};
 use skoopub_windows::registry::{RegKey, HKEY_CURRENT_USER};
 use skoopub_windows::system::is_elevated;
-use skoopub_windows::{
-    create_shortcut, processes_named, spawn_detached_silent, terminate,
-};
+use skoopub_windows::{create_shortcut, processes_named, spawn_detached_silent, terminate};
 
 const DESKTOP_HELP: &str = "\
 skoopub desktop - switch the desktop shell between Seelen UI and Komorebi + YASB
@@ -124,10 +122,7 @@ fn status() {
         ("yasb.exe", "YASB"),
     ] {
         let running = !processes_named(image).is_empty();
-        println!(
-            "  {label}: {}",
-            if running { "running" } else { "stopped" }
-        );
+        println!("  {label}: {}", if running { "running" } else { "stopped" });
     }
     for name in Side::Seelen
         .startup_names()
@@ -161,11 +156,9 @@ fn switch(side: Side, args: &[String]) -> Result<ExitCode, String> {
         match arg.as_str() {
             "--no-install" if matches!(side, Side::Seelen) => no_install = true,
             "--no-start" => no_start = true,
-            other => {
-                return Err(format!(
-                    "unknown argument `{other}` for `skoopub desktop` (try `skoopub desktop --help`)"
-                ))
-            }
+            other => return Err(format!(
+                "unknown argument `{other}` for `skoopub desktop` (try `skoopub desktop --help`)"
+            )),
         }
     }
 
@@ -331,7 +324,13 @@ fn deploy_komorebi_startup() -> Result<(), String> {
         Some(exe) => {
             let args = format!("--ffm -c \"{}\"", config.display());
             let workdir = exe.parent().unwrap_or(Path::new("."));
-            deploy_startup("Skoop Komorebi.lnk", &exe, &args, workdir, "Komorebi tiling window manager")?;
+            deploy_startup(
+                "Skoop Komorebi.lnk",
+                &exe,
+                &args,
+                workdir,
+                "Komorebi tiling window manager",
+            )?;
         }
         None => println!("  komorebi.exe not found - no Skoop Komorebi startup shortcut"),
     }
@@ -356,14 +355,7 @@ fn deploy_startup(
     let dir = startup_dir()?;
     fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
     let path = dir.join(name);
-    create_shortcut(
-        &path,
-        target,
-        args,
-        workdir,
-        description,
-        7,
-    )?;
+    create_shortcut(&path, target, args, workdir, description, 7)?;
     println!("  startup: {}", path.display());
     Ok(())
 }
@@ -401,7 +393,11 @@ fn tool(name: &str) -> Option<PathBuf> {
         if shim.is_file() {
             return Some(shim);
         }
-        let app = root.join("apps").join(name).join("current").join(format!("{name}.exe"));
+        let app = root
+            .join("apps")
+            .join(name)
+            .join("current")
+            .join(format!("{name}.exe"));
         if app.is_file() {
             return Some(app);
         }
@@ -491,7 +487,10 @@ mod tests {
             .startup_names()
             .iter()
             .all(|name| !Side::Komorebi.startup_names().contains(name)));
-        assert_eq!(Side::Seelen.stop_images(), ["komorebi.exe", "whkd.exe", "yasb.exe"]);
+        assert_eq!(
+            Side::Seelen.stop_images(),
+            ["komorebi.exe", "whkd.exe", "yasb.exe"]
+        );
         assert_eq!(Side::Komorebi.stop_images(), ["seelen-ui.exe"]);
     }
 }

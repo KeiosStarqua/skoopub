@@ -56,8 +56,9 @@ pub(crate) fn deploy(no_backup: bool) -> Result<PathBuf, String> {
         return Err("the repo policy template is not valid JSON".to_string());
     }
 
-    let root = scoop_root_with("firefox")
-        .ok_or("no Firefox install found in the Scoop roots ($SCOOP, ~\\scoop, %ProgramData%\\scoop)")?;
+    let root = scoop_root_with("firefox").ok_or(
+        "no Firefox install found in the Scoop roots ($SCOOP, ~\\scoop, %ProgramData%\\scoop)",
+    )?;
     let dir = root.join("apps/firefox/current/distribution");
     let destination = dir.join("policies.json");
     let existing = fs::read(&destination).ok();
@@ -102,10 +103,10 @@ fn set_default_browser(root: &Path) {
     };
     match Command::new(&exe).arg("--setDefaultBrowser").status() {
         Ok(status) if status.success() => println!("Firefox set as the default browser"),
-        Ok(status) => println!(
-            "warning: firefox --setDefaultBrowser exited {status} (non-fatal)"
-        ),
-        Err(err) => println!("warning: could not start firefox --setDefaultBrowser: {err} (non-fatal)"),
+        Ok(status) => println!("warning: firefox --setDefaultBrowser exited {status} (non-fatal)"),
+        Err(err) => {
+            println!("warning: could not start firefox --setDefaultBrowser: {err} (non-fatal)")
+        }
     }
 }
 
@@ -174,7 +175,10 @@ mod tests {
 
     #[test]
     fn missing_or_changed_policy_is_written_with_a_stamped_backup() {
-        assert_eq!(decide(None, false, "20260101-120000"), Action::Write { backup: None });
+        assert_eq!(
+            decide(None, false, "20260101-120000"),
+            Action::Write { backup: None }
+        );
         assert_eq!(
             decide(Some(b"old"), false, "20260101-120000"),
             Action::Write {
@@ -185,6 +189,9 @@ mod tests {
             decide(Some(b"old"), true, "20260101-120000"),
             Action::Write { backup: None }
         );
-        assert_eq!(decide(Some(TEMPLATE.as_bytes()), false, "stamp"), Action::Noop);
+        assert_eq!(
+            decide(Some(TEMPLATE.as_bytes()), false, "stamp"),
+            Action::Noop
+        );
     }
 }

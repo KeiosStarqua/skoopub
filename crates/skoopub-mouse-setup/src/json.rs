@@ -222,13 +222,19 @@ mod tests {
     fn reads_nested_objects_arrays_and_escapes() {
         let text = r#"{"BackendState":"Running","Peer":{"node-a":{"DNSName":"box.tail.example.","HostName":"box","TailscaleIPs":["100.1.2.3","fd7a::1"],"Online":true}},"note":"a \"quote\""}"#;
         let body = top_object(text).unwrap();
-        assert_eq!(string_field(body, "BackendState").as_deref(), Some("Running"));
+        assert_eq!(
+            string_field(body, "BackendState").as_deref(),
+            Some("Running")
+        );
         assert_eq!(string_field(body, "note").as_deref(), Some("a \"quote\""));
         let peer_map = object_field(body, "Peer").unwrap();
         let items = object_items(peer_map);
         assert_eq!(items.len(), 1);
         let peer = items[0];
-        assert_eq!(string_field(peer, "DNSName").as_deref(), Some("box.tail.example."));
+        assert_eq!(
+            string_field(peer, "DNSName").as_deref(),
+            Some("box.tail.example.")
+        );
         assert_eq!(bool_field(peer, "Online"), Some(true));
         assert_eq!(
             array_strings(array_field(peer, "TailscaleIPs").unwrap()),
@@ -241,7 +247,10 @@ mod tests {
         let text = r#"[{"tag_name":"mouse-v0.2.0","draft":false},{"tag_name":"mouse-v0.3.0","draft":true}]"#;
         let items = object_items(top_array(text).unwrap());
         assert_eq!(items.len(), 2);
-        assert_eq!(string_field(items[0], "tag_name").as_deref(), Some("mouse-v0.2.0"));
+        assert_eq!(
+            string_field(items[0], "tag_name").as_deref(),
+            Some("mouse-v0.2.0")
+        );
         assert_eq!(bool_field(items[1], "draft"), Some(true));
     }
 }
