@@ -240,9 +240,10 @@ pub(crate) fn package_verify_script(
             bundle.folder, bundle.min_files
         ));
         for path in &bundle.required {
+            // tar lists a directory with a trailing slash, so accept both forms.
             checks.push_str(&format!(
-                " grep -Fqx '{}/{}' \"$list\" || exit 2;",
-                bundle.folder, path
+                " {{ grep -Fqx '{folder}/{path}' \"$list\" || grep -Fqx '{folder}/{path}/' \"$list\"; }} || exit 2;",
+                folder = bundle.folder
             ));
         }
     }
@@ -517,8 +518,8 @@ mod tests {
         assert!(script.starts_with("set -e; zstd -t '/home/u/skoop-backups/2026-12-02-000338.tar.zst' >/dev/null 2>&1; "));
         assert!(script.contains("zstd -dc \"/home/u/skoop-backups/2026-12-02-000338.tar.zst\" | tar -tf - > \"$list\";"));
         assert!(script.contains("n=$(grep -c '^firefox/' \"$list\"); if [ \"$n\" -lt 3 ]; then exit 3; fi;"));
-        assert!(script.contains("grep -Fqx 'firefox/profiles.ini' \"$list\" || exit 2;"));
-        assert!(script.contains("grep -Fqx 'atuin/data/history.db' \"$list\" || exit 2;"));
+        assert!(script.contains("{ grep -Fqx 'firefox/profiles.ini' \"$list\" || grep -Fqx 'firefox/profiles.ini/' \"$list\"; } || exit 2;"));
+        assert!(script.contains("{ grep -Fqx 'atuin/data/history.db' \"$list\" || grep -Fqx 'atuin/data/history.db/' \"$list\"; } || exit 2;"));
         assert!(script.ends_with(" wc -l < \"$list\"; rm -f \"$list\""));
         let gzip = package_verify_script("/x/y.tar.gz", "s", &bundles[..1], false);
         assert!(gzip.contains("gzip -t '/x/y.tar.gz'"));
