@@ -276,6 +276,14 @@ pub const OPENCODE_STATE_EXCLUDES: ExcludeRules = ExcludeRules {
     files: &["service.json"],
     only_files: &[],
 };
+/// `data` holds the session database (`opencode.db` with its `-wal`/`-shm`
+/// sidecars); `log` is diagnostics. Copy while OpenCode is closed - a running
+/// app rewrites the database.
+pub const OPENCODE_DATA_EXCLUDES: ExcludeRules = ExcludeRules {
+    dirs: &["log"],
+    files: &[],
+    only_files: &[],
+};
 /// Claude Code keeps caches and per-process state next to user data in
 /// `~/.claude`, so the snapshot names what it keeps.
 pub const CLAUDE_FILES: [&str; 6] = [
@@ -286,8 +294,14 @@ pub const CLAUDE_FILES: [&str; 6] = [
     "CLAUDE.md",
     "history.jsonl",
 ];
-pub const CLAUDE_DIRS: [&str; 11] = [
+pub const CLAUDE_DIRS: [&str; 14] = [
     "projects",
+    // Session state: transcripts Claude Code lists, the per-session env and the
+    // file-edit history `/rewind` restores. `sessions` is empty until the first
+    // session under the newer layout.
+    "sessions",
+    "session-env",
+    "file-history",
     "agents",
     "commands",
     "skills",
@@ -457,6 +471,7 @@ impl App {
                 for (name, from, excludes) in [
                     ("config", oc.config.clone(), OPENCODE_CONFIG_EXCLUDES),
                     ("state", oc.state.clone(), OPENCODE_STATE_EXCLUDES),
+                    ("data", oc.data.clone(), OPENCODE_DATA_EXCLUDES),
                 ] {
                     sources.push(SourceSpec {
                         from,
@@ -625,6 +640,7 @@ impl App {
                 for (name, target, excludes) in [
                     ("config", oc.config.clone(), OPENCODE_CONFIG_EXCLUDES),
                     ("state", oc.state.clone(), OPENCODE_STATE_EXCLUDES),
+                    ("data", oc.data.clone(), OPENCODE_DATA_EXCLUDES),
                 ] {
                     entries.push(RestoreSpec {
                         from: PathBuf::from(name),
@@ -922,7 +938,27 @@ mod tests {
         let state = &plan.sources[1];
         assert!(state.excludes.excludes_dir("locks"));
         assert!(state.excludes.excludes_dir("pty"));
-        assert_eq!(plan.sources[2].to, PathBuf::from("auth/export.json"));
+        let data = &plan.sources[2];
+        assert_eq!(data.to, PathBuf::from("data"));
+        assert!(data.from.ends_with(".local/share/opencode"));
+        assert!(data.excludes.excludes_dir("log"));
+        assert_eq!(plan.sources[3].to, PathBuf::from("auth/export.json"));
+    }
+
+    #[test]
+    fn claude_snapshot_covers_session_transcripts_and_edit_history() {
+        let plan = App::Claude.snapshot_plan(&paths(), "S", &[]);
+        let tos: Vec<PathBuf> = plan.sources.iter().map(|source| source.to.clone()).collect();
+        for expected in [
+            ".claude/sessions",
+            ".claude/session-env",
+            ".claude/file-history",
+            ".claude/projects",
+            ".claude/history.jsonl",
+        ] {
+            let expected = PathBuf::from(expected);
+            assert!(tos.contains(&expected), "{expected:?} in {tos:?}");
+        }
     }
 
     #[test]

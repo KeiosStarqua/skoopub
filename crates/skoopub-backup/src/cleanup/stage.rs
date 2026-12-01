@@ -16,7 +16,8 @@ use super::json;
 use super::Log;
 use crate::plans::{
     opencode_paths_from_debug, pear_roots, ExcludeRules, LocalPaths, OpenCodePaths, SnapshotPlan,
-    SourceSpec, FIREFOX_PROFILE_REQUIRED, OPENCODE_CONFIG_EXCLUDES, OPENCODE_STATE_EXCLUDES,
+    SourceSpec, FIREFOX_PROFILE_REQUIRED, OPENCODE_CONFIG_EXCLUDES, OPENCODE_DATA_EXCLUDES,
+    OPENCODE_STATE_EXCLUDES,
     PEAR_EXCLUDES, PEAR_REQUIRED_IF_PRESENT, VICINAE_EXCLUDES, VICINAE_MASTER_KEY_CREDENTIAL,
 };
 
@@ -354,6 +355,8 @@ pub(crate) fn opencode(paths: &LocalPaths, dest: &Path, log: &Log) -> Result<boo
     for (name, source, rules) in [
         ("config", resolved.config.clone(), OPENCODE_CONFIG_EXCLUDES),
         ("state", resolved.state.clone(), OPENCODE_STATE_EXCLUDES),
+        // The session database lives here, not in config/state.
+        ("data", resolved.data.clone(), OPENCODE_DATA_EXCLUDES),
     ] {
         if !source.is_dir() {
             continue;
@@ -556,10 +559,11 @@ mod tests {
             "projects/cache/session.jsonl",
             "skills/marketplaces/SKILL.md",
             "plugins/installed_plugins.json",
+            "sessions/1.json",
         ] {
             assert!(dest.join(".claude").join(kept).is_file(), "{kept}");
         }
-        for dropped in ["plugins/cache", "plugins/marketplaces", "cache", "sessions"] {
+        for dropped in ["plugins/cache", "plugins/marketplaces", "cache"] {
             assert!(!dest.join(".claude").join(dropped).exists(), "{dropped}");
         }
         fs::remove_dir_all(&root).unwrap();
