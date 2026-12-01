@@ -7,6 +7,7 @@ use std::process::{Command, ExitCode};
 use skoopub_core::{field, find_program, path_dirs, scoop_roots};
 
 mod json;
+mod phases;
 mod plan;
 
 const SCOOP_HELP: &str = "\
@@ -18,6 +19,7 @@ Usage:
   skoopub scoop repair [--dry-run]   install those apps again
   skoopub scoop detect               the active Scoop root and shim
   skoopub scoop plan [--manifest <f>] [--phases <f>]   validate + print the phase plan
+  skoopub scoop phases [--skip-installed] [--force-install] [--plan-only]   import the phases
   skoopub scoop install <app> [--dry-run]   install one app (name or name@version)
   skoopub scoop invoke <app> [args...]      run an installed app from its Scoop root
   skoopub scoop --help
@@ -28,7 +30,12 @@ there and `current` is not: the state a stopped run leaves behind, which Scoop
 purges before a fresh install. repair runs `scoop install` for each one, so a
 killed install costs one install, not a reinstall on every later run. plan
 checks scoop.json + phases.json (unknown/duplicated/unassigned app, unknown
-bucket, malformed winget id) and prints the ordered phases.";
+bucket, malformed winget id) and prints the ordered phases. phases installs
+them: one bucket import per phase, one `scoop import` per app from a temporary
+manifest with the `bucket/app` Source rewrite, the `package times:` table, a
+post-import `current` check and the phase's winget ids. It exits 1 when a phase
+failed; a first-phase failure stops the run, a later one is reported and the
+run continues.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
@@ -51,6 +58,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         Some("repair") => repair(&args[1..]),
         Some("plan") => plan::run(&args[1..]),
+        Some("phases") => phases::run(&args[1..]),
         Some("detect") if args.len() == 1 => {
             match detect() {
                 Some(provider) => {
@@ -139,19 +147,32 @@ fn is_app_dir_name(name: &str) -> bool {
 fn installed_apps() -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for root in scoop_roots() {
-        let apps = root.join("apps");
-        let shims = root.join("shims");
-        let Ok(entries) = fs::read_dir(&apps) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !is_app_dir_name(&name) || names.contains(&name) {
-                continue;
-            }
-            if app_installed(&entry.path(), &shims, &name) {
+        for name in installed_apps_in(&root) {
+            if !names.contains(&name) {
                 names.push(name);
             }
+        }
+    }
+    names.sort();
+    names
+}
+
+/// One root's installed apps, so a `--root-only` phase run does not count the
+/// apps left on another disk.
+pub(crate) fn installed_apps_in(root: &Path) -> Vec<String> {
+    let apps = root.join("apps");
+    let shims = root.join("shims");
+    let Ok(entries) = fs::read_dir(&apps) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !is_app_dir_name(&name) {
+            continue;
+        }
+        if app_installed(&entry.path(), &shims, &name) {
+            names.push(name);
         }
     }
     names.sort();
@@ -199,7 +220,7 @@ fn broken_apps_in(root: &Path) -> Vec<String> {
         .collect()
 }
 
-fn scoop_exe() -> Option<PathBuf> {
+pub(crate) fn scoop_exe() -> Option<PathBuf> {
     for root in scoop_roots() {
         let shim = root.join("shims").join("scoop.cmd");
         if shim.is_file() {

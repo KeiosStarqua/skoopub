@@ -149,14 +149,14 @@ manifest with the `bucket/app` Source rewrite, `scoop import` ordering, timings,
 post-import `current` check, winget), `flow.ps1` orchestration, the `install.ps1`
 shim and the remaining helper files. Port in this order:
 
-1. `core/scoop-phases.ps1` -> `skoopub scoop plan|phases`: `phases.json`
-   validation (unassigned/duplicate/unknown), one bucket import per phase,
-   per-app `{buckets, apps}` manifest with the `bucket/app` Source rewrite,
-   `scoop import` ordering, `package times:` table, post-import `current` check,
-   `Winget` ids (`winget list --id --exact`, `winget install -e --id ...
-   --accept-package-agreements --accept-source-agreements`), `-SkipInstalled`
-   (fresh `-RootOnly` keeps the PowerShell scan), `-ExcludeApps`,
-   `-ForceInstall`, `-ThrottleLimit`, `-ResumeFrom`.
+1. `core/scoop-phases.ps1` -> `skoopub scoop plan|phases`: DONE. `phases` validates
+   the manifests (or takes `--plan-only`), runs one buckets-only import per phase,
+   the per-app `{buckets, apps}` manifest with the `bucket/app` Source rewrite,
+   the ordered `scoop import` run, the `package times:` table, the post-import
+   `current` check, the `Winget` ids, `--skip-installed` / `--force-install` /
+   `--exclude` / `--throttle-limit` / `--from` / `--stop-after` / `--root-only`,
+   and embeds `manifests/*.json` so a bare run needs no checkout. The `-AfterPhase`
+   callbacks stay in the engine, which calls the next step itself.
 2. `core/setup/flow.ps1` -> a `skoopub install` `Plan` of `skoopub-engine`
    `Step`s, same order, phase 1 fatal / later phases report-and-continue,
    `-EssentialsOnly` stops after `tailscale`, same `skoopub state` checkpoints,

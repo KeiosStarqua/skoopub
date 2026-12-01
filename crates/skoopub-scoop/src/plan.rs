@@ -3,7 +3,7 @@
 //! anything. The port of `Get-SkoopPhasePlan` in `core/scoop-phases.ps1`.
 //!
 //! The parsing and validation are pure and tested; only the two file reads are
-//! I/O. `scoop phases` (the import/timing/winget run) stays in PowerShell.
+//! I/O. `phases.rs` runs the same validated plan (import/timing/winget).
 
 use std::env;
 use std::fs;
@@ -265,7 +265,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
-fn default_dir() -> PathBuf {
+pub(crate) fn default_dir() -> PathBuf {
     match env::var("SKOOP_REPO") {
         Ok(root) if !root.is_empty() => PathBuf::from(root).join("manifests"),
         _ => PathBuf::from("manifests"),

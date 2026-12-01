@@ -35,6 +35,10 @@ impl Json {
 
 pub(crate) fn parse_json(text: &str) -> Result<Json, String> {
     let bytes = text.as_bytes();
+    // `scoop export` on Windows PowerShell writes a UTF-8 BOM.
+    let bytes = bytes
+        .strip_prefix(&[0xEF, 0xBB, 0xBF])
+        .unwrap_or(bytes);
     let mut at = 0;
     let value = json_value(bytes, &mut at)?;
     skip_space(bytes, &mut at);
@@ -149,6 +153,14 @@ fn json_string(bytes: &[u8], at: &mut usize) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_past_a_utf8_bom() {
+        assert_eq!(
+            parse_json("\u{feff}{\"apps\":[]}").unwrap().get("apps"),
+            Some(&Json::Array(Vec::new()))
+        );
+    }
 
     #[test]
     fn parses_the_manifest_shape_and_escapes() {
