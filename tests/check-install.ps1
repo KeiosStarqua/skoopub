@@ -49,10 +49,15 @@ Check 'install.ps1 prepares skoopub.exe through skoopub.ps1' {
     $installText -match '-EnsureOnly'
 }
 
+Check 'install.ps1 can run an already-built exe (-Exe / SKOOPUB_EXE)' {
+    # The local-build escape hatch: skips skoopub.ps1 entirely.
+    ($installText -match 'SKOOPUB_EXE') -and ($installText -match '(?m)^\s+\[string\]\$Exe\s+=')
+}
+
 Check 'every install.ps1 option is mapped onto a native flag' {
-    # RepoRawBase and Help never reach skoopub. Everything else must appear as a
-    # key of $switches or $values, or the option is silently ignored.
-    $exempt = @('RepoRawBase', 'Help')
+    # RepoRawBase, Exe and Help never reach skoopub. Everything else must appear
+    # as a key of $switches or $values, or the option is silently ignored.
+    $exempt = @('RepoRawBase', 'Exe', 'Help')
     $tokens = $null; $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($install, [ref]$tokens, [ref]$errors)
     $params = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })

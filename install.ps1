@@ -21,6 +21,11 @@
     Where to fetch install.ps1/skoopub.ps1 from on a piped run; point it at a
     fork to run that fork.
 
+.PARAMETER Exe
+    Run an executable that is already on disk (e.g. `target\release\skoopub.exe`)
+    instead of resolving a release. Nothing is downloaded or built; the same
+    options are forwarded to it. `$env:SKOOPUB_EXE` does the same for piped runs.
+
 .NOTES
     `-Help` prints the PowerShell options. `skoopub install --help` prints the
     native ones. AGENTS.md indexes every file.
@@ -28,6 +33,8 @@
 [CmdletBinding()]
 param(
     [string]$RepoRawBase = 'https://raw.githubusercontent.com/KeiosStarqua/skoopub/main',
+    # Already-built executable to run instead of resolving a release.
+    [string]$Exe = "$env:SKOOPUB_EXE",
     [switch]$ForceUniKey,
     [Alias('Force')]
     [switch]$ForceInstall,
@@ -123,12 +130,13 @@ Usage:
   .\install.ps1 -PartialMigrate          # old apps stay on C:, new apps on selected disk
   .\install.ps1 -Peer <machine> -HerdrUser <user>
   .\install.ps1 -SkipHerdrConnect        # configure only
+  .\install.ps1 -Exe .\target\release\skoopub.exe   # run a local build
   irm https://raw.githubusercontent.com/KeiosStarqua/skoopub/main/install.ps1 | iex
 
-Options: -ForceUniKey -ForceInstall -SkipGhLogin -HerdrPeer -Peer -HerdrUser -SkipHerdrConnect -Menu -NoMenu -NoGum -NoPwsh -NoHerdrTab -StorageRoot <path> -AllowGameDrives -MinFreeGB <n> -SelectStorage -DiagnoseStorage -MigrateScoop -PartialMigrate -NoAutoHerdr -MouseDpi <dpi> -SkipMouseDpi -ForceFirefoxRestore -ForceAtuinRestore -SkipFirefoxRestore -SkipAtuinRestore -SkipSshRestore -SkipRepoClones -EssentialsOnly -BackupUser -SkipShutdownHook -LogPath <file> -NoLog -ThrottleLimit <n> -Help
+Options: -Exe <path> -ForceUniKey -ForceInstall -SkipGhLogin -HerdrPeer -Peer -HerdrUser -SkipHerdrConnect -Menu -NoMenu -NoGum -NoPwsh -NoHerdrTab -StorageRoot <path> -AllowGameDrives -MinFreeGB <n> -SelectStorage -DiagnoseStorage -MigrateScoop -PartialMigrate -NoAutoHerdr -MouseDpi <dpi> -SkipMouseDpi -ForceFirefoxRestore -ForceAtuinRestore -SkipFirefoxRestore -SkipAtuinRestore -SkipSshRestore -SkipRepoClones -EssentialsOnly -BackupUser -SkipShutdownHook -LogPath <file> -NoLog -ThrottleLimit <n> -Help
 
 Everything above runs natively: `skoopub install --help` lists the same options
-in their native spelling. Piped runs use env vars: SKOOP_HERDR_PEER,
+in their native spelling. Piped runs use env vars: SKOOPUB_EXE, SKOOP_HERDR_PEER,
 SKOOP_HERDR_USER, SKOOP_SKIP_HERDR, SKOOP_MENU, SKOOP_NO_MENU, SKOOP_NO_GUM,
 SKOOP_NO_PWSH, SKOOP_NO_HERDR_TAB, SKOOP_STORAGE_ROOT, SKOOP_ALLOW_GAME_DRIVES,
 SKOOP_MIN_FREE_GB, SKOOP_SELECT_STORAGE, SKOOP_MIGRATE_SCOOP,
@@ -142,29 +150,34 @@ SKOOP_FORCE_INSTALL, SKOOP_LOG_PATH, SKOOP_NO_LOG, SKOOP_THROTTLE
 }
 
 # --- 1. The executable -------------------------------------------------------
-# skoopub.ps1 downloads the release, verifies its SHA-256, or builds the
-# checkout when that version has no asset yet, and prints the exe path.
-$bootstrapper = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'skoopub.ps1' } else { $null }
-if (-not $bootstrapper -or -not (Test-Path -LiteralPath $bootstrapper))
-{
-    # A piped run has no files on disk: cache the bootstrapper next to nothing.
-    $cachedDir = Join-Path $env:LOCALAPPDATA 'skoop'
-    if (-not (Test-Path -LiteralPath $cachedDir)) { New-Item -ItemType Directory -Path $cachedDir -Force | Out-Null }
-    $bootstrapper = Join-Path $cachedDir 'skoopub.ps1'
-    if (-not (Test-Path -LiteralPath $bootstrapper))
+# -Exe runs a build that cannot be published (no tag, no network): skip the
+# bootstrapper completely. Otherwise skoopub.ps1 downloads the release, verifies
+# its SHA-256, or builds the checkout when that version has no asset yet.
+$exe = if ($Exe) {
+    (Resolve-Path -LiteralPath $Exe -ErrorAction SilentlyContinue).Path
+} else {
+    $bootstrapper = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'skoopub.ps1' } else { $null }
+    if (-not $bootstrapper -or -not (Test-Path -LiteralPath $bootstrapper))
     {
-        $oldProgress = $ProgressPreference
-        $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -UseBasicParsing -Uri "$RepoRawBase/skoopub.ps1" -OutFile $bootstrapper
-        Unblock-File $bootstrapper
-        $ProgressPreference = $oldProgress
+        # A piped run has no files on disk: cache the bootstrapper next to nothing.
+        $cachedDir = Join-Path $env:LOCALAPPDATA 'skoop'
+        if (-not (Test-Path -LiteralPath $cachedDir)) { New-Item -ItemType Directory -Path $cachedDir -Force | Out-Null }
+        $bootstrapper = Join-Path $cachedDir 'skoopub.ps1'
+        if (-not (Test-Path -LiteralPath $bootstrapper))
+        {
+            $oldProgress = $ProgressPreference
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -UseBasicParsing -Uri "$RepoRawBase/skoopub.ps1" -OutFile $bootstrapper
+            Unblock-File $bootstrapper
+            $ProgressPreference = $oldProgress
+        }
     }
+    & $bootstrapper -EnsureOnly | Select-Object -Last 1
 }
 
-$exe = & $bootstrapper -EnsureOnly | Select-Object -Last 1
 if (-not $exe -or -not (Test-Path -LiteralPath $exe))
 {
-    throw 'skoopub.exe could not be prepared - run .\bootstrap.ps1 from a clone, or set SKOOPUB_REPO to a fork with a published release'
+    throw 'skoopub.exe could not be prepared - pass -Exe <path> to a local build, run .\bootstrap.ps1 from a clone, or set SKOOPUB_REPO to a fork with a published release'
 }
 
 # --- 2. Map the options onto `skoopub install` -------------------------------

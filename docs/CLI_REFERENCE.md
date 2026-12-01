@@ -239,6 +239,13 @@ attach to.
   PowerShell 5.1 transcripts capture the script's own messages but not native
   command stdout (e.g. Scoop/gh), so log details are fullest under pwsh.
 
+### -Exe
+Path to an already-built `skoopub.exe` (for example
+`target\release\skoopub.exe` after `cargo build --release --locked`). It is run
+directly with the mapped options: nothing is downloaded, nothing is built, and
+no release or tag is needed. `$env:SKOOPUB_EXE` does the same for piped runs.
+Defaults to empty, which keeps the normal release/`skoopub.ps1` resolution.
+
 ### -RepoRawBase
 Raw URL base used to fetch scoop.json / profile.ps1 when the script is piped in
 and there is no local checkout. Override this if you use a fork.
