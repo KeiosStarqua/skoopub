@@ -32,13 +32,13 @@ function Test-Parses([string]$Path) {
 }
 
 $install = Join-Path $root 'install.ps1'
-$setupFiles = @(Get-ChildItem (Join-Path $root 'core\setup\*.ps1') | ForEach-Object FullName)
+$helperFiles = @(Get-ChildItem (Join-Path $root 'core\*.ps1'), (Join-Path $root 'shell\*.ps1') -ErrorAction SilentlyContinue | ForEach-Object FullName)
 $installText = Get-Content -Raw -LiteralPath $install
 
 Check 'install.ps1 parses' { Test-Parses $install }
 Check 'skoopub.ps1 parses' { Test-Parses (Join-Path $root 'skoopub.ps1') }
-foreach ($file in $setupFiles) {
-    Check "core/setup/$([IO.Path]::GetFileName($file)) parses" { Test-Parses $file }
+foreach ($file in $helperFiles) {
+    Check "$([IO.Path]::GetFileName($file)) parses" { Test-Parses $file }
 }
 
 Check 'install.ps1 runs the native install' {

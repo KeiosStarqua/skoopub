@@ -5,19 +5,19 @@
 # Re-runs skip Scoop apps that are already installed; -ForceInstall re-imports them.
 # Use -ForceUniKey to replace an already installed UniKey with the Scoop build.
 # Configures UniKey (Unicode + VNI, Vietnamese on, no startup dialog, autostart)
-# via apps\unikey\configure.ps1; -Export / -Restore back up its settings.
+# with `skoopub unikey`; -Export / -Restore live in the same command.
 # Signs in to Tailscale and runs `gh auth login` only when no GitHub account is
 # stored before cloning skoopub into ~/repos; -SkipGhLogin skips that login.
 # Sets the global git author identity to Keios <git@taquangkhoi.com>.
-# Also applies the repo-managed Zed config from apps\zed via configure.ps1.
-# Also applies the repo-managed Rio config (font size / zoom 16) via apps\rio\configure.ps1.
-# After Tailscale starts, apps/herdr/setup-ssh.ps1 asks which tailnet machine to
+# Also applies the repo-managed Zed config with `skoopub zed`.
+# Also applies the repo-managed Rio config (font size / zoom 16) with `skoopub rio`.
+# After Tailscale starts, `skoopub herdr setup-ssh` asks which tailnet machine to
 # add to Herdr (saved via `herdr machine add` over Tailscale SSH).
-# Also registers Vicinae to start at login via apps\vicinae\enable-autostart.ps1
-# and sets its global shortcut to Ctrl+Space via apps\vicinae\configure.ps1.
-# Deploys ~/.config/whkdrc and starts Komorebi/whkd via apps\komorebi\configure.ps1.
-# Deploys the YASB status bar config and starts YASB via apps\yasb\configure.ps1.
-# Adds `n` for Nushell in PowerShell (profile.ps1) and cmd (apps\nushell\setup.ps1).
+# Also registers Vicinae to start at login with `skoopub vicinae autostart`
+# and sets its global shortcut to Ctrl+Space with `skoopub vicinae configure`.
+# Deploys ~/.config/whkdrc and starts Komorebi/whkd with `skoopub komorebi apply`.
+# Deploys the YASB status bar config and starts YASB with `skoopub yasb deploy`.
+# Adds `n` for Nushell in PowerShell (profile.ps1) and cmd with `skoopub nushell`.
 # Sets the CurrentUser execution policy to RemoteSigned so the profile hook works.
 # Turns on Dark Mode first (core\set-dark-mode.ps1), before Scoop or the network.
 # Creates ~/repos and clones skoopub there when missing (idempotent).
@@ -449,6 +449,18 @@ function Get-SkoopubExe {
     return $null
 }
 
+function Invoke-SkoopNative {
+    # The per-app configure steps are native commands now; without the exe they
+    # are skipped with a note instead of failing the bootstrap.
+    param([string]$What, [string[]]$Arguments = @())
+    if (-not $script:skoopubExe) {
+        Write-Host "  skoopub.exe unavailable - skipping $What" -ForegroundColor Yellow
+        return $false
+    }
+    & $script:skoopubExe @Arguments
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Initialize-SkoopTailscale {
     # Prepare skoopub.exe, then start the service/tray, sign in and tag. Returns
     # whether tagging landed: the restores need the tag to reach acer-ubuntu.
@@ -632,7 +644,6 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) { scoop install git }
 
 # 4a. Get online before cloning: Tailscale sign-in and gh auth (for private
 #     checkouts) come first. Both are idempotent and non-fatal on failure.
-$ghAuth = Join-Path $repo 'apps\github\setup-auth.ps1'
 if (-not (Get-Command tailscale -ErrorAction SilentlyContinue)) {
     $officialCli = @(
         (Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'),
@@ -671,8 +682,8 @@ if (-not $SkipFirefoxRestore) {
 if (-not (Invoke-SkoopRestore -Apps $earlyApps -FailOn $earlyFail -Force $earlyForce)) {
     throw 'Tailscale sign-in / OpenCode/Firefox restore failed.'
 }
-if (Test-Path $ghAuth) {
-    try { & $ghAuth -SkipLogin:$SkipGhLogin }
+if (-not $SkipGhLogin) {
+    try { $null = Invoke-SkoopNative 'GitHub auth' @('gh', 'setup') }
     catch { Write-Host "GitHub auth setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 }
 Ensure-SkoopClone
@@ -695,11 +706,9 @@ $phaseResult = Invoke-SkoopPhases -Scoop 'scoop' `
         if ($phase.Name -ne 'core-terminal') { return }
         Update-SkoopProcessPath
         # Finish Rio and Vicinae before the slower phases start.
-        foreach ($script in @('apps\rio\configure.ps1', 'apps\vicinae\configure.ps1', 'apps\vicinae\enable-autostart.ps1')) {
-            $path = Join-Path $repo $script
-            if (-not (Test-Path $path)) { continue }
-            try { & $path }
-            catch { Write-Host "  $script failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
+        foreach ($nativeArgs in @(@('rio'), @('vicinae', 'configure'), @('vicinae', 'autostart'))) {
+            try { $null = Invoke-SkoopNative ($nativeArgs -join ' ') $nativeArgs }
+            catch { Write-Host "  skoopub $($nativeArgs -join ' ') failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
         }
         # Tailscale is in this phase so the QR/URL sign-in happens before Firefox.
         # Once connected, restore Vicinae, Pear Desktop, Firefox and Atuin from the
@@ -717,11 +726,10 @@ Install-FirefoxPolicies (Join-Path $repo 'apps\firefox\policies.template.json')
 Set-FirefoxDefaultBrowser
 
 # 5a. Configure UniKey without the GUI (Unicode + VNI, Vietnamese on, autostart).
-$unikeyConfig = Join-Path $repo 'apps\unikey\configure.ps1'
-if (Test-Path $unikeyConfig) {
-    try { & $unikeyConfig -Force:$ForceUniKey }
-    catch { Write-Host "UniKey config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+$unikeyArgs = @('unikey')
+if ($ForceUniKey) { $unikeyArgs += '--force' }
+try { $null = Invoke-SkoopNative 'UniKey config' $unikeyArgs }
+catch { Write-Host "UniKey config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 6. Start Tailscale again and retry the OpenCode / Firefox / Atuin restores
 #    (markers make an earlier success a no-op); non-fatal here.
@@ -733,11 +741,8 @@ if (Initialize-SkoopTailscale) {
 }
 
 # 7. Offer a temporary SSH key + Herdr remote setup (interactive).
-$herdrSsh = Join-Path $repo 'apps\herdr\setup-ssh.ps1'
-if (Test-Path $herdrSsh) {
-    try { & $herdrSsh }
-    catch { Write-Host "Herdr SSH setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+try { $null = Invoke-SkoopNative 'Herdr SSH' @('herdr', 'setup-ssh') }
+catch { Write-Host "Herdr SSH setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 8. Default the Rust toolchain to GNU when none is configured yet.
 $scoopRoot = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }
@@ -761,45 +766,33 @@ if (Get-Command rustup -ErrorAction SilentlyContinue) {
 
 # 9. Check (and only if needed) let ShareX own PrtSc: Windows otherwise hands
 #    the key to the Snipping Tool. Re-runs leave an applied fix untouched.
-$sharexFix = Join-Path $repo 'apps\sharex\fix-printscreen.ps1'
-if (Test-Path $sharexFix) {
-    try { & $sharexFix }
-    catch {
-        # Cosmetic fix: never let it abort the bootstrap (z/atuin are already wired).
-        Write-Host "ShareX fix failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
-    }
+try { $null = Invoke-SkoopNative 'ShareX PrtSc fix' @('sharex', 'fix-printscreen') }
+catch {
+    # Cosmetic fix: never let it abort the bootstrap (z/atuin are already wired).
+    Write-Host "ShareX fix failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
 }
 
 # 10. GitHub auth already ran in step 4a, before the skoopub clone.
 
 # 11. Set the git author identity used for commits.
-$gitIdentity = Join-Path $repo 'apps\git\setup-identity.ps1'
-if (Test-Path $gitIdentity) {
-    try { & $gitIdentity }
-    catch { Write-Host "Git identity setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+try { $null = Invoke-SkoopNative 'git identity' @('git') }
+catch { Write-Host "Git identity setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 12. Apply the repo-managed Zed config (settings/keymap/tasks).
-$zedConfig = Join-Path $repo 'apps\zed\configure.ps1'
-if (Test-Path $zedConfig) {
-    try { & $zedConfig }
-    catch { Write-Host "Zed config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+try { $null = Invoke-SkoopNative 'Zed config' @('zed') }
+catch { Write-Host "Zed config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 13. Deploy ~/.config/whkdrc, start/reload Komorebi's hotkey daemon and
-#     auto-hide the Windows taskbar via apps\komorebi\configure.ps1.
-$komorebiConfig = Join-Path $repo 'apps\komorebi\configure.ps1'
-if (Test-Path $komorebiConfig) {
-    try { & $komorebiConfig }
-    catch { Write-Host "Komorebi hotkey setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+#     auto-hide the Windows taskbar with the native commands.
+try {
+    foreach ($nativeArgs in @(@('komorebi', 'apply'), @('komorebi', 'pin'), @('komorebi', 'taskbar-autohide'))) {
+        $null = Invoke-SkoopNative ($nativeArgs -join ' ') $nativeArgs
+    }
+} catch { Write-Host "Komorebi hotkey setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 14. Deploy the repo-managed YASB status bar config and start YASB.
-$yasbConfig = Join-Path $repo 'apps\yasb\configure.ps1'
-if (Test-Path $yasbConfig) {
-    try { & $yasbConfig }
-    catch { Write-Host "YASB config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+try { $null = Invoke-SkoopNative 'YASB config' @('yasb', 'deploy') }
+catch { Write-Host "YASB config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 14b. Clear wallpaper restrictions and set a desktop wallpaper.
 if ($NoWallpaper -or $env:SKOOP_NO_WALLPAPER -eq '1') {
@@ -814,25 +807,16 @@ if ($NoWallpaper -or $env:SKOOP_NO_WALLPAPER -eq '1') {
 }
 
 # 15. Add the `n` Nushell shortcut for PowerShell (profile.ps1) and cmd (AutoRun).
-$nuSetup = Join-Path $repo 'apps\nushell\setup.ps1'
-if (Test-Path $nuSetup) {
-    try { & $nuSetup }
-    catch { Write-Host "Nushell shortcut setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+try { $null = Invoke-SkoopNative 'Nushell shortcut' @('nushell') }
+catch { Write-Host "Nushell shortcut setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 16. Deploy the Starship prompt (config for PowerShell, Clink loader for cmd).
-$starshipConfig = Join-Path $repo 'apps\starship\configure.ps1'
-if (Test-Path $starshipConfig) {
-    try { & $starshipConfig }
-    catch { Write-Host "Starship setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+try { $null = Invoke-SkoopNative 'Starship' @('starship') }
+catch { Write-Host "Starship setup failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 # 16b. Set marimo's permanent display theme to dark, preserving other settings.
-$marimoConfig = Join-Path $repo 'apps\marimo\configure.ps1'
-if (Test-Path $marimoConfig) {
-    try { & $marimoConfig }
-    catch { Write-Host "marimo config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+try { $null = Invoke-SkoopNative 'marimo config' @('marimo') }
+catch { Write-Host "marimo config failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow }
 
 Write-Host "Done. Open a new PowerShell window, then try: z .." -ForegroundColor Green
 Write-Host "git push will use your gh login (no username prompt)." -ForegroundColor Green

@@ -1,9 +1,8 @@
-//! `skoopub nushell`: the cmd.exe `n` doskey launcher from apps/nushell/setup.ps1.
+//! `skoopub nushell`: the cmd.exe `n` doskey launcher from the deleted
+//! apps/nushell/setup.ps1.
 //!
-//! The launcher file and the AutoRun string merge/remove are fully ported and
-//! tested. Reading or writing HKCU\Software\Microsoft\Command Processor\AutoRun
-//! needs Win32 FFI in skoopub-windows, which is not available here yet, so that
-//! step stays in setup.ps1 until the registry helpers land.
+//! The launcher file, the AutoRun string merge/remove and the
+//! HKCU\Software\Microsoft\Command Processor\AutoRun read/write are all native.
 
 use std::env;
 use std::fs;
@@ -11,6 +10,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use skoopub_core::field;
+use skoopub_windows::{
+    command_processor_autorun, delete_command_processor_autorun, set_command_processor_autorun,
+};
 
 const NUSHELL_HELP: &str = "\
 skoopub nushell - give cmd.exe an `n` alias for Nushell
@@ -19,13 +21,8 @@ Usage:
   skoopub nushell [--remove]
   skoopub nushell --help
 
-Writes %LOCALAPPDATA%\\skoop\\nu-autostart.cmd (`doskey n=nu $*`) and computes the
-HKCU Command Processor AutoRun entry, adding the launcher only when it is absent
-and preserving other entries. --remove undoes both.
-
-The launcher file is ported; the registry read/write stays in
-apps/nushell/setup.ps1 until skoopub-windows exposes the registry FFI. Use
-`powershell -File .\\apps\\nushell\\setup.ps1` to apply the AutoRun value.";
+Writes %LOCALAPPDATA%\\skoop\\nu-autostart.cmd (`doskey n=nu $*`) and adds it to
+HKCU Command Processor AutoRun, preserving other entries. --remove undoes both.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     if args.iter().any(|arg| arg == "-h" || arg == "--help") {
@@ -45,6 +42,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
 
     let launcher = launcher_path();
+    let launcher_path_text = launcher.to_string_lossy();
     if remove {
         if launcher.is_file() {
             fs::remove_file(&launcher).map_err(|err| format!("{}: {err}", launcher.display()))?;
@@ -55,7 +53,19 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                 &format!("already absent: {}", launcher.display()),
             );
         }
-        println!("  AutoRun removal stays in apps/nushell/setup.ps1 -Remove (needs registry FFI)");
+        let existing = command_processor_autorun().unwrap_or_default().unwrap_or_default();
+        match autorun_remove(&existing, &launcher_path_text) {
+            Some(kept) => {
+                set_command_processor_autorun(&kept)
+                    .map_err(|err| format!("cannot write AutoRun: {err}"))?;
+                field("nushell", &format!("AutoRun kept: {kept}"));
+            }
+            None => {
+                if delete_command_processor_autorun().is_err() {
+                    field("nushell", "AutoRun could not be deleted (non-fatal)");
+                }
+            }
+        }
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -73,11 +83,15 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             .map_err(|err| format!("{}: {err}", launcher.display()))?;
         field("nushell", &format!("wrote {}", launcher.display()));
     }
-    // Once the FFI lands, read AutoRun, call `autorun_add`, and write it back
-    // only when the value changed (the same check setup.ps1 makes today).
-    println!(
-        "  to finish the cmd.exe AutoRun entry, run apps/nushell/setup.ps1 (needs registry FFI)"
-    );
+    let existing = command_processor_autorun().unwrap_or_default().unwrap_or_default();
+    let updated = autorun_add(&existing, &launcher_path_text);
+    if updated == existing {
+        field("nushell", "AutoRun already includes the launcher");
+    } else {
+        set_command_processor_autorun(&updated)
+            .map_err(|err| format!("cannot write AutoRun: {err}"))?;
+        field("nushell", &format!("AutoRun -> {updated}"));
+    }
     Ok(ExitCode::SUCCESS)
 }
 
