@@ -18,9 +18,8 @@ Every step that has a native command runs `skoopub <command>` when
 fallback for a machine with no exe yet. `Ensure-SkoopubExe` runs before the
 phases, so the steps above it (dark mode, shell, mouse) only go native when a
 previous run already left the exe; the rest use it on every run. The steps with
-no native command (Task Manager policy, activation, Scoop itself, YASB, storage
-selection, the background repo clones, the pin watcher and the taskbar
-auto-hide) stay PowerShell.
+no native command (Task Manager policy, activation, Scoop itself, YASB, the
+background repo clones) stay PowerShell.
 
 `core/bootstrap.ps1` is the older `-File` bootstrap and does not follow this list.
 

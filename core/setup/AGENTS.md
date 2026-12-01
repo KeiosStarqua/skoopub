@@ -7,7 +7,7 @@ The implementation behind `install.ps1`, split by area and dot-sourced in one sc
 ## Ownership
 
 - `console.ps1` - `Write-Step` / `Write-Ok`, Start Menu shortcuts, backup-user cache.
-- `store.ps1` - storage selection and Scoop migration (still PowerShell: `Initialize-SkoopStorage` runs before any exe exists and owns the fresh/partial-migration choice).
+- `store.ps1` - storage selection and Scoop migration: prefers `skoopub storage init` (which returns `storage-mode=` / `storage-env NAME=value` lines the shell applies to itself) and keeps the PowerShell selector as the fallback, where `-SelectStorage` (the interactive picker) always stays.
 - `runtime.ps1` - Scoop executable lookup, PATH refresh, pwsh re-launch, `Ensure-SkoopubExe` and `Get-SkoopubExe`.
 - `menu.ps1` - gum picker and `-Menu`.
 - `herdr.ps1` - Herdr remote (`skoopub herdr setup-ssh`, else `apps/herdr/setup-ssh.ps1`) and Herdr in Rio.

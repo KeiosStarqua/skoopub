@@ -52,16 +52,19 @@ runs it after deploying the styles and reloads once when `yasb_colors.css`
 appears on the first start. `install.ps1` now runs `skoopub yasb deploy` and
 keeps `apps/yasb/configure.ps1` as the no-exe fallback.
 
-### J2. Storage orchestration
+### J2. Storage orchestration — DONE
 
-`skoopub storage select|diagnose|path` exists; `Initialize-ScoopStorage` in
-`core/setup/store.ps1` + `core/storage/select.ps1` still owns: reuse an existing
-Scoop, `-MigrateScoop` / `-PartialMigrate`, passing `-ScoopDir` /
-`-ScoopGlobalDir` to the Scoop installer, `scoop config cache_path`,
-`Copy-ScoopCliToRoot` (seed `apps\scoop` + `scoop.cmd` / `scoop.ps1` / `scoop`
-shims, `kiennq\shim.exe` template), applying the 10 env vars, and the
-non-fatal fallback to Scoop's defaults. Port it as `skoopub storage init` with
-the same flags, then wire it in `install.ps1` before the phases.
+`skoopub storage init [--root <path>] [--scoop-dir <path>] [--scoop-global-dir <path>]
+[--migrate] [--partial-migrate] [--reuse] [--force] [--allow-game-drives]
+[--min-free-gb <n>] [--diagnose]` is the native `Initialize-ScoopStorage`: reuse
+an existing Scoop, `--migrate` (fresh install, old tree untouched) /
+`--partial-migrate`, dir creation, `Copy-ScoopCliToRoot` seeding with the CLI
+path rewrite, `scoop config cache_path`, `storage.json` and the 10 user env
+vars. A child cannot change the parent's environment, so it ends with
+`storage-mode=<fresh|partial|reuse>` and `storage-env NAME=value` lines and
+`core/setup/store.ps1` applies them; the PowerShell selector stays the fallback,
+and `-SelectStorage` (the interactive picker) always takes it. Exit 1 means no
+usable volume and keeps Scoop's default paths.
 
 ### J3. Registered repo clones in the background — DONE
 

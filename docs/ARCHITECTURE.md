@@ -7,7 +7,7 @@ branch. Everything else is dot-sourced from `core/setup/` in this order:
 | File | Holds |
 |---|---|
 | `console.ps1` | `Write-Step` / `Write-Ok`, Scoop Start Menu shortcuts, backup-user cache |
-| `store.ps1` | storage selection and Scoop migration (uses `core/storage/select.ps1`) |
+| `store.ps1` | storage selection and Scoop migration: prefers `skoopub storage init`, keeps `core/storage/select.ps1` for the no-exe / `-SelectStorage` path |
 | `runtime.ps1` | Scoop executable lookup, PATH refresh, the pwsh re-launch |
 | `menu.ps1` | gum picker and the `-Menu` selector |
 | `herdr.ps1` | Herdr remote pairing, starting Herdr inside Rio |

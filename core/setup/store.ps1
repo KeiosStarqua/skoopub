@@ -4,6 +4,40 @@
 
 # --- Storage selection (before logging, downloads and package installs) ------
 function Initialize-SkoopStorage {
+    # The native engine owns the whole decision when it resolves: it stores the
+    # root, seeds the new tree with the old CLI and writes the user env. A child
+    # process cannot change this shell's environment, so it prints
+    # `storage-env NAME=value` lines that are applied here.
+    $nativeExe = Get-SkoopubExe
+    if ($nativeExe -and -not $SelectStorage) {
+        $storageArgs = @('storage', 'init')
+        if ($StorageRoot) { $storageArgs += @('--root', $StorageRoot) }
+        if ($MigrateScoop) { $storageArgs += '--migrate' }
+        if ($PartialMigrate) { $storageArgs += '--partial-migrate' }
+        if ($AllowGameDrives) { $storageArgs += '--allow-game-drives' }
+        if ($MinFreeGB) { $storageArgs += @('--min-free-gb', "$MinFreeGB") }
+        if ($DiagnoseStorage) { $storageArgs += '--diagnose' }
+        $lines = @(& $nativeExe @storageArgs)
+        # PowerShell 5.1 does not throw on a native non-zero exit code.
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host '    storage selection failed - keeping default paths' -ForegroundColor Yellow
+            return
+        }
+        foreach ($line in $lines) {
+            if ($line -like 'storage-mode=*') {
+                $script:SkoopFreshInstall = ($line -eq 'storage-mode=fresh')
+                $script:SkoopPartialMigrate = ($line -eq 'storage-mode=partial')
+            } elseif ($line -like 'storage-env *') {
+                $pair = $line.Substring(12)
+                $at = $pair.IndexOf('=')
+                if ($at -gt 0) { Set-Item -Path "Env:$($pair.Substring(0, $at))" -Value $pair.Substring($at + 1) }
+            } else {
+                Write-Host $line
+            }
+        }
+        return
+    }
+
     $selector = $null
     # $setupRoot, not $PSScriptRoot: inside a dot-sourced helper $PSScriptRoot is
     # core/setup. Same value anyway - the repo root, or the piped cache folder.

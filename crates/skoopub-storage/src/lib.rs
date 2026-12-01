@@ -2,6 +2,7 @@
 //! The behaviour comes from `core/storage/select.ps1` and `core/setup/store.ps1`.
 
 mod config;
+mod init;
 mod selection;
 
 use std::path::PathBuf;
@@ -17,6 +18,10 @@ skoopub storage - choose and persist the Scoop installation drive
 Usage:
   skoopub storage select [--root <path>] [--min-free-gb <n>] [--allow-game-drives]
                          print the chosen root and persist storage.json
+  skoopub storage init  [--root <path>] [--min-free-gb <n>] [--allow-game-drives]
+                         [--migrate | --partial-migrate | --reuse] [--force]
+                         [--scoop-dir <path>] [--scoop-global-dir <path>] [--diagnose]
+                         pick or reuse the root and make the install use it
   skoopub storage diagnose [--min-free-gb <n>] [--allow-game-drives]
                          ranked table of all volumes; changes nothing
   skoopub storage path     print the persisted NAME=value env map
@@ -25,7 +30,16 @@ Usage:
 Defaults: --min-free-gb 30. Only fixed NTFS, healthy, online and writable
 volumes qualify; game-labelled volumes are excluded unless allowed. A volume
 off the system disk or named `userdisk` scores higher. The choice is cached in
-%LOCALAPPDATA%\\skoop\\storage.json so the disk never changes mid-install.";
+%LOCALAPPDATA%\\skoop\\storage.json so the disk never changes mid-install.
+
+`init` reuses an existing Scoop (no --migrate/--partial-migrate), starts a fresh
+install at the new root with --migrate (the old tree is left untouched), or
+keeps the old root usable and sends only missing apps to the new one with
+--partial-migrate. --reuse cancels a migration stored in storage.json, --force
+re-scores instead of trusting the stored root. It never deletes or moves an
+existing Scoop tree. Its last lines are `storage-mode=<fresh|partial|reuse>`
+and one `storage-env NAME=value` per variable for the caller to apply to its
+own process.";
 
 /// `0` ok, `1` a check failed (no usable volume, bad config), `2` bad usage
 /// (returned as `Err` and turned into exit 2 by `skoopub-cli`).
@@ -36,6 +50,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("select") => select(&args[1..]),
+        Some("init") => init::run_init(&args[1..]),
         Some("diagnose") => diagnose(&args[1..]),
         Some("path") => path(&args[1..]),
         Some(other) => Err(format!(
@@ -141,6 +156,19 @@ fn diagnose(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     let options = parse_options(args, false)?;
+    diagnose_table(options.min_free_gb, options.allow_game_drives)
+}
+
+/// The ranked report behind `storage diagnose` and `storage init --diagnose`.
+pub(crate) fn diagnose_table(
+    min_free_gb: u64,
+    allow_game_drives: bool,
+) -> Result<ExitCode, String> {
+    let options = Options {
+        min_free_gb,
+        allow_game_drives,
+        root: None,
+    };
     let volumes = discover();
     if volumes.is_empty() {
         println!("no volumes found (volume discovery runs on Windows only)");
@@ -256,9 +284,15 @@ mod tests {
             run(&["select".into(), "--help".into()]).unwrap(),
             ExitCode::SUCCESS
         );
+        assert_eq!(
+            run(&["init".into(), "--help".into()]).unwrap(),
+            ExitCode::SUCCESS
+        );
         assert!(run(&["nope".into()]).is_err());
         assert!(run(&["select".into(), "--root".into()]).is_err());
         assert!(run(&["diagnose".into(), "--root".into(), "D:\\".into()]).is_err());
+        assert!(run(&["init".into(), "--root".into()]).is_err());
+        assert!(run(&["init".into(), "--nope".into()]).is_err());
     }
 
     #[test]
