@@ -117,12 +117,13 @@ drop duplicate shortcuts, verify the policy extensions) is not native. A
 `skoopub-firefox/src/reinstall.rs` exists **uncommitted from another session** -
 check that session first, finish/verify it, then wire the command.
 
-### J9. Register repos and environment notes
+### J9. Register repos and environment notes — register DONE
 
-`core/register-repos.ps1` should become `skoopub repos register` (the merge
-rules, `.bak`, `-DryRun`, `-ScanRoot` already exist in the crate's `scan`;
-verify parity first). `core/collect-environment-notes.ps1` has no equivalent:
-either `skoopub doctor notes` or delete it if nothing calls it.
+`core/register-repos.ps1` now runs `skoopub repos scan` (same merge rules, `.bak`,
+`--dry-run`, `--scan-root`) when an exe resolves, keeping the PowerShell body as
+the fallback. `core/collect-environment-notes.ps1` still has no equivalent:
+nothing in the installer calls it, so it can become `skoopub doctor notes` or be
+deleted once decided.
 
 ### J10. Install engine (the big one) — `scoop plan` DONE, the rest open
 

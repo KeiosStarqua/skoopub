@@ -32,6 +32,23 @@ if (-not $Manifest) {
     $Manifest = Join-Path (Split-Path -Parent $scriptDir) 'manifests\repos.json'
 }
 
+# Prefer the native engine: `repos scan` is the same merge, .bak and dry-run in
+# Rust. Fall back to the PowerShell body below when no exe resolves.
+$skoopubExe = $null
+$command = Get-Command skoopub -ErrorAction SilentlyContinue
+if ($command) { $skoopubExe = $command.Source }
+elseif ($env:LOCALAPPDATA) {
+    $cache = Join-Path $env:LOCALAPPDATA 'skoopub\bin\skoopub.exe'
+    if (Test-Path -LiteralPath $cache) { $skoopubExe = $cache }
+}
+if ($skoopubExe) {
+    $nativeArgs = @('repos', 'scan', '--scan-root', $ScanRoot, '--manifest', $Manifest)
+    if ($DryRun) { $nativeArgs += '--dry-run' }
+    if ($NoBackup) { $nativeArgs += '--no-backup' }
+    & $skoopubExe @nativeArgs
+    return
+}
+
 function Invoke-Git {
     param([string] $RepoPath, [string[]] $Arguments)
     $quoted = (@($Arguments) | ForEach-Object { '"' + $_ + '"' }) -join ' '
