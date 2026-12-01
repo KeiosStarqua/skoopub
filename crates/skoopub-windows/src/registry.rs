@@ -11,6 +11,7 @@ pub const HKEY_LOCAL_MACHINE: HKEY = 0x8000_0002usize as HKEY;
 const KEY_READ: u32 = 0x0002_0019;
 const KEY_WRITE: u32 = 0x0002_0006;
 const REG_SZ: u32 = 1;
+const REG_EXPAND_SZ: u32 = 2;
 const REG_BINARY: u32 = 3;
 const REG_DWORD: u32 = 4;
 const ERROR_SUCCESS: i32 = 0;
@@ -190,6 +191,16 @@ impl RegKey {
     }
 
     pub fn set_string(&self, name: &str, value: &str) -> Result<(), String> {
+        self.set_text(name, value, REG_SZ)
+    }
+
+    /// `REG_EXPAND_SZ`, for a value that may hold `%USERPROFILE%`-style entries
+    /// (the user PATH): writing it as `REG_SZ` would leave those unexpanded.
+    pub fn set_expand_string(&self, name: &str, value: &str) -> Result<(), String> {
+        self.set_text(name, value, REG_EXPAND_SZ)
+    }
+
+    fn set_text(&self, name: &str, value: &str, kind: u32) -> Result<(), String> {
         #[cfg(windows)]
         {
             let name_w = wide(name);
@@ -203,7 +214,7 @@ impl RegKey {
                     self.0,
                     name_w.as_ptr(),
                     0,
-                    REG_SZ,
+                    kind,
                     data.as_ptr(),
                     data.len() as u32,
                 )
@@ -216,7 +227,7 @@ impl RegKey {
         }
         #[cfg(not(windows))]
         {
-            let _ = (name, value);
+            let _ = (name, value, kind);
             Err("registry access is Windows only".to_string())
         }
     }
@@ -519,6 +530,20 @@ pub fn reg_get_binary(path: &str, name: &str) -> Result<Option<Vec<u8>>, String>
     #[cfg(not(windows))]
     {
         let _ = (path, name);
+        Err("registry access is Windows only".to_string())
+    }
+}
+
+pub fn reg_set_expand_string(path: &str, name: &str, value: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        RegKey::open(hive, sub, true)?.set_expand_string(name, value)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, name, value);
         Err("registry access is Windows only".to_string())
     }
 }

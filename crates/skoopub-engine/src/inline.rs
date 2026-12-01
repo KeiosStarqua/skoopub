@@ -18,7 +18,8 @@ use skoopub_core::{find_program, path_dirs, scoop_roots};
 use skoopub_windows::licensing;
 use skoopub_windows::processes_named;
 use skoopub_windows::registry::{
-    command_processor_autorun, reg_set_dword, set_command_processor_autorun,
+    command_processor_autorun, reg_get_string, reg_set_dword, reg_set_expand_string,
+    set_command_processor_autorun,
 };
 use skoopub_windows::system::is_elevated;
 use skoopub_windows::volumes::{logical_volumes, VolumeInfo};
@@ -355,7 +356,59 @@ fn shim_path() -> Result<String, String> {
     entries.extend(path_dirs());
     let joined = env::join_paths(entries).map_err(|err| format!("bad PATH: {err}"))?;
     env::set_var("PATH", joined);
-    Ok(format!("shims: {}", shims.display()))
+    let mut detail = format!("shims: {}", shims.display());
+    match cli_on_path() {
+        Ok(line) => detail.push_str(&format!("; {line}")),
+        Err(err) => detail.push_str(&format!("; skoopub on PATH failed (non-fatal): {err}")),
+    }
+    Ok(detail)
+}
+
+/// `skoopub` itself: the exe lives in `%LOCALAPPDATA%\skoopub\bin`, which is not
+/// on PATH until we put it there, so a plain `skoopub ...` works in a new shell.
+fn cli_on_path() -> Result<String, String> {
+    let Some(bin) = env::var_os("LOCALAPPDATA")
+        .map(|dir| PathBuf::from(dir).join("skoopub").join("bin"))
+    else {
+        return Ok("LOCALAPPDATA is not set - skoopub is not on PATH".to_string());
+    };
+    let dir = bin.display().to_string();
+    if !bin.join("skoopub.exe").is_file() {
+        return Ok(format!("{dir} has no skoopub.exe - PATH left alone"));
+    }
+    if !path_dirs().iter().any(|entry| entry == &bin) {
+        let mut entries = vec![bin.clone()];
+        entries.extend(path_dirs());
+        let joined = env::join_paths(entries).map_err(|err| format!("bad PATH: {err}"))?;
+        env::set_var("PATH", joined);
+    }
+    const KEY: &str = "HKCU\\Environment";
+    let current = reg_get_string(KEY, "Path").unwrap_or_default();
+    match path_with_entry(&current, &dir) {
+        Some(next) => {
+            reg_set_expand_string(KEY, "Path", &next)?;
+            let _ = skoopub_windows::system::broadcast_setting_change("Environment");
+            Ok(format!("added {dir} to the user PATH"))
+        }
+        None => Ok(format!("skoopub is already on PATH ({dir})")),
+    }
+}
+
+/// Append `dir` to a `;`-separated PATH value unless an entry already names it.
+/// `None` means the value is unchanged.
+fn path_with_entry(current: &str, dir: &str) -> Option<String> {
+    if current
+        .split(';')
+        .any(|entry| entry.trim().eq_ignore_ascii_case(dir))
+    {
+        return None;
+    }
+    let mut next = current.trim_end_matches(';').to_string();
+    if !next.is_empty() {
+        next.push(';');
+    }
+    next.push_str(dir);
+    Some(next)
 }
 
 fn backup_user_cache(ctx: &Ctx) -> Result<String, String> {
@@ -788,5 +841,25 @@ mod tests {
             is_userdisk: false,
         };
         assert_eq!(volume_label(&volume), "D:\\  (data)  64 GB free");
+    }
+
+    #[test]
+    fn a_path_entry_is_added_once_and_never_duplicated() {
+        assert_eq!(
+            path_with_entry("C:\\a;C:\\b", "C:\\skoopub"),
+            Some("C:\\a;C:\\b;C:\\skoopub".to_string())
+        );
+        // A trailing separator does not become an empty entry.
+        assert_eq!(
+            path_with_entry("C:\\a;", "C:\\skoopub"),
+            Some("C:\\a;C:\\skoopub".to_string())
+        );
+        // Windows paths are case-insensitive, so an existing entry is left alone.
+        assert_eq!(path_with_entry("c:\\skoopub", "C:\\skoopub"), None);
+        assert_eq!(path_with_entry("C:\\a; C:\\skoopub ", "C:\\skoopub"), None);
+        assert_eq!(
+            path_with_entry("", "C:\\skoopub"),
+            Some("C:\\skoopub".to_string())
+        );
     }
 }

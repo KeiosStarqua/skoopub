@@ -59,6 +59,8 @@ Piped runs use `SKOOP_HERDR_PEER` / `SKOOP_HERDR_USER`. Use `-SkipHerdrConnect` 
 
 Every run writes `%LOCALAPPDATA%\skoop\install-<timestamp>.log`. Override with `-LogPath` / `SKOOP_LOG_PATH`, opt out with `-NoLog` / `SKOOP_NO_LOG=1`. Logs can contain login URLs/QRs; treat them as private.
 
+The install adds `%LOCALAPPDATA%\skoopub\bin` to your user `PATH` (as `REG_EXPAND_SZ`, once), so after the first run a new shell can call `skoopub doctor`, `skoopub tui`, `skoopub desktop status` and the rest without a path.
+
 ## Updating later
 
 Re-run `.\install.ps1`. Every finished step is recorded in `%LOCALAPPDATA%\skoop\state.json`, so a re-run only does what is left: a finished phase is not imported at all and a finished setup step (dark mode, shell policy/hook, mouse DPI, storage root, config deploys) is skipped with `N step(s) already done`. `-ForceInstall` re-installs existing packages, and `skoopub state clear` wipes the checkpoints so the next run redoes everything. Restores run once per machine; the force/skip switches are in [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
