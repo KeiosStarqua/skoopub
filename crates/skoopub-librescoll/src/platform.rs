@@ -30,7 +30,7 @@ pub(crate) fn create_startup_shortcut(
     working_dir: &Path,
     description: &str,
 ) -> Result<PathBuf, String> {
-    skoopub_windows::create_startup_shortcut(name, target, working_dir, description)
+    skoopub_windows::create_startup_shortcut(name, target, "", working_dir, description)
 }
 
 #[cfg(not(windows))]

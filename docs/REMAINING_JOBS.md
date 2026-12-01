@@ -101,13 +101,18 @@ inspection, `inspect|stack|filters|integrity|events|report`) is PowerShell only.
 Port it as `skoopub mouse-setup driver <sub>` (it may stay PowerShell-only for
 the WMI/CIM queries, but the wrapper should be native) and keep it read-only.
 
-### J7. Komorebi pin watcher and taskbar auto-hide — taskbar DONE
+### J7. Komorebi pin watcher and taskbar auto-hide — DONE
 
-`skoopub komorebi taskbar-autohide [--disable] [--no-restart]` sets
-`StuckRects3\Settings` byte 8 (`0x03` / `0x02`) and restarts Explorer only when
-the state changed; `flow.ps1` runs it and passes `-NoTaskbarAutohide` to the
-script. The pin watcher (`apps/komorebi/pin-terminal-layout.ps1`) still polls
-`komorebic state` and reorders the Terminal columns from PowerShell.
+`skoopub komorebi taskbar-autohide [--disable] [--no-restart]` sets byte 8 of
+`StuckRects3\Settings` (`0x03` / `0x02`) and restarts Explorer only when the state
+changed. `skoopub komorebi pin [--once | --watch] [--stop] [--interval-ms <ms>]`
+ports `pin-terminal-layout.ps1`: `crates/skoopub-komorebi/src/json.rs` is a
+just-enough reader for `komorebic state` and `pin.rs` keeps Rio left / Firefox
+right in the Terminal workspace with `komorebic eager-focus` + up to eight
+`move left`, gives the saved foreground window back, records the watcher pid in
+`%TEMP%\skoop-komorebi-pin.pid` for `--stop`, and arms the `Skoop Komorebi Pin`
+Startup shortcut. `flow.ps1` runs `apply` + `pin` + `taskbar-autohide` when the
+exe resolves and keeps `apps/komorebi/configure.ps1` as the no-exe fallback.
 
 ### J8. Firefox reinstall
 

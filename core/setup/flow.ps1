@@ -679,20 +679,15 @@ if ($skoopubExe -or (Test-Path $komorebiConfig))
     try
     {
         if ($skoopubExe)
-        { & $skoopubExe komorebi apply 
-        }
-        # The Rio/Firefox pin watcher stays in the PowerShell script; it is
-        # idempotent. The native taskbar step replaces set-taskbar-autohide.ps1,
-        # so skip that half of the script when the exe resolves.
-        if (Test-Path $komorebiConfig)
         {
-            if ($skoopubExe)
-            { & $komorebiConfig -NoTaskbarAutohide }
-            else
-            { & $komorebiConfig }
-        }
-        if ($skoopubExe -and -not $NoTaskbarAutohide)
-        { & $skoopubExe komorebi taskbar-autohide }
+            & $skoopubExe komorebi apply
+            # pin starts the Rio/Firefox watcher and arms its Startup shortcut;
+            # taskbar-autohide replaces set-taskbar-autohide.ps1.
+            & $skoopubExe komorebi pin
+            if (-not $NoTaskbarAutohide)
+            { & $skoopubExe komorebi taskbar-autohide }
+        } elseif (Test-Path $komorebiConfig)
+        { & $komorebiConfig }
     } catch
     {
         # Cosmetic/convenience step: never let it abort the bootstrap.

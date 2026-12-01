@@ -43,6 +43,8 @@ extern "system" {
         result: *mut usize,
     ) -> usize;
     fn SystemParametersInfoW(action: u32, param: u32, value: *const u16, flags: u32) -> i32;
+    fn GetForegroundWindow() -> *mut c_void;
+    fn SetForegroundWindow(window: *mut c_void) -> i32;
 }
 
 #[cfg(windows)]
@@ -152,3 +154,23 @@ pub fn set_desktop_wallpaper(path: &str) -> Result<(), String> {
 pub fn set_desktop_wallpaper(_path: &str) -> Result<(), String> {
     Ok(())
 }
+
+/// The foreground window handle, or 0. Commands that steal focus (the Komorebi
+/// column reorder) save it here and give it back afterwards.
+#[cfg(windows)]
+pub fn foreground_window() -> isize {
+    unsafe { GetForegroundWindow() as isize }
+}
+
+#[cfg(not(windows))]
+pub fn foreground_window() -> isize {
+    0
+}
+
+#[cfg(windows)]
+pub fn set_foreground_window(window: isize) {
+    unsafe { SetForegroundWindow(window as *mut c_void) };
+}
+
+#[cfg(not(windows))]
+pub fn set_foreground_window(_window: isize) {}

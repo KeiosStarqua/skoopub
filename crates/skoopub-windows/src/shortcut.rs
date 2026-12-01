@@ -239,11 +239,12 @@ pub fn shortcut_target(_path: &Path) -> Option<String> {
 }
 
 /// Create `<Startup>\<name>.lnk`. This is the form both portable-app installers
-/// use; they do not need to choose a window style or arguments.
+/// use; they do not need to choose a window style.
 #[cfg(windows)]
 pub fn create_startup_shortcut(
     name: &str,
     target: &Path,
+    args: &str,
     working_dir: &Path,
     description: &str,
 ) -> Result<std::path::PathBuf, String> {
@@ -257,7 +258,7 @@ pub fn create_startup_shortcut(
         .join("Startup");
     std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
     let path = folder.join(format!("{name}.lnk"));
-    create_shortcut(&path, target, "", working_dir, description, 7)?;
+    create_shortcut(&path, target, args, working_dir, description, 7)?;
     Ok(path)
 }
 
@@ -265,6 +266,7 @@ pub fn create_startup_shortcut(
 pub fn create_startup_shortcut(
     _name: &str,
     _target: &Path,
+    _args: &str,
     _working_dir: &Path,
     _description: &str,
 ) -> Result<std::path::PathBuf, String> {

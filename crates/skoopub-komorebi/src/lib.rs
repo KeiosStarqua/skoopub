@@ -9,6 +9,12 @@
 //!
 //! A start is verified with `komorebic state`, never with the process list: the
 //! process exists while its socket is dead, and a second instance exits at once.
+//!
+//! `skoopub komorebi pin` is the Rio-left/Firefox-right column watcher (see
+//! `pin.rs`), `taskbar-autohide` the stock taskbar byte.
+
+mod json;
+mod pin;
 
 use std::env;
 use std::fs;
@@ -33,6 +39,7 @@ skoopub komorebi - deploy the tiling config and arrange the open windows
 Usage:
   skoopub komorebi apply [--dir <config>] [--no-backup] [--no-start] [--restart]
   skoopub komorebi taskbar-autohide [--disable] [--no-restart]
+  skoopub komorebi pin [--once | --watch] [--stop] [--interval-ms <ms>]
   skoopub komorebi --help
 
 apply writes ~/.config/whkdrc and ~/.config/komorebi.json from apps/komorebi
@@ -50,7 +57,13 @@ A start counts only when `komorebic state` answers: the process list lies for a
 second instance and for a daemon whose socket is dead (that one is restarted).
 When it does not come up apply exits 1 and names the command to debug it.
 
-The Rio/Firefox column watcher stays in apps/komorebi/pin-terminal-layout.ps1.";
+pin keeps the Terminal workspace with Rio on the left and Firefox on the right.
+Komorebi orders columns by window creation and komorebi.json cannot express an
+order, so the watcher polls `komorebic state` and moves Rio back left. `pin`
+alone starts that watcher detached (log in %TEMP%\\skoop-komorebi-pin.log) and
+arms the \"Skoop Komorebi Pin\" Startup shortcut; --watch is what the watcher and
+the shortcut run, --once arranges the columns now and exits, --stop stops the
+recorded watcher. The pin-terminal-layout.ps1 script stays the no-exe fallback.";
 
 const TASKBAR_KEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3";
 
@@ -58,6 +71,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("apply") => apply(&args[1..]),
         Some("taskbar-autohide") => taskbar_autohide(&args[1..]),
+        Some("pin") => pin::run(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{KOMOREBI_HELP}");
             Ok(ExitCode::SUCCESS)
