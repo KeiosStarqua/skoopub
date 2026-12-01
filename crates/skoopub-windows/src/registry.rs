@@ -464,6 +464,45 @@ pub fn reg_set_dword(path: &str, name: &str, value: u32) -> Result<(), String> {
     }
 }
 
+pub fn reg_set_string(path: &str, name: &str, value: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        RegKey::open(hive, sub, true)?.set_string(name, value)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, name, value);
+        Err("registry access is Windows only".to_string())
+    }
+}
+
+pub fn reg_get_binary(path: &str, name: &str) -> Result<Option<Vec<u8>>, String> {
+    #[cfg(windows)]
+    {
+        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        RegKey::open(hive, sub, false)?.binary(name)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, name);
+        Err("registry access is Windows only".to_string())
+    }
+}
+
+pub fn reg_set_binary(path: &str, name: &str, value: &[u8]) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let (hive, sub) = parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        RegKey::open(hive, sub, true)?.set_binary(name, value)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, name, value);
+        Err("registry access is Windows only".to_string())
+    }
+}
+
 pub fn reg_dword_values(path: &str) -> Result<Vec<(String, u32)>, String> {
     #[cfg(windows)]
     {
@@ -504,6 +543,51 @@ pub fn reg_dword_values(path: &str) -> Result<Vec<(String, u32)>, String> {
     {
         let _ = path;
         Err("registry access is Windows only".to_string())
+    }
+}
+
+/// Every value name under `path` (e.g. the installed font families, whose
+/// value names are `Family (TrueType)`). Order is registry order.
+pub fn reg_value_names(path: &str) -> Vec<String> {
+    #[cfg(windows)]
+    {
+        let Some((hive, sub)) = parse_reg_path(path) else {
+            return Vec::new();
+        };
+        let Ok(key) = RegKey::open(hive, sub, false) else {
+            return Vec::new();
+        };
+        let mut names = Vec::new();
+        let mut index = 0u32;
+        loop {
+            let mut name = [0u16; 256];
+            let mut name_len = name.len() as u32;
+            let status = unsafe {
+                RegEnumValueW(
+                    key.0,
+                    index,
+                    name.as_mut_ptr(),
+                    &mut name_len,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            if status != ERROR_SUCCESS {
+                break;
+            }
+            if name_len > 0 {
+                names.push(units_to_string(&name[..name_len as usize]));
+            }
+            index += 1;
+        }
+        names
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Vec::new()
     }
 }
 

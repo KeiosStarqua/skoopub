@@ -681,11 +681,18 @@ if ($skoopubExe -or (Test-Path $komorebiConfig))
         if ($skoopubExe)
         { & $skoopubExe komorebi apply 
         }
-        # The Rio/Firefox pin watcher and the taskbar auto-hide stay in the
-        # PowerShell script; it is idempotent, so it only adds those two.
+        # The Rio/Firefox pin watcher stays in the PowerShell script; it is
+        # idempotent. The native taskbar step replaces set-taskbar-autohide.ps1,
+        # so skip that half of the script when the exe resolves.
         if (Test-Path $komorebiConfig)
-        { & $komorebiConfig 
+        {
+            if ($skoopubExe)
+            { & $komorebiConfig -NoTaskbarAutohide }
+            else
+            { & $komorebiConfig }
         }
+        if ($skoopubExe -and -not $NoTaskbarAutohide)
+        { & $skoopubExe komorebi taskbar-autohide }
     } catch
     {
         # Cosmetic/convenience step: never let it abort the bootstrap.
@@ -697,14 +704,21 @@ if ($skoopubExe -or (Test-Path $komorebiConfig))
 }
 
 # --- 17. Apply the repo-managed YASB status bar config ------------------------
-# configure.ps1 also calls setup-wallpapers.ps1 (shallow clone + YASB_WALLPAPER_DIR),
-# which is non-fatal, so an offline run still ends with a working bar.
-if (Test-Path $yasbConfig)
+# skoopub yasb deploy also starts setup-wallpapers (or its native background
+# clone), which is non-fatal, so an offline run still ends with a working bar.
+if ($skoopubExe -or (Test-Path $yasbConfig))
 {
     Write-Step 'Deploying the YASB status bar and starting it'
     try
     {
-        if ($NoWallpapers)
+        if ($skoopubExe)
+        {
+            # deploy deploys the theme, installs the fonts it names and starts
+            # the wallpaper clone in the background.
+            $yasbArgs = @('yasb', 'deploy')
+            if ($NoWallpapers) { $yasbArgs += '--no-wallpapers' }
+            & $skoopubExe @yasbArgs
+        } elseif ($NoWallpapers)
         { & $yasbConfig -NoWallpapers 
         } else
         { & $yasbConfig 

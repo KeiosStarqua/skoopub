@@ -6,6 +6,9 @@ use std::process::{Command, ExitCode};
 
 use skoopub_core::{field, find_program, path_dirs, scoop_roots};
 
+mod json;
+mod plan;
+
 const SCOOP_HELP: &str = "\
 skoopub scoop - Scoop state without parsing `scoop list` (locale-independent)
 
@@ -14,6 +17,7 @@ Usage:
   skoopub scoop broken               apps Scoop calls \"isn't installed correctly\"
   skoopub scoop repair [--dry-run]   install those apps again
   skoopub scoop detect               the active Scoop root and shim
+  skoopub scoop plan [--manifest <f>] [--phases <f>]   validate + print the phase plan
   skoopub scoop install <app> [--dry-run]   install one app (name or name@version)
   skoopub scoop invoke <app> [args...]      run an installed app from its Scoop root
   skoopub scoop --help
@@ -22,7 +26,9 @@ An app counts as installed when Scoop's `current` link exists, or when a shim
 sits next to a version folder with content. broken means the version folder is
 there and `current` is not: the state a stopped run leaves behind, which Scoop
 purges before a fresh install. repair runs `scoop install` for each one, so a
-killed install costs one install, not a reinstall on every later run.";
+killed install costs one install, not a reinstall on every later run. plan
+checks scoop.json + phases.json (unknown/duplicated/unassigned app, unknown
+bucket, malformed winget id) and prints the ordered phases.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
@@ -44,6 +50,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::from(1))
         }
         Some("repair") => repair(&args[1..]),
+        Some("plan") => plan::run(&args[1..]),
         Some("detect") if args.len() == 1 => {
             match detect() {
                 Some(provider) => {

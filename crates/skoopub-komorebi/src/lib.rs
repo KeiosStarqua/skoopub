@@ -18,7 +18,10 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs, scoop_roots};
-use skoopub_windows::{local_stamp, processes_named, spawn_detached_silent, terminate};
+use skoopub_windows::{
+    local_stamp, processes_named, reg_get_binary, reg_set_binary, spawn_detached_silent,
+    terminate,
+};
 
 /// The repo's config files, so a piped install needs no checkout on disk.
 const WHKDRC: &[u8] = include_bytes!("../../../apps/komorebi/whkdrc");
@@ -29,6 +32,7 @@ skoopub komorebi - deploy the tiling config and arrange the open windows
 
 Usage:
   skoopub komorebi apply [--dir <config>] [--no-backup] [--no-start] [--restart]
+  skoopub komorebi taskbar-autohide [--disable] [--no-restart]
   skoopub komorebi --help
 
 apply writes ~/.config/whkdrc and ~/.config/komorebi.json from apps/komorebi
@@ -38,16 +42,22 @@ then runs `komorebic enforce-workspace-rules` so already-open windows move into
 the workspaces the rules assign them. whkd is started, and restarted when the
 hotkeys changed or --restart is given.
 
+taskbar-autohide sets byte 8 of StuckRects3\\Settings to 0x03 (auto-hide) or,
+with --disable, back to 0x02 (always-on-top). It writes and restarts Explorer
+only when the state actually changes; --no-restart defers the restart.
+
 A start counts only when `komorebic state` answers: the process list lies for a
 second instance and for a daemon whose socket is dead (that one is restarted).
 When it does not come up apply exits 1 and names the command to debug it.
 
-The Rio/Firefox column watcher and the taskbar auto-hide stay in
-apps/komorebi/configure.ps1 and set-taskbar-autohide.ps1.";
+The Rio/Firefox column watcher stays in apps/komorebi/pin-terminal-layout.ps1.";
+
+const TASKBAR_KEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("apply") => apply(&args[1..]),
+        Some("taskbar-autohide") => taskbar_autohide(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{KOMOREBI_HELP}");
             Ok(ExitCode::SUCCESS)
@@ -286,6 +296,83 @@ fn config_dir() -> PathBuf {
     }
 }
 
+/// The new `Settings` bytes when byte 8 has to change, or `None` when the
+/// layout is unexpected or already at `desired`.
+pub fn taskbar_settings(settings: &[u8], desired: u8) -> Option<Vec<u8>> {
+    if settings.len() <= 8 || settings[8] == desired {
+        return None;
+    }
+    let mut updated = settings.to_vec();
+    updated[8] = desired;
+    Some(updated)
+}
+
+fn taskbar_autohide(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        println!("{KOMOREBI_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut disable = false;
+    let mut no_restart = false;
+    for arg in args {
+        match arg.as_str() {
+            "--disable" => disable = true,
+            "--no-restart" => no_restart = true,
+            other => {
+                return Err(format!(
+                    "unknown argument `{other}` for `skoopub komorebi taskbar-autohide` (try `skoopub komorebi --help`)"
+                ))
+            }
+        }
+    }
+    let desired = if disable { 0x02 } else { 0x03 };
+    let Some(settings) = reg_get_binary(TASKBAR_KEY, "Settings").ok().flatten() else {
+        println!("  taskbar: StuckRects3\\Settings not found - skipping");
+        return Ok(ExitCode::SUCCESS);
+    };
+    let Some(updated) = taskbar_settings(&settings, desired) else {
+        if settings.len() <= 8 {
+            println!("  taskbar: unexpected StuckRects3 Settings layout - not changing it");
+        } else if disable {
+            println!("  taskbar: already always-on-top");
+        } else {
+            println!("  taskbar: already set to auto-hide");
+        }
+        return Ok(ExitCode::SUCCESS);
+    };
+    reg_set_binary(TASKBAR_KEY, "Settings", &updated)
+        .map_err(|err| format!("could not write the taskbar setting: {err}"))?;
+    if disable {
+        println!("  taskbar: auto-hide disabled (always-on-top restored)");
+    } else {
+        println!("  taskbar: set to auto-hide");
+    }
+    if no_restart {
+        println!("  taskbar: Explorer not restarted (--no-restart); applies at next sign-in");
+        return Ok(ExitCode::SUCCESS);
+    }
+    restart_explorer();
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Explorer reads the value at startup, so restart it to apply the change.
+fn restart_explorer() {
+    println!("  taskbar: restarting Explorer");
+    for process in processes_named("explorer.exe") {
+        terminate(process.pid);
+    }
+    sleep(Duration::from_secs(2));
+    if processes_named("explorer.exe").is_empty() {
+        Command::new("explorer.exe").spawn().ok();
+        sleep(Duration::from_secs(2));
+    }
+    if processes_named("explorer.exe").is_empty() {
+        println!("  taskbar: Explorer did not come back - sign out/in to apply the setting");
+    } else {
+        println!("  taskbar: Explorer restarted; the setting is active");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,5 +425,16 @@ mod tests {
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
 
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn taskbar_settings_only_changes_byte_eight_when_needed() {
+        let mut bytes = vec![0u8; 12];
+        bytes[8] = 0x02;
+        let updated = taskbar_settings(&bytes, 0x03).unwrap();
+        assert_eq!(updated[8], 0x03);
+        assert_eq!(&updated[..8], &bytes[..8]);
+        assert_eq!(taskbar_settings(&updated, 0x03), None);
+        assert_eq!(taskbar_settings(&bytes[..8], 0x03), None);
     }
 }

@@ -11,9 +11,10 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs};
-use skoopub_windows::local_stamp;
+use skoopub_windows::{local_stamp, process_alive, spawn_detached};
 
 use json::{parse_json, quote, Json};
 
@@ -22,7 +23,8 @@ skoopub repos - register and clone the checkouts in ~/repos
 
 Usage:
   skoopub repos scan [--scan-root <dir>] [--manifest <file>] [--dry-run] [--no-backup]
-  skoopub repos clone [--manifest <file>] [--repos-dir <dir>] [--dry-run]
+  skoopub repos clone [--manifest <file>] [--repos-dir <dir>] [--dry-run] [--background]
+  skoopub repos clone --report
   skoopub repos --help
 
 scan reads each checkout's origin and branch with git and merges them into
@@ -30,8 +32,10 @@ manifests/repos.json, preserving entries that are not on this machine. A repo
 without an origin is registered with an empty url and skipped by the installer.
 A changed manifest gets a timestamped .bak unless --no-backup is passed. clone
 runs `git clone -b <branch> <url> ~/repos/<name>` for every cloneable entry,
-skipping existing checkouts and occupied non-git directories. The default
-manifest is $SKOOP_REPO/manifests/repos.json or ./manifests/repos.json.";
+skipping existing checkouts and occupied non-git directories. --background starts
+each clone detached, logs to %LOCALAPPDATA%\\skoop\\repo-clone-<name>.log and
+returns at once; --report waits for those jobs and prints the outcome. The
+default manifest is $SKOOP_REPO/manifests/repos.json or ./manifests/repos.json.";
 
 const DEFAULT_COMMENT: &str = "Repos registered by core/register-repos.ps1. install.ps1 clones any missing checkout into ~/repos; entries without a url are skipped by the installer.";
 const LOCAL_ONLY_NOTE: &str = "Local-only checkout (no origin); skipped by the installer.";
@@ -232,6 +236,79 @@ pub fn clone_args(repo: &Repo, repos_dir: &Path) -> Option<Vec<String>> {
     Some(args)
 }
 
+/// A clone started with `--background`, remembered so a later `--report`
+/// (called near the end of the install) can print whether it finished.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloneJob {
+    pub name: String,
+    pub target: PathBuf,
+    pub log: PathBuf,
+    pub pid: u32,
+}
+
+/// `%LOCALAPPDATA%\skoop\repo-clone-<name>.log`, the path the PowerShell
+/// installer also used.
+pub fn job_log_path(local_app_data: &Path, name: &str) -> PathBuf {
+    local_app_data.join("skoop").join(format!("repo-clone-{name}.log"))
+}
+
+pub fn jobs_record_path(local_app_data: &Path) -> PathBuf {
+    local_app_data.join("skoop").join("repo-clone-jobs.json")
+}
+
+pub fn render_jobs(jobs: &[CloneJob]) -> String {
+    let mut out = String::from("{\"jobs\":[");
+    for (index, job) in jobs.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(&format!(
+            "{{\"name\":{},\"target\":{},\"log\":{},\"pid\":\"{}\"}}",
+            quote(&job.name),
+            quote(&job.target.to_string_lossy()),
+            quote(&job.log.to_string_lossy()),
+            job.pid
+        ));
+    }
+    out.push_str("]}\n");
+    out
+}
+
+pub fn parse_jobs(text: &str) -> Vec<CloneJob> {
+    let Ok(value) = parse_json(text) else {
+        return Vec::new();
+    };
+    value
+        .get("jobs")
+        .and_then(Json::as_array)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| {
+            let text = |key: &str| entry.get(key).and_then(Json::as_text).map(str::to_string);
+            Some(CloneJob {
+                name: text("name")?,
+                target: PathBuf::from(text("target")?),
+                log: PathBuf::from(text("log")?),
+                pid: text("pid").and_then(|pid| pid.parse().ok()).unwrap_or(0),
+            })
+        })
+        .collect()
+}
+
+/// The last two non-empty lines of a clone's stdout + stderr, for the report.
+pub fn tail_detail(stdout: &str, stderr: &str) -> String {
+    let mut lines: Vec<&str> = stdout
+        .lines()
+        .chain(stderr.lines())
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    if lines.len() > 2 {
+        lines = lines.split_off(lines.len() - 2);
+    }
+    lines.join(" ")
+}
+
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("scan") => scan(&args[1..]),
@@ -327,12 +404,16 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     let mut dry_run = false;
+    let mut background = false;
+    let mut report = false;
     let mut repos_dir: Option<&str> = None;
     let mut manifest_path: Option<&str> = None;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
             "--dry-run" => dry_run = true,
+            "--background" => background = true,
+            "--report" => report = true,
             "--repos-dir" => {
                 index += 1;
                 repos_dir = Some(args.get(index).ok_or("`--repos-dir` needs a value")?);
@@ -349,6 +430,10 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
         }
         index += 1;
     }
+    let local = local_app_data();
+    if report {
+        return report_jobs(&local);
+    }
     let manifest_path = manifest_path.map(PathBuf::from).unwrap_or_else(default_manifest);
     if !manifest_path.is_file() {
         println!("{} not found - skipping registered repo clones", manifest_path.display());
@@ -364,6 +449,7 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
         fs::create_dir_all(&repos_dir)
             .map_err(|err| format!("could not create {}: {err}", repos_dir.display()))?;
     }
+    let mut jobs: Vec<CloneJob> = Vec::new();
     for repo in &manifest.repos {
         let state = target_state(&repos_dir, &repo.name);
         if let Some(reason) = skip_reason(repo, state) {
@@ -374,6 +460,25 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
         println!("Cloning {} into {}", repo.name, repos_dir.join(&repo.name).display());
         if dry_run {
             println!("  DRYRUN: git {}", args.join(" "));
+            continue;
+        }
+        if background {
+            let log = job_log_path(&local, &repo.name);
+            if let Some(parent) = log.parent() {
+                fs::create_dir_all(parent).ok();
+            }
+            let pid = start_background_clone(&git, &args, &log)?;
+            jobs.push(CloneJob {
+                name: repo.name.clone(),
+                target: repos_dir.join(&repo.name),
+                log: log.clone(),
+                pid,
+            });
+            println!(
+                "  {} cloning in the background - install continues (log: {})",
+                repo.name,
+                log.display()
+            );
             continue;
         }
         let mut child = Command::new(&git)
@@ -388,7 +493,78 @@ fn clone(args: &[String]) -> Result<ExitCode, String> {
             println!("  cloned {}", repo.name);
         }
     }
+    if background && !jobs.is_empty() {
+        let record = jobs_record_path(&local);
+        if let Some(parent) = record.parent() {
+            fs::create_dir_all(parent).ok();
+        }
+        fs::write(&record, render_jobs(&jobs))
+            .map_err(|err| format!("could not record clone jobs: {err}"))?;
+        println!("Recorded {} background clone(s); run `skoopub repos clone --report` to check.", jobs.len());
+    }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Start one `git clone` detached with its stdout/stderr in the job log, so a
+/// slow network clone never holds the installer window open.
+fn start_background_clone(git: &Path, args: &[String], log: &Path) -> Result<u32, String> {
+    let stdout = fs::File::create(log).map_err(|err| format!("could not create {}: {err}", log.display()))?;
+    let stderr = fs::File::create(format!("{}.err", log.display()))
+        .map_err(|err| format!("could not create {}.err: {err}", log.display()))?;
+    let mut command = Command::new(git);
+    command.args(args).stdout(stdout).stderr(stderr);
+    spawn_detached(&mut command)
+}
+
+/// `repos clone --report`: wait for each recorded background clone (bounded)
+/// and print whether it produced a checkout, with the log tail when it did not.
+fn report_jobs(local: &Path) -> Result<ExitCode, String> {
+    let record = jobs_record_path(local);
+    if !record.is_file() {
+        println!("No background clone jobs recorded.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let jobs = parse_jobs(&fs::read_to_string(&record).map_err(|err| err.to_string())?);
+    if jobs.is_empty() {
+        println!("No background clone jobs recorded.");
+        fs::remove_file(&record).ok();
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("Checking {} background repo clone(s)", jobs.len());
+    for job in &jobs {
+        wait_for_job(job, Duration::from_secs(1800));
+        if job.target.join(".git").exists() {
+            println!("  cloned {}", job.name);
+            continue;
+        }
+        let stdout = fs::read_to_string(&job.log).unwrap_or_default();
+        let stderr = fs::read_to_string(format!("{}.err", job.log.display())).unwrap_or_default();
+        let detail = tail_detail(&stdout, &stderr);
+        if detail.is_empty() {
+            println!("  clone failed for {} (non-fatal)", job.name);
+        } else {
+            println!("  clone failed for {} (non-fatal): {detail}", job.name);
+        }
+    }
+    fs::remove_file(&record).ok();
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Poll a job's target and pid until the checkout appears or the process exits.
+fn wait_for_job(job: &CloneJob, timeout: Duration) {
+    let started = std::time::Instant::now();
+    while started.elapsed() < timeout {
+        if job.target.join(".git").exists() || !process_alive(job.pid) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+fn local_app_data() -> PathBuf {
+    env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 fn default_manifest() -> PathBuf {
@@ -576,5 +752,50 @@ mod tests {
     #[test]
     fn normalize_ignores_crlf_and_trailing_newlines() {
         assert_eq!(normalize("a\r\nb\r\n"), normalize("a\nb"));
+    }
+
+    #[test]
+    fn clone_jobs_round_trip_through_render_and_parse() {
+        let jobs = vec![
+            CloneJob {
+                name: "a".into(),
+                target: PathBuf::from(r"C:\Users\x\repos\a"),
+                log: PathBuf::from(r"C:\Users\x\AppData\Local\skoop\repo-clone-a.log"),
+                pid: 4242,
+            },
+            CloneJob {
+                name: "b".into(),
+                target: PathBuf::from(r"C:\Users\x\repos\b"),
+                log: PathBuf::from(r"C:\Users\x\AppData\Local\skoop\repo-clone-b.log"),
+                pid: 0,
+            },
+        ];
+        assert_eq!(parse_jobs(&render_jobs(&jobs)), jobs);
+    }
+
+    #[test]
+    fn parse_jobs_tolerates_garbage_and_missing_fields() {
+        assert!(parse_jobs("not json").is_empty());
+        assert!(parse_jobs(r#"{"jobs":[{"name":"x"},{"target":"y"}]}"#).is_empty());
+        assert_eq!(
+            parse_jobs(r#"{"jobs":[{"name":"x","target":"t","log":"l","pid":"7"}]}"#)[0].pid,
+            7
+        );
+    }
+
+    #[test]
+    fn tail_detail_keeps_the_last_two_non_empty_lines() {
+        assert_eq!(tail_detail("one\n\n two \nthree\n", "err1\nerr2\n"), "err1 err2");
+        assert_eq!(tail_detail("", ""), "");
+        assert_eq!(tail_detail("only\n", ""), "only");
+    }
+
+    #[test]
+    fn job_log_path_matches_the_powershell_layout() {
+        let root = Path::new("L");
+        assert_eq!(
+            job_log_path(root, "skoopub"),
+            root.join("skoop").join("repo-clone-skoopub.log")
+        );
     }
 }

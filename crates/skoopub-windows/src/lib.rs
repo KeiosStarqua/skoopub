@@ -18,7 +18,8 @@ pub mod system;
 pub mod volumes;
 pub use registry::{
     command_processor_autorun, delete_command_processor_autorun, reg_delete_value,
-    reg_dword_values, reg_get_string, reg_key_exists, reg_set_dword, reg_uninstall_exe_paths,
+    reg_dword_values, reg_get_binary, reg_get_string, reg_key_exists, reg_set_binary,
+    reg_set_dword, reg_set_string, reg_uninstall_exe_paths, reg_value_names,
     set_command_processor_autorun, RegKey, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
 };
 pub use archive::{extract_zip, sha256_hex};
@@ -149,6 +150,7 @@ extern "system" {
         size: *mut u32,
     ) -> i32;
     fn TerminateProcess(process: Handle, code: u32) -> i32;
+    fn GetExitCodeProcess(process: Handle, code: *mut u32) -> i32;
     fn CloseHandle(handle: Handle) -> i32;
     fn CreateProcessW(
         application: *const u16,
@@ -348,6 +350,26 @@ pub fn processes_named(image: &str) -> Vec<Process> {
 #[cfg(not(windows))]
 pub fn processes_named(_image: &str) -> Vec<Process> {
     Vec::new()
+}
+
+/// Whether `pid` is still running. A detached clone job records its pid so
+/// `skoopub repos clone --report` can tell a slow clone from a failed one.
+#[cfg(windows)]
+pub fn process_alive(pid: u32) -> bool {
+    const STILL_ACTIVE: u32 = 259;
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return false;
+    }
+    let mut code = 0u32;
+    let ok = unsafe { GetExitCodeProcess(handle, &mut code) } != 0;
+    unsafe { CloseHandle(handle) };
+    ok && code == STILL_ACTIVE
+}
+
+#[cfg(not(windows))]
+pub fn process_alive(_pid: u32) -> bool {
+    false
 }
 
 /// `yyyyMMdd-HHmmss` in local time, for the `.bak.<stamp>` files the installer

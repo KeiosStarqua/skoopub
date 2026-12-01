@@ -103,6 +103,25 @@ function Ensure-RegisteredRepos
         Write-Ok "$Manifest not found - skipping registered repo clones"
         return
     }
+    if ($Background)
+    {
+        # The native command starts each clone detached, logs it and records the
+        # job so `repos clone --report` can finish the story. Fall back to the
+        # PowerShell Start-Process path when no exe resolves.
+        $nativeExe = Get-SkoopubExe
+        if ($nativeExe)
+        {
+            try
+            {
+                & $nativeExe repos clone --manifest $Manifest --background
+                if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+            } catch
+            {
+                Write-Host "    native repo clone failed (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+            }
+            return
+        }
+    }
     try
     {
         $data = Get-Content -Raw -LiteralPath $Manifest | ConvertFrom-Json
@@ -175,6 +194,18 @@ function Complete-RegisteredRepoClones
 {
     # Report the clones started by `Ensure-RegisteredRepos -Background`. Called
     # near the end of the install; failures stay non-fatal.
+    $nativeExe = Get-SkoopubExe
+    if ($nativeExe -and (-not $script:RepoCloneJobs -or $script:RepoCloneJobs.Count -eq 0))
+    {
+        try
+        {
+            & $nativeExe repos clone --report
+        } catch
+        {
+            Write-Host "    could not report the repo clones (non-fatal): $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+        return
+    }
     if (-not $script:RepoCloneJobs -or $script:RepoCloneJobs.Count -eq 0) { return }
     Write-Step 'Checking the background repo clones'
     foreach ($job in $script:RepoCloneJobs)

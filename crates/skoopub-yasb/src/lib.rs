@@ -16,6 +16,8 @@ use std::time::Duration;
 use skoopub_core::{find_program, path_dirs, scoop_root_with};
 use skoopub_windows::{http_get, local_stamp, processes_named, spawn_detached};
 
+mod fonts;
+
 /// The repo's `.env` template, so a piped install needs no checkout on disk.
 const ENV_TEMPLATE: &str = include_str!("../../../apps/yasb/.env.example");
 
@@ -33,20 +35,21 @@ Usage:
   skoopub yasb deploy [--theme <id>] [--dir <config>] [--no-backup]
                       [--no-wallpapers] [--restart]
   skoopub yasb wallpapers [--env <file>] [--target <dir>] [--log <file>]
+  skoopub yasb fonts [--dir <config>] [--list]
   skoopub yasb --help
 
 deploy writes ~/.config/yasb/.env from apps/yasb/.env.example when it is
 missing, downloads the catalog theme's config.yaml + styles.css, patches the
 machine-specific paths out of them (wallpaper folder, weather location, icon
-fonts), adds the wallpapers widget, then starts YASB.
+fonts), installs the fonts the theme names, adds the wallpapers widget, then
+starts YASB.
 
 The wallpaper clone (~645 MB) is started as a detached background job, so the
 bar is up long before the download ends and the install never waits for it.
 `skoopub yasb wallpapers` is that job: it shallow-clones
 D3Ext/aesthetic-wallpapers and points YASB_WALLPAPER_DIR at its images folder.
 
-Env: SKOOP_YASB_THEME_ID picks the theme id (default: dots windows).
-Missing font families are still installed by apps/yasb/configure.ps1.";
+Env: SKOOP_YASB_THEME_ID picks the theme id (default: dots windows).\nThe theme's missing fonts are installed by `skoopub yasb fonts`.";
 
 /// Many catalog themes have no wallpapers widget; without it there is no
 /// gallery and no Ctrl+Alt+W / Alt+E hotkey to open one.
@@ -87,6 +90,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("deploy") => deploy(&args[1..]),
         Some("wallpapers") => wallpapers(&args[1..]),
+        Some("fonts") => fonts::run(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{YASB_HELP}");
             Ok(ExitCode::SUCCESS)
@@ -159,6 +163,10 @@ fn deploy(args: &[String]) -> Result<ExitCode, String> {
         fetched += 1;
     }
 
+    if fetched > 0 {
+        fonts::ensure(&dir);
+    }
+
     let mut env_changed = false;
     if no_wallpapers {
         println!("  wallpapers: skipped (--no-wallpapers)");
@@ -166,7 +174,7 @@ fn deploy(args: &[String]) -> Result<ExitCode, String> {
         env_changed = wallpapers_step(&env_file)?;
     }
 
-    start_or_reload(restart, env_changed);
+    start_or_reload(restart, env_changed, &dir);
 
     if fetched == 0 {
         println!("  no theme file could be fetched - check the network or the theme id");
@@ -320,11 +328,13 @@ fn clone_repo(target: &Path, log: &mut Log) -> bool {
     }
 }
 
-fn start_or_reload(restart: bool, reload: bool) {
+fn start_or_reload(restart: bool, reload: bool, dir: &Path) {
     let Some(yasbc) = yasbc_path() else {
         println!("  yasbc not found - config deployed, YASB not started");
         return;
     };
+    let colors = dir.join("yasb_colors.css");
+    let colors_existed = colors.exists();
     if restart && is_running() {
         println!("  restarting YASB");
         run_tool(&yasbc, "stop");
@@ -333,6 +343,13 @@ fn start_or_reload(restart: bool, reload: bool) {
     if restart || !is_running() {
         println!("  starting YASB");
         run_tool(&yasbc, "start");
+        sleep(Duration::from_secs(2));
+        // A theme that @imports yasb_colors.css can log a missing-file error on
+        // the first run; reload once it exists so the import resolves.
+        if !colors_existed && colors.exists() && is_running() {
+            println!("  reloading YASB so the generated yasb_colors.css is picked up");
+            run_tool(&yasbc, "reload");
+        }
     } else if reload {
         println!("  reloading YASB");
         run_tool(&yasbc, "reload");

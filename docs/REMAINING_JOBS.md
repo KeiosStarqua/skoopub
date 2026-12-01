@@ -41,16 +41,16 @@ only a fallback.
 
 ## Open jobs
 
-### J1. YASB: theme fonts and first-run reload (blocks deleting `apps/yasb/configure.ps1`)
+### J1. YASB: theme fonts and first-run reload — DONE
 
-`skoopub yasb deploy` does not install the theme's missing fonts (Rubik Light,
-Segoe Fluent Icons on Windows 10, extra Nerd Fonts via Scoop) and does not reload
-after YASB writes `yasb_colors.css` / changes the wallpaper env on first run.
-Port the font resolution from `apps/yasb/configure.ps1` (parse the fetched
-`styles.css` for `font-family` names, alias map, `scoop install` the font
-package, per-user Rubik install, Segoe Fluent Icons from `aka.ms`, `HKCU\...\Fonts`
-entry) into `crates/skoopub-yasb`, then wire `skoopub yasb deploy` in
-`core/setup/flow.ps1` and drop the `yasbConfig` call.
+`skoopub yasb fonts` (in `crates/skoopub-yasb/src/fonts.rs`) ports the font
+resolution from `apps/yasb/configure.ps1`: it parses the deployed `styles.css`
+for quoted `font-family`/`--*-font*` families, honors the alias map, and plans
+`Scoop` Nerd Font packages, the per-user `Rubik Light` TTF from google/fonts and
+`Segoe Fluent Icons` from aka.ms (with the `HKCU\...\Fonts` entry). `deploy`
+runs it after deploying the styles and reloads once when `yasb_colors.css`
+appears on the first start. `install.ps1` now runs `skoopub yasb deploy` and
+keeps `apps/yasb/configure.ps1` as the no-exe fallback.
 
 ### J2. Storage orchestration
 
@@ -63,15 +63,14 @@ shims, `kiennq\shim.exe` template), applying the 10 env vars, and the
 non-fatal fallback to Scoop's defaults. Port it as `skoopub storage init` with
 the same flags, then wire it in `install.ps1` before the phases.
 
-### J3. Registered repo clones in the background
+### J3. Registered repo clones in the background — DONE
 
-`skoopub repos clone` is synchronous and has no detached job or log reporting;
-the installer needs `Ensure-RegisteredRepos -Background` +
-`Complete-RegisteredRepoClones` (`%LOCALAPPDATA%\skoop\repo-clone-<name>.log[.err]`,
-report near the end, non-fatal). Add `repos clone --background` +
-`repos clone --report` to `crates/skoopub-repos` using
-`skoopub_windows::spawn_detached_silent`, then drop `core/setup/repos.ps1`'s
-clone half.
+`skoopub repos clone --background` starts each clone detached with its log in
+`%LOCALAPPDATA%\skoop\repo-clone-<name>.log[.err]`, records the jobs in
+`repo-clone-jobs.json`, and `repos clone --report` waits on each pid (bounded)
+and prints the checkout result or the log tail. `Ensure-RegisteredRepos` and
+`Complete-RegisteredRepoClones` prefer these commands and keep the PowerShell
+path as the no-exe fallback. (Requires `skoopub_windows::process_alive`.)
 
 ### J4. Restore download and staging (backup restore, round 2)
 
@@ -102,15 +101,13 @@ inspection, `inspect|stack|filters|integrity|events|report`) is PowerShell only.
 Port it as `skoopub mouse-setup driver <sub>` (it may stay PowerShell-only for
 the WMI/CIM queries, but the wrapper should be native) and keep it read-only.
 
-### J7. Komorebi pin watcher and taskbar auto-hide
+### J7. Komorebi pin watcher and taskbar auto-hide — taskbar DONE
 
-`apps/komorebi/pin-terminal-layout.ps1` (poll `komorebic state`, reorder the
-Terminal columns Rio-left/Firefox-right, hidden start + Startup shortcut) and
-`apps/komorebi/set-taskbar-autohide.ps1` (byte 8 of
-`StuckRects3\Settings`, `0x03` / `0x02`, one Explorer restart) stay PowerShell.
-Port them to `skoopub komorebi pin-watch` and `skoopub komorebi taskbar-autohide
-[--disable] [--no-restart]`, then remove the two script calls from
-`apps/komorebi/configure.ps1` and `core/setup/flow.ps1`.
+`skoopub komorebi taskbar-autohide [--disable] [--no-restart]` sets
+`StuckRects3\Settings` byte 8 (`0x03` / `0x02`) and restarts Explorer only when
+the state changed; `flow.ps1` runs it and passes `-NoTaskbarAutohide` to the
+script. The pin watcher (`apps/komorebi/pin-terminal-layout.ps1`) still polls
+`komorebic state` and reorders the Terminal columns from PowerShell.
 
 ### J8. Firefox reinstall
 
@@ -127,9 +124,14 @@ rules, `.bak`, `-DryRun`, `-ScanRoot` already exist in the crate's `scan`;
 verify parity first). `core/collect-environment-notes.ps1` has no equivalent:
 either `skoopub doctor notes` or delete it if nothing calls it.
 
-### J10. Install engine (the big one, not started)
+### J10. Install engine (the big one) — `scoop plan` DONE, the rest open
 
-`core/setup/flow.ps1` is still the ordering authority. Port in this order:
+`skoopub scoop plan` now validates `phases.json` against `scoop.json` (unknown,
+duplicate, unassigned app; unknown bucket; malformed winget id) and prints the
+ordered phases. Still PowerShell: the `scoop phases` run (bucket import, per-app
+manifest with the `bucket/app` Source rewrite, `scoop import` ordering, timings,
+post-import `current` check, winget), `flow.ps1` orchestration, the `install.ps1`
+shim and the remaining helper files. Port in this order:
 
 1. `core/scoop-phases.ps1` -> `skoopub scoop plan|phases`: `phases.json`
    validation (unassigned/duplicate/unknown), one bucket import per phase,
