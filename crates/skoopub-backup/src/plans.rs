@@ -276,6 +276,36 @@ pub const OPENCODE_STATE_EXCLUDES: ExcludeRules = ExcludeRules {
     files: &["service.json"],
     only_files: &[],
 };
+/// Claude Code keeps caches and per-process state next to user data in
+/// `~/.claude`, so the snapshot names what it keeps.
+pub const CLAUDE_FILES: [&str; 6] = [
+    ".credentials.json",
+    "settings.json",
+    "settings.local.json",
+    "keybindings.json",
+    "CLAUDE.md",
+    "history.jsonl",
+];
+pub const CLAUDE_DIRS: [&str; 11] = [
+    "projects",
+    "agents",
+    "commands",
+    "skills",
+    "hooks",
+    "rules",
+    "output-styles",
+    "plans",
+    "todos",
+    "tasks",
+    "plugins",
+];
+/// Downloaded plugin content; applied to `plugins` only, so a project or skill
+/// folder with one of these names is still saved.
+pub const CLAUDE_PLUGIN_EXCLUDES: ExcludeRules = ExcludeRules {
+    dirs: &["cache", "marketplaces"],
+    files: &[],
+    only_files: &[],
+};
 pub const SSH_INCLUDE_PATTERNS: [&str; 4] = ["id_*", "*.pub", "config", "key*"];
 pub const SSH_EXCLUDES: ExcludeRules = ExcludeRules {
     dirs: &[],
@@ -482,6 +512,18 @@ impl App {
                 required.push(PathBuf::from("repos.json"));
                 1
             }
+            App::Claude => {
+                for (rel, from, tree) in claude_items(paths) {
+                    sources.push(SourceSpec {
+                        from,
+                        excludes: claude_excludes(&rel),
+                        to: rel,
+                        tree,
+                        optional: true,
+                    });
+                }
+                1
+            }
         };
         SnapshotPlan {
             app: self,
@@ -637,12 +679,50 @@ impl App {
                 backup: true,
                 optional: false,
             }),
+            App::Claude => {
+                for (from, to, tree) in claude_items(paths) {
+                    entries.push(RestoreSpec {
+                        excludes: claude_excludes(&from),
+                        from,
+                        to,
+                        tree,
+                        purge_files: &[],
+                        backup: true,
+                        optional: true,
+                    });
+                }
+            }
         }
         RestorePlan {
             app: self,
             stamp: stamp.to_string(),
             entries,
         }
+    }
+}
+
+/// `(path inside the snapshot, local path, is a folder)`. `~/.claude.json`
+/// (account and MCP servers) sits beside the `~/.claude` folder.
+fn claude_items(paths: &LocalPaths) -> Vec<(PathBuf, PathBuf, bool)> {
+    let base = paths.home.join(".claude");
+    let mut items = vec![(
+        PathBuf::from(".claude.json"),
+        paths.home.join(".claude.json"),
+        false,
+    )];
+    for (names, tree) in [(&CLAUDE_FILES[..], false), (&CLAUDE_DIRS[..], true)] {
+        for name in names {
+            items.push((Path::new(".claude").join(name), base.join(name), tree));
+        }
+    }
+    items
+}
+
+fn claude_excludes(rel: &Path) -> ExcludeRules {
+    if rel.ends_with("plugins") {
+        CLAUDE_PLUGIN_EXCLUDES
+    } else {
+        ExcludeRules::default()
     }
 }
 

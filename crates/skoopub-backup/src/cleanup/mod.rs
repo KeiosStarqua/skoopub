@@ -8,6 +8,7 @@
 //! wipe.
 
 mod args;
+pub(crate) mod claude;
 mod guard;
 mod json;
 mod stage;
@@ -199,7 +200,7 @@ fn execute(options: &args::Options) -> ExitCode {
         }
 
         if options.dry_run {
-            log.line("DRYRUN would stage Firefox + Vicinae + Atuin + Pear Desktop + OpenCode + any --backup-path targets locally, upload each, verify over ssh, then delete staging");
+            log.line("DRYRUN would stage Firefox + Vicinae + Atuin + Pear Desktop + OpenCode + Claude Code + any --backup-path targets locally, upload each, verify over ssh, then delete staging");
         } else {
             if let Err(message) = upload::check_tools() {
                 log.line(message);
@@ -497,6 +498,12 @@ fn upload_all(
                 App::OpenCode.snapshot_plan(paths, stamp, &[]).min_files,
                 log,
             )?);
+        }
+    }
+
+    if !options.no_claude {
+        if let Some(remote) = claude::send(paths, staging, stamp, &peer, log)? {
+            remote_backups.push(remote);
         }
     }
 

@@ -34,6 +34,7 @@ Options:
   --no-atuin                 skip the Atuin snapshot
   --no-pear                  leave Pear Desktop alone (snapshot and sign-out)
   --no-opencode              leave OpenCode alone (snapshot and credential wipe)
+  --no-claude                skip the Claude Code snapshot (it is never signed out)
   --no-ssh                   leave ~/.ssh alone (snapshot and key wipe)
   --no-repos                 skip the registered repo list
   --wipe-storage-auth        also remove auth-like files under <root>\\scoop\\persist
@@ -70,6 +71,7 @@ pub(crate) struct Options {
     pub(crate) no_atuin: bool,
     pub(crate) no_pear: bool,
     pub(crate) no_opencode: bool,
+    pub(crate) no_claude: bool,
     pub(crate) no_ssh: bool,
     pub(crate) no_repos: bool,
     pub(crate) wipe_storage_auth: bool,
@@ -104,6 +106,7 @@ impl Options {
             no_atuin: false,
             no_pear: false,
             no_opencode: false,
+            no_claude: false,
             no_ssh: false,
             no_repos: false,
             wipe_storage_auth: false,
@@ -152,6 +155,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
             "--no-atuin" => options.no_atuin = true,
             "--no-pear" => options.no_pear = true,
             "--no-opencode" => options.no_opencode = true,
+            "--no-claude" => options.no_claude = true,
             "--no-ssh" => options.no_ssh = true,
             "--no-repos" => options.no_repos = true,
             "--wipe-storage-auth" => options.wipe_storage_auth = true,

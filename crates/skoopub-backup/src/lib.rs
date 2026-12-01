@@ -26,7 +26,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-/// The seven independently timestamped snapshots, in restore order.
+/// The eight independently timestamped snapshots, in restore order.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub enum App {
     Firefox,
@@ -36,10 +36,11 @@ pub enum App {
     OpenCode,
     Ssh,
     Repos,
+    Claude,
 }
 
 impl App {
-    pub const ALL: [App; 7] = [
+    pub const ALL: [App; 8] = [
         App::Firefox,
         App::Vicinae,
         App::Atuin,
@@ -47,6 +48,7 @@ impl App {
         App::OpenCode,
         App::Ssh,
         App::Repos,
+        App::Claude,
     ];
 
     pub fn parse(name: &str) -> Option<Self> {
@@ -58,6 +60,7 @@ impl App {
             "opencode" => Some(App::OpenCode),
             "ssh" => Some(App::Ssh),
             "repos" => Some(App::Repos),
+            "claude" => Some(App::Claude),
             _ => None,
         }
     }
@@ -72,6 +75,7 @@ impl App {
             App::OpenCode => "opencode",
             App::Ssh => "ssh",
             App::Repos => "repos",
+            App::Claude => "claude",
         }
     }
 
@@ -85,6 +89,7 @@ impl App {
             App::OpenCode => "OpenCode",
             App::Ssh => "SSH key",
             App::Repos => "Repos list",
+            App::Claude => "Claude Code",
         }
     }
 
@@ -103,7 +108,7 @@ impl App {
             App::OpenCode => Some(OPENCODE_RESTORE_DONE),
             App::Vicinae => Some(VICINAE_RESTORE_ON_CONNECT_DONE),
             App::Pear => Some(PEAR_RESTORE_ON_CONNECT_DONE),
-            App::Repos => None,
+            App::Repos | App::Claude => None,
         }
     }
 }
@@ -219,11 +224,13 @@ Commands:
   newest <app>     print the newest snapshot stamp under ~/skoop-backups
   cleanup          back up Firefox/Vicinae/Atuin/Pear/OpenCode/SSH/repos and wipe
                    local sign-ins (see `skoopub backup cleanup --help`)
+  claude           back up Claude Code data only, now or on a schedule
+                   (see `skoopub backup claude --help`)
   restore          run core/restore-backup.ps1 with the restore markers
                    (see `skoopub backup restore --help`)
   --help           show this help
 
-Apps: firefox vicinae atuin pear opencode ssh repos";
+Apps: firefox vicinae atuin pear opencode ssh repos claude";
 
 fn code(n: u8) -> ExitCode {
     ExitCode::from(n)
@@ -235,7 +242,7 @@ fn apps_from_args(args: &[String]) -> Result<Vec<App>, String> {
     }
     args.iter()
         .map(|name| {
-            App::parse(name).ok_or_else(|| format!("unknown app: {name} (expected firefox, vicinae, atuin, pear, opencode, ssh, repos)"))
+            App::parse(name).ok_or_else(|| format!("unknown app: {name} (expected firefox, vicinae, atuin, pear, opencode, ssh, repos, claude)"))
         })
         .collect()
 }
@@ -317,7 +324,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                 return Ok(code(2));
             };
             let Some(app) = App::parse(name) else {
-                return Err(format!("unknown app: {name} (expected firefox, vicinae, atuin, pear, opencode, ssh, repos)"));
+                return Err(format!("unknown app: {name} (expected firefox, vicinae, atuin, pear, opencode, ssh, repos, claude)"));
             };
             let base = LocalPaths::from_env().home.join("skoop-backups");
             match newest_stamp(&base, app) {
@@ -333,6 +340,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         "restore" => restore::run(&args[1..]),
         "cleanup" => cleanup::run(&args[1..]),
+        "claude" => cleanup::claude::run(&args[1..]),
         other => {
             eprintln!("skoopub backup: unknown command '{other}'\n{HELP}");
             Ok(code(2))
@@ -354,7 +362,7 @@ mod tests {
 
     #[test]
     fn app_names_labels_and_markers() {
-        assert_eq!(App::ALL.len(), 7);
+        assert_eq!(App::ALL.len(), 8);
         for app in App::ALL {
             assert_eq!(App::parse(app.dir_name()), Some(app));
         }

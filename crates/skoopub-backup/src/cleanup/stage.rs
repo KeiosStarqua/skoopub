@@ -433,6 +433,25 @@ pub(crate) fn ssh(plan: &SnapshotPlan, dest: &Path, log: &Log) -> bool {
     copied
 }
 
+/// A file Claude Code is writing may be skipped with a warning, but the login
+/// and account files must reach the snapshot when they exist.
+pub(crate) fn claude(plan: &SnapshotPlan, dest: &Path, log: &Log) -> Result<bool, String> {
+    ensure_dir(dest)?;
+    for spec in &plan.sources {
+        copy_source(spec, dest, log);
+    }
+    for spec in &plan.sources {
+        let key = spec.from.ends_with(".credentials.json") || spec.from.ends_with(".claude.json");
+        if key && spec.from.is_file() && !dest.join(&spec.to).is_file() {
+            return Err(format!(
+                "Claude Code backup is missing {}",
+                spec.from.display()
+            ));
+        }
+    }
+    Ok(count_files(dest) > 0)
+}
+
 pub(crate) fn repos(plan: &SnapshotPlan, dest: &Path, log: &Log) -> bool {
     let Some(spec) = plan.sources.first() else {
         return false;
@@ -503,6 +522,46 @@ mod tests {
         assert!(target.join("id_ed25519.pub").is_file());
         assert!(!target.join("known_hosts").exists());
         assert!(!target.join("README").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn claude_staging_keeps_user_data_and_drops_caches() {
+        let root = scratch("claude");
+        let mut paths = LocalPaths::from_env();
+        paths.home = root.join("home");
+        let base = paths.home.join(".claude");
+        for file in [
+            ".credentials.json",
+            "projects/cache/session.jsonl",
+            "skills/marketplaces/SKILL.md",
+            "plugins/installed_plugins.json",
+            "plugins/cache/blob",
+            "plugins/marketplaces/repo",
+            "cache/blob",
+            "sessions/1.json",
+        ] {
+            let path = base.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        fs::write(paths.home.join(".claude.json"), b"{}").unwrap();
+
+        let plan = crate::App::Claude.snapshot_plan(&paths, "S", &[]);
+        let dest = root.join("staged");
+        assert!(claude(&plan, &dest, &quiet_log(&root)).unwrap());
+        assert!(dest.join(".claude.json").is_file());
+        for kept in [
+            ".credentials.json",
+            "projects/cache/session.jsonl",
+            "skills/marketplaces/SKILL.md",
+            "plugins/installed_plugins.json",
+        ] {
+            assert!(dest.join(".claude").join(kept).is_file(), "{kept}");
+        }
+        for dropped in ["plugins/cache", "plugins/marketplaces", "cache", "sessions"] {
+            assert!(!dest.join(".claude").join(dropped).exists(), "{dropped}");
+        }
         fs::remove_dir_all(&root).unwrap();
     }
 

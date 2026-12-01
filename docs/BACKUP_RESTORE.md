@@ -13,8 +13,21 @@ Skoopub turns a Windows PC into a disposable workspace: sign-ins and app state a
 | OpenCode | `config/`, `state/` (no `service.json`/`locks`/`pty`) and `auth/` with an `opencode auth export` dump |
 | SSH | `~/.ssh` key files (`id_*`, `*.pub`, `config`; not `known_hosts`) |
 | Repos | The registered repo list (`repos.json`) |
+| Claude Code | `~/.claude.json` and, from `~/.claude`, the login token (`.credentials.json`), settings, `CLAUDE.md`, history, `projects/` (sessions and memory), agents, commands, skills, hooks, rules, output styles, plans, todos, tasks and `plugins/` without downloaded `cache`/`marketplaces`. Native command only |
 
 Each app gets its own timestamp, so a failed upload never mixes snapshots.
+
+## Claude Code
+
+```powershell
+skoopub backup claude                           # back up now
+skoopub backup claude --install --every-hours 4 # repeat with the SkoopClaudeBackup task
+skoopub backup claude --remove                  # delete the task
+```
+
+It never removes anything locally, and the shutdown cleanup also keeps Claude Code signed in (`--no-claude` skips its snapshot there). The PowerShell cleanup fallback does not include it. The task runs the `skoopub.exe` that installed it, so re-run `--install` after moving or replacing that path. Snapshots are not pruned, and they contain the login token and session transcripts, so protect the remote host.
+
+There is no automatic restore yet. Copy `~/skoop-backups/claude/<timestamp>/claude/` back by hand: `.claude.json` to your user folder and the `.claude` contents into `~/.claude`, with Claude Code closed.
 
 ## Shutdown cleanup
 
