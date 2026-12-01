@@ -96,15 +96,15 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 
 | Task | Command |
 |---|---|
-| Re-apply Zed | `.\apps\zed\configure.ps1` |
-| Re-apply Rio | `.\apps\rio\configure.ps1` |
-| Reload tiling + hotkeys | `.\apps\komorebi\configure.ps1 -Restart` |
-| Reload the status bar | `.\apps\yasb\configure.ps1 -Restart` |
+| Re-apply Zed | `.\skoopub.ps1 zed` |
+| Re-apply Rio | `.\skoopub.ps1 rio` |
+| Reload tiling + hotkeys | `.\skoopub.ps1 komorebi apply` |
+| Reload the status bar | `.\skoopub.ps1 yasb deploy` |
 | Seelen UI (bootstrap default) | `.\skoopub.ps1 desktop default` |
 | Switch back to Komorebi + YASB | `.\skoopub.ps1 desktop komorebi` |
-| Re-apply UniKey | `.\apps\unikey\configure.ps1` |
-| Set dark mode | `.\core\set-dark-mode.ps1` |
-| Connect a tailnet machine in Herdr | `.\apps\herdr\setup-ssh.ps1` |
+| Re-apply UniKey | `.\skoopub.ps1 unikey` |
+| Set dark mode | `.\skoopub.ps1 theme dark` |
+| Connect a tailnet machine in Herdr | `.\skoopub.ps1 herdr setup-ssh` |
 
 </details>
 
@@ -119,8 +119,8 @@ Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 | Broken Scoop installs | `.\skoopub.ps1 scoop broken` (repair: `scoop repair`)
 | Duplicate `tailscaled` check | `.\skoopub.ps1 tailscale --dry-run` |
 | Verify the checkout | `powershell -File .\tests\check-install.ps1` |
-| Wheel diagnostics | `.\apps\mouse\mouse.ps1 diagnose -Seconds 30` |
-| Read-only driver report | `.\apps\mouse\mouse.ps1 driver` |
+| Wheel diagnostics | `.\skoopub.ps1 mouse-setup diagnose --seconds 30` |
+| Read-only driver report | `.\skoopub.ps1 mouse-setup driver` |
 | Latest install log | `%LOCALAPPDATA%\skoop\install-<timestamp>.log` |
 
 </details>

@@ -147,6 +147,6 @@ Not packages, but the largest things `install.ps1` writes:
 
 | Item | Size |
 |---|---|
-| Aesthetic wallpapers clone (`apps/yasb/setup-wallpapers.ps1`) | ≈ 645 MB |
+| Aesthetic wallpapers clone (`skoopub yasb wallpapers`) | ≈ 645 MB |
 | Restored Vicinae / Pear Desktop / Firefox / Atuin / OpenCode snapshots | hundreds of MB, depends on the snapshot |
 | Scoop shims, buckets and `persist` folders | tens of MB |

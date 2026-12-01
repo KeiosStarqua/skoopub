@@ -13,14 +13,14 @@ GitHub Actions workflows for this repository.
 ## Local Contracts
 
 - A workflow must not depend on secrets that are not documented in the root `AGENTS.md`.
-- Release assets are consumable by `apps/mouse/configure.ps1`; keep the asset name and layout stable or update that script in the same change.
+- Release assets are consumable by `skoopub mouse-setup install`; keep the asset name and layout stable or update that command in the same change.
 - `net-agent.exe` plus `net-agent.exe.sha256` (lowercase hex, two spaces, ascii) are the published net-agent assets; keep those names and that layout stable.
-- `apps/mouse` is excluded from the workspace, so `--manifest-path apps/mouse/Cargo.toml` keeps building into `apps/mouse/target/`. Moving it into `crates/` means updating the workflow asset path and `apps/mouse/configure.ps1` together.
+- `apps/mouse` is excluded from the workspace, so `--manifest-path apps/mouse/Cargo.toml` keeps building into `apps/mouse/target/`. Moving it into `crates/` means updating the workflow asset path and `skoopub mouse-setup install` together.
 - Pin action versions; no floating `@main`.
 
 ## Work Guidance
 
-- Build locally first with `.\apps\mouse\configure.ps1 -Build`; CI mirrors that command.
+- Build locally first with `cargo build --release --manifest-path apps/mouse/Cargo.toml`; CI mirrors that command.
 
 ## Verification
 

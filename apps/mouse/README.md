@@ -46,26 +46,26 @@ Static, read-only inspection of the HID/mouse driver stack (no driver, service,
 registry value or cafe software is changed):
 
 ```powershell
-.\apps\mouse\mouse.ps1 driver                     # full report JSON + summary
-.\apps\mouse\mouse.ps1 driver -Action inspect     # PnP devices, INF, version, service
-.\apps\mouse\mouse.ps1 driver -Action stack       # parent chain (HID → USB → root hub)
-.\apps\mouse\mouse.ps1 driver -Action filters     # Mouse/HID/USB Upper/LowerFilters
-.\apps\mouse\mouse.ps1 driver -Action integrity   # Authenticode + file version of HID/USB drivers
-.\apps\mouse\mouse.ps1 driver -Action events -Days 7
-.\apps\mouse\mouse.ps1 driver -Action report -Out "$env:TEMP\driver-report.json"
+skoopub mouse-setup driver                          # full report JSON + summary
+skoopub mouse-setup driver --action inspect         # PnP devices, INF, version, service
+skoopub mouse-setup driver --action stack           # parent chain (HID → USB → root hub)
+skoopub mouse-setup driver --action filters         # Mouse/HID/USB Upper/LowerFilters
+skoopub mouse-setup driver --action integrity       # Authenticode + file version of HID/USB drivers
+skoopub mouse-setup driver --action events --days 7
+skoopub mouse-setup driver --action report --out "$env:TEMP\driver-report.json"
 ```
 
 `filters` flags anything outside the known-good sets (`mouclass` for Mouse,
 `usbccgp` for USB); a third-party filter there is active even when its GUI is
-closed. `-Deep` adds `sfc /verifyonly` (slow, needs an elevated shell).
+closed. `--deep` adds `sfc /verifyonly` (slow, needs an elevated shell).
 
 ### 60-second physical-mouse protocol
 
 ```powershell
-.\apps\mouse\mouse.ps1 diagnose -Seconds 60 -Expect 'down@0-25,up@30-55' -Cues
+skoopub mouse-setup diagnose --seconds 60 --expect 'down@0-25,up@30-55' --cues
 ```
 
-`-Cues` beeps at 0 s (start down), 25 s (rest), 30 s (start up) and 55 s (rest).
+`--cues` beeps at 0 s (start down), 25 s (rest), 30 s (start up) and 55 s (rest).
 Scroll **only down** from 0–25 s, rest 25–30 s, scroll **only up** from
 30–55 s, rest 55–60 s. A real mouse should resolve a `VID_*/PID_*` path and
 produce `physical_sample=true`. Try to reproduce the random reversal during
@@ -76,15 +76,14 @@ those windows; `outside_expect_events > 0` means input arrived while resting.
 `dpi` sets the mouse's own DPI, not the Windows pointer-speed registry value.
 It talks HID++ 2.0 feature `0x2201` (Adjustable DPI) straight to the mouse with
 [`hidapi-rs`](https://github.com/ruabmbua/hidapi-rs) — no G H UB config file,
-driver or registry edit. `install.ps1` calls it with DPI **1200** after
-installing the tool; `-MouseDpi <n>` changes that, `-SkipMouseDpi` /
+driver or registry edit. `install.ps1` calls it with DPI **1200** afterinstalling the tool; `-MouseDpi <n>` changes that, `-SkipMouseDpi` /
 `SKOOP_NO_MOUSE_DPI=1` opts out. It is idempotent: when the mouse is already at
 the requested DPI it does nothing.
 
 ```powershell
-.\apps\mouse\mouse.ps1 dpi                         # set DPI to 1200 (default)
-.\apps\mouse\mouse.ps1 dpi -Dpi 800                # set a different value
-.\apps\mouse\mouse.ps1 dpi -DryRun                 # report current/list, change nothing
+skoopub mouse-setup dpi                         # set DPI to 1200 (default)
+skoopub mouse-setup dpi --value 800             # set a different value
+skoopub mouse-setup dpi --dry-run               # report current/list, change nothing
 ```
 
 It finds every Logitech mouse exposing the HID++ vendor collection
@@ -98,18 +97,18 @@ brands are left untouched.
 ## Commands
 
 ```powershell
-.\apps\mouse\mouse.ps1 install                     # download the release exe
-.\apps\mouse\mouse.ps1 diagnose -Seconds 60 -Expect 'down@0-25,up@30-55' -Cues
-.\apps\mouse\mouse.ps1 monitor                     # stream events live
-.\apps\mouse\mouse.ps1 status                      # is correction running?
-.\apps\mouse\mouse.ps1 fix                         # start correction (hidden)
-.\apps\mouse\mouse.ps1 fix -DryRun                 # observe without changing events
-.\apps\mouse\mouse.ps1 fix -Adaptive               # experimental per-trend filter
-.\apps\mouse\mouse.ps1 restore                     # stop correction, keep config
-.\apps\mouse\mouse.ps1 dpi                         # set hardware DPI to 1200
+skoopub mouse-setup install                     # download the release exe
+skoopub mouse-setup diagnose --seconds 60 --expect 'down@0-25,up@30-55' --cues
+skoopub mouse-setup monitor                     # stream events live
+skoopub mouse-setup status                      # is correction running?
+skoopub mouse-setup fix                         # start correction (hidden)
+skoopub mouse-setup fix --dry-run               # observe without changing events
+skoopub mouse-setup fix --adaptive              # experimental per-trend filter
+skoopub mouse-setup restore                     # stop correction, keep config
+skoopub mouse-setup dpi                         # set hardware DPI to 1200
 ```
 
-Direct binary (same commands without the `.ps1` wrapper):
+Direct binary (the same commands without `skoopub mouse-setup`):
 
 ```
 skoopub-mouse diagnose [--seconds 30] [--out <path>] [--debug-raw] [--cues]

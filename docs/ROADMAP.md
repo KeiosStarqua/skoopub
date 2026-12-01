@@ -35,8 +35,8 @@ the two never collide.
 | P2 | Scoop provider | detect, install, invoke |
 | P3 | task engine | dependency resolution, parallel execution |
 | P3 | state manager | checkpoints, retry, resume |
-| P4 | app configuration | port `apps/*/configure.ps1` |
-| P4 | backup/restore | port `core/cleanup-before-shutdown.ps1` / `restore-backup.ps1` |
+| P4 | app configuration | port `apps/*/configure.ps1` | done (scripts deleted) |
+| P4 | backup/restore | port `core/cleanup-before-shutdown.ps1` / `restore-backup.ps1` | cleanup done; restore open |
 | done | `firefox status\|backup\|restore\|repair` | real 1 MB session: 31 tabs and 2 tab groups listed, backup round-trips, `repair` repoints a stale class and is idempotent |
 
 ## Release history
@@ -66,13 +66,13 @@ the two never collide.
 - **v0.2.3** - pulled ahead of order: `skoopub gh status [--hostname] [--quiet]`
   answers "is gh logged in" from gh's own `hosts.yml`, not by testing the token
   against the API. `gh auth status` exits 1 on a network hiccup or a token due
-  for its hourly refresh, which made `apps/github/setup-auth.ps1` ask for a login
+  for its hourly refresh, which made `skoopub gh setup` ask for a login
   that already existed; it now uses the native check when the exe is on PATH and
   `gh auth token` (also offline) otherwise.
 - **v0.2.4** — app configuration pulled ahead of order: `skoopub yasb deploy` writes
   `~/.config/yasb/.env` from `apps/yasb/.env.example`, fetches the catalog theme
   over WinHTTP, applies the same `config.yaml`/`styles.css` patches as
-  `apps/yasb/configure.ps1` (wallpaper env paths, weather `location: "env"`, icon
+  `skoopub yasb deploy` (wallpaper env paths, weather `location: "env"`, icon
   fonts, the wallpapers widget and its bar entry) and starts or reloads YASB. The
   ~645 MB wallpaper clone is no longer in the install's path: it runs as a
   detached `skoopub yasb wallpapers` child that writes its own log and reloads the
@@ -182,8 +182,8 @@ the two never collide.
   (Task Manager policy, activation, menu and storage picker, Scoop bootstrap,
   shim PATH, Rio/Herdr launch, AutoRun, OpenCode plugin) are inline. The phase
   runner is `skoopub scoop phases` with the manifests embedded, so an install
-  needs no checkout. `core/setup/*.ps1` and `apps/*/configure.ps1` stay as the
-  manual/offline fallback that `core/bootstrap.ps1` still runs.
+  needs no checkout. The `apps/*/configure.ps1` fallbacks are deleted in v0.8.34;
+  `core/bootstrap.ps1` calls the native commands for the same steps.
 - **v1.0.0** - native skoopub with parity; the Windows PowerShell installer can
   then be retired.
 

@@ -44,6 +44,6 @@ The bar is theme-driven from the community catalog (default **dots windows**). I
 Apply a change with:
 
 ```powershell
-.\apps\komorebi\configure.ps1 -Restart
-.\apps\yasb\configure.ps1 -Restart
+skoopub komorebi apply
+skoopub yasb deploy
 ```

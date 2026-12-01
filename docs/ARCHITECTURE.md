@@ -7,23 +7,21 @@ every option to `skoopub install`. The ordered steps are
 `crates/skoopub-engine/src/install.rs`; the per-app work is the native commands
 in `crates/`.
 
-The only PowerShell left in the repo is what the engine and the app fallbacks
+The only PowerShell left in the repo is what the engine and the offline bootstrap
 still call:
 
 | File | Holds |
 |---|---|
-| `core/setup/console.ps1` | `Write-Step` / `Write-Ok`, Scoop Start Menu shortcuts, backup-user cache |
-| `core/setup/apps.ps1` | pre-restore app installs, Firefox policy and default browser |
 | `core/scoop-phases.ps1` | phase validation, bucket/app imports, winget ids, the install time table (`core/bootstrap.ps1`) |
 | `core/bootstrap.ps1` | the offline fallback flow, for a machine with no exe |
 | `core/restore-backup.ps1` | the snapshot restore children (`skoopub backup restore --script`) |
 | `core/install-shutdown-hook.ps1`, `core/shutdown-cleanup-guard.ps1` | the scheduled cleanup task |
-| `apps/<app>/*.ps1` | per-app no-exe fallbacks and CLI wrappers |
+| `core/cleanup-before-shutdown.ps1`, `core/set-dark-mode.ps1`, `core/register-repos.ps1` | no-exe fallbacks for the native backup cleanup, theme and repo scan |
 
-`core/setup/` is no longer the installer. It keeps only the two helpers
-`apps/firefox/reinstall.ps1` dot-sources; the storage picker, PATH refresh, pwsh
-re-launch, `-Menu`, Herdr launch, wallpaper, profile hook and repo clones are all
-native now (`crates/skoopub-storage`, `skoopub-shell`, `skoopub-theme`,
+There are no per-app scripts any more: `apps/<app>/` holds only configs and
+templates, and `skoopub <app>` deploys them. The storage picker, PATH refresh,
+pwsh re-launch, `-Menu`, Herdr launch, wallpaper, profile hook and repo clones are
+all native (`crates/skoopub-storage`, `skoopub-shell`, `skoopub-theme`,
 `skoopub-repos`, `skoopub-engine/src/inline.rs`).
 
 Rules that keep it simple:

@@ -31,9 +31,13 @@ only a fallback.
   delegate to it.
 - `v0.8.24`+: the dead PowerShell is deleted, not kept as a fallback:
   `core/setup/{flow,runtime,store,menu,herdr,windows,shell,repos}.ps1`,
-  `core/storage/select.ps1` and `apps/drag-scroll/`. Only
-  `core/setup/{console,apps}.ps1` remain, because `apps/firefox/reinstall.ps1`
-  dot-sources them.
+  `core/storage/select.ps1` and `apps/drag-scroll/`.
+- `v0.8.34`: every app fallback is deleted - `apps/*/configure.ps1`,
+  `setup*.ps1`, `fix-*.ps1`, the mouse/tray CLI wrappers, `apps/firefox/reinstall.ps1`,
+  `core/setup/{console,apps}.ps1` and the orphan
+  `core/collect-environment-notes.ps1`. `apps/nushell/setup.ps1` was replaced by
+  the native AutoRun write in `skoopub-nushell`, and `core/bootstrap.ps1` now
+  calls `skoopub <command>` for the app steps.
 
 ## Ownership / do not touch
 
@@ -49,13 +53,13 @@ only a fallback.
 ### J1. YASB: theme fonts and first-run reload — DONE
 
 `skoopub yasb fonts` (in `crates/skoopub-yasb/src/fonts.rs`) ports the font
-resolution from `apps/yasb/configure.ps1`: it parses the deployed `styles.css`
+resolution from `skoopub yasb deploy`: it parses the deployed `styles.css`
 for quoted `font-family`/`--*-font*` families, honors the alias map, and plans
 `Scoop` Nerd Font packages, the per-user `Rubik Light` TTF from google/fonts and
 `Segoe Fluent Icons` from aka.ms (with the `HKCU\...\Fonts` entry). `deploy`
 runs it after deploying the styles and reloads once when `yasb_colors.css`
-appears on the first start. `install.ps1` now runs `skoopub yasb deploy` and
-keeps `apps/yasb/configure.ps1` as the no-exe fallback.
+appears on the first start. `install.ps1` runs `skoopub yasb deploy`; there is no
+PowerShell fallback.
 
 ### J2. Storage orchestration — DONE
 
@@ -104,19 +108,17 @@ portable stubs; `install` writes the `Skoop Tray` Startup shortcut
 `Local\skoop-tray` single-instance loop, `remove` closes it through its window
 class. The menu runs `skoopub backup cleanup` / `--backup-only`, and
 `skoop-cleanup` in `shell/profile.ps1` prefers the native cleanup when
-`Get-Command skoopub` resolves. `apps/tray/configure.ps1` and `tray.ps1` stay the
-no-exe fallback.
+`Get-Command skoopub` resolves. There is no PowerShell tray fallback any more.
 
 ### J6. Mouse driver inspection — DONE
 
 `skoopub mouse-setup driver [inspect|stack|filters|integrity|events|report]
 [--vid-pid <id>] [--days <n>] [--deep] [--json] [--out <file>]` is the native
-port of `apps/mouse/driver.ps1` and stays read-only: SetupAPI/CfgMgr32 PnP,
+port of `skoopub mouse-setup driver` and stays read-only: SetupAPI/CfgMgr32 PnP,
 parent chain, INF/version/provider, class filters, `WinVerifyTrust` signatures
 and the `wevtutil qe` event log live in `skoopub-windows/src/wmi.rs` +
 `driver.rs`. `Signer` stays empty in the JSON (it would need
-`CryptQueryObject`), and `apps/mouse/mouse.ps1 driver` prefers the native
-command while `driver.ps1` stays the no-exe fallback.
+`CryptQueryObject`). The read-only `driver.ps1` fallback is deleted.
 
 ### J7. Komorebi pin watcher and taskbar auto-hide — DONE
 
@@ -128,24 +130,22 @@ just-enough reader for `komorebic state` and `pin.rs` keeps Rio left / Firefox
 right in the Terminal workspace with `komorebic eager-focus` + up to eight
 `move left`, gives the saved foreground window back, records the watcher pid in
 `%TEMP%\skoop-komorebi-pin.pid` for `--stop`, and arms the `Skoop Komorebi Pin`
-Startup shortcut. The engine runs `apply` + `pin` + `taskbar-autohide`, and
-`apps/komorebi/configure.ps1` stays the no-exe fallback.
+Startup shortcut. The engine runs `apply` + `pin` + `taskbar-autohide`; the
+PowerShell pin/auto-hide fallbacks are deleted.
 
-### J8. Firefox reinstall
+### J8. Firefox reinstall — DONE
 
-`apps/firefox/reinstall.ps1` (backup, uninstall, remove the leftover
+`skoopub firefox reinstall` (backup, uninstall, remove the leftover
 `apps\firefox\<version>` tree, reinstall the pinned manifest, write the policy,
-drop duplicate shortcuts, verify the policy extensions) is not native. A
-`skoopub-firefox/src/reinstall.rs` exists **uncommitted from another session** -
-check that session first, finish/verify it, then wire the command.
+drop duplicate shortcuts, verify the policy extensions) is native in
+`crates/skoopub-firefox/src/reinstall.rs`; the PowerShell fallback is deleted.
 
-### J9. Register repos and environment notes — register DONE
+### J9. Register repos and environment notes — DONE
 
-`core/register-repos.ps1` now runs `skoopub repos scan` (same merge rules, `.bak`,
-`--dry-run`, `--scan-root`) when an exe resolves, keeping the PowerShell body as
-the fallback. `core/collect-environment-notes.ps1` still has no equivalent:
-nothing in the installer calls it, so it can become `skoopub doctor notes` or be
-deleted once decided.
+`core/register-repos.ps1` runs `skoopub repos scan` (same merge rules, `.bak`,
+`--dry-run`, `--scan-root`) when an exe resolves and keeps the PowerShell body as
+the offline fallback. The orphan `core/collect-environment-notes.ps1` had no
+caller and is deleted; nothing needs its output.
 
 ### J10. Install engine — DONE
 
@@ -165,8 +165,8 @@ mapping instead of the old dot-source wiring.
 
 Still PowerShell, and deliberately: `skoopub.ps1`, `core/bootstrap.ps1` (own copy
 of the old flow, the offline fallback), `shell/profile.ps1`, the shutdown-hook and
-SSH/repos restore steps (J4), and every `apps/*/configure.ps1` as the manual
-fallback.
+restore steps (J4), and the core no-exe fallbacks (`scoop-phases.ps1`,
+`cleanup-before-shutdown.ps1`, `set-dark-mode.ps1`, `register-repos.ps1`).
 
 Open follow-ups from the port, to verify on a real machine:
 
@@ -189,8 +189,9 @@ Open follow-ups from the port, to verify on a real machine:
   itself.
 - `core/bootstrap.ps1` - `-File`-from-a-clone fallback.
 - `shell/profile.ps1` - it is the shell startup file.
-- Every `apps/*/configure.ps1` as the no-exe fallback until its native command
-  has run on a real machine. `apps/drag-scroll/` was never used and is deleted.
+- The core no-exe fallbacks (`scoop-phases.ps1`, `cleanup-before-shutdown.ps1`,
+  `set-dark-mode.ps1`, `register-repos.ps1`) until `core/bootstrap.ps1` retires.
+  `apps/drag-scroll/` was never used and is deleted.
 
 ## Release note
 

@@ -58,14 +58,14 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   unable to reach the daemon on Windows, which is reported without failing.
 - Tags this device with `tag:public-client` in the tailnet via
   `skoopub tailscale tag` (idempotent, exits 1 when the node is offline).
-- Offers a one-prompt Herdr remote setup via apps/herdr/setup-ssh.ps1: pick a
+- Offers a one-prompt Herdr remote setup via skoopub herdr setup-ssh: pick a
   machine from the tailnet list (or type its IP/MagicDNS name when the CLI
   is not usable), then save it in Herdr (`herdr machine add`) over Tailscale
   SSH so it shows up in your Herdr sidebar. No keys, passwords or machine
   addresses are stored in the repo.
 - Keeps a UniKey that is already installed (e.g. on a public PC) instead of
   adding a second copy; -ForceUniKey installs the Scoop build anyway.
-- Configures UniKey with no GUI via apps/unikey/configure.ps1: Unicode output,
+- Configures UniKey with no GUI via skoopub unikey: Unicode output,
   VNI input method, Vietnamese typing on, no startup dialog and a per-user
   Startup shortcut. Settings come from the sanitized apps/unikey/unikey.reg
   baseline (HKCU\SOFTWARE\PkLong\UniKey for 4.6 RC2); -Export / -Restore
@@ -79,11 +79,11 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Enables Task Manager by clearing DisableTaskMgr for the current user (and
   machine-wide when elevated); a failure is reported but does not abort.
 - Sets marimo's permanent display theme to dark by merging `[display]
-  theme = "dark"` into ~/.marimo.toml via apps/marimo/configure.ps1; existing
+  theme = "dark"` into ~/.marimo.toml via skoopub marimo; existing
   settings are preserved and changed originals are backed up.
 - Turns on Dark Mode for apps and the system first (core/set-dark-mode.ps1,
   before Scoop or anything else); re-runs leave an already-dark theme untouched.
-- Checks first, then only applies what is missing via apps/sharex/fix-printscreen.ps1
+- Checks first, then only applies what is missing via skoopub sharex fix-printscreen
   so ShareX owns the PrtSc key; an already-applied fix is left untouched (no registry
   write, no ShareX restart). A failure is reported but does not abort the bootstrap.
 - Starts Tailscale and ShareX from their Scoop Apps Start Menu shortcuts at the
@@ -104,7 +104,7 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   already existed. The whole step is `skoopub gh setup` when the exe is
   available; the script runs the same commands inline otherwise.
 - Sets the global git author identity to Keios <git@taquangkhoi.com> via
-  apps/git/setup-identity.ps1, so commits are attributed correctly on every repo.
+  skoopub git, so commits are attributed correctly on every repo.
 - Registers `vicinae-server.exe` in the per-user Startup folder and starts it
   now, so the Vicinae global shortcut works after every sign-in.
 - Sets the Vicinae global toggle shortcut to Ctrl+Space via a repo-managed
@@ -112,7 +112,7 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Deploys a conflict-free whkdrc and a Komorebi config (tight 3px workspace /
   2px container padding plus initial-workspace rules: Rio/WezTerm on 1, Firefox
   on 2, Pear Desktop on 3, Zed/VS Code/YASB Themes on 4, Chrome on 5, Columns on
-  workspace 1) to ~/.config via apps/komorebi/configure.ps1, then starts/reloads
+  workspace 1) to ~/.config via skoopub komorebi apply, then starts/reloads
   whkd (and Komorebi when needed). `skoopub komorebi apply|pin|taskbar-autohide`
   is the native form (install.ps1 runs all three): same files,
   `komorebic replace-configuration`, then `komorebic enforce-workspace-rules` so
@@ -120,12 +120,12 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   Terminal workspace, starts that watcher detached and arms its Startup
   shortcut. The Windows taskbar is auto-hidden so tiling windows use the full
   screen (YASB is the visible bar).
-- Deploys the YASB status bar via apps/yasb/configure.ps1: it downloads the
+- Deploys the YASB status bar via skoopub yasb deploy: it downloads the
   chosen theme's config.yaml/styles.css from the community YASB themes
   catalog (default dots windows, id d513044f-9218-46e1-ab62-c15705b80341;
   -ThemeId / SKOOP_YASB_THEME_ID picks another) and writes them to ~/.config/yasb
   with backups, plus a .env template; no theme files are committed here.
-  apps/yasb/setup-wallpapers.ps1 shallow-clones D3Ext/aesthetic-wallpapers once
+  skoopub yasb wallpapers shallow-clones D3Ext/aesthetic-wallpapers once
   and points YASB_WALLPAPER_DIR at its images folder. A wallpapers widget is
   added to the bar with Ctrl+Alt+W / Alt+E to open the gallery (Left/Right +
   Enter to apply) and right-click for a random wallpaper; opt out with
@@ -151,7 +151,7 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   collection via SystemParametersInfo (Fill). -Wallpaper <path> picks a
   specific image; -NoWallpaper / SKOOP_NO_WALLPAPER=1 skips both steps.
 - Adds an `n` alias for Nushell in PowerShell (profile.ps1) and a cmd.exe
-  AutoRun doskey macro via apps/nushell/setup.ps1, preserving existing AutoRun entries.
+  AutoRun doskey macro via skoopub nushell, preserving existing AutoRun entries.
 - Registers a per-user scheduled task (SkoopCleanupOnShutdown) via
   core/install-shutdown-hook.ps1; the action is `skoopub backup cleanup --user <u>
   --max-age-minutes 10` (the guard script is the fallback) so the Firefox/Vicinae/Atuin/Pear Desktop/
@@ -161,19 +161,19 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   %LOCALAPPDATA%\skoop\backup-user so later restores do not prompt;
   -SkipShutdownHook opts out.
 - Adds a notification-area icon (`skoopub tray install`, else
-  apps/tray/configure.ps1; per-user Startup shortcut, started now) whose menu
+  skoopub tray install; per-user Startup shortcut, started now) whose menu
   runs the backup without a terminal: "Backup now" (`--backup-only`) or "Backup
   + sign out" (the full `skoopub backup cleanup`, after a confirmation). Useful
   when the desktop is handover-ready and no shell can be opened.
 - Installs skoopub-mouse from the GitHub Release into %LOCALAPPDATA%\skoop\mouse
-  via apps/mouse/configure.ps1 (non-fatal), so `apps/mouse/mouse.ps1 diagnose`
+  via skoopub mouse-setup install (non-fatal), so `skoopub mouse-setup diagnose`
   can capture HID Raw Input vs WM_MOUSEWHEEL. It also sets the hardware DPI
-  of a Logitech HID++ mouse to 1200 via `mouse.ps1 dpi` (hidapi, no G H UB
+  of a Logitech HID++ mouse to 1200 via `skoopub mouse-setup dpi` (hidapi, no G H UB
   config editing); -MouseDpi changes the value, -SkipMouseDpi opts out. Both
   run early, before the Scoop phases, so the pointer is correct right away.
-  The correction hook remains opt-in: run `mouse.ps1 fix` / `restore` yourself.
+  The correction hook remains opt-in: run `skoopub mouse-setup fix` / `restore` yourself.
 - Installs and starts LibreScroll (inertial middle-button scrolling) from its
-  GitHub release via apps/librescoll/configure.ps1: the SHA-256 digest is
+  GitHub release via skoopub librescoll: the SHA-256 digest is
   verified before extracting to %LOCALAPPDATA%\skoop\librescoll, a per-user
   Startup shortcut is written, and the tray app is launched. LibreScroll
   blocks physical wheel events while active, so pause it (tray -> Pause)

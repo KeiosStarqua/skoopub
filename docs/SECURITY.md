@@ -46,4 +46,4 @@ Never commit secrets. Repository-managed files (`.env`, tokens, keys) stay untra
 
 ## Identity
 
-`apps/git/setup-identity.ps1` sets a default git author (`Keios <git@taquangkhoi.com>`) globally. Override it with `-Name` / `-Email`, or use `-Local` to change only the current repository.
+`skoopub git` sets a default git author (`Keios <git@taquangkhoi.com>`) globally. Override it with `-Name` / `-Email`, or use `-Local` to change only the current repository.
