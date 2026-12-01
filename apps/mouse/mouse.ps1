@@ -43,6 +43,16 @@ $configure = Join-Path $PSScriptRoot 'configure.ps1'
 $driverScript = Join-Path $PSScriptRoot 'driver.ps1'
 
 if ($Command -eq 'driver') {
+    # The native inspection is read-only and needs no checkout; driver.ps1 stays
+    # the fallback for a machine without skoopub.exe.
+    $native = @(Get-Command skoopub -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+    if ($native) {
+        $driverArgs = @('mouse-setup', 'driver', $Action, '--vid-pid', $MouseVidPid, '--days', "$Days")
+        if ($Deep) { $driverArgs += '--deep' }
+        if ($Json) { $driverArgs += '--json' }
+        & $native.Source @driverArgs
+        return
+    }
     if (-not (Test-Path -LiteralPath $driverScript)) { throw "driver.ps1 not found at $driverScript" }
     & $driverScript -Action $Action -MouseVidPid $MouseVidPid -Days $Days -Deep:$Deep -Json:$Json
     return

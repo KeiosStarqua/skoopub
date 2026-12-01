@@ -100,12 +100,16 @@ class. The menu runs `skoopub backup cleanup` / `--backup-only`, and
 `Get-Command skoopub` resolves. `apps/tray/configure.ps1` and `tray.ps1` stay the
 no-exe fallback.
 
-### J6. Mouse driver inspection
+### J6. Mouse driver inspection — DONE
 
-`apps/mouse/driver.ps1` (read-only PnP/INF/filter/AuthentiCode/Kernel-PnP
-inspection, `inspect|stack|filters|integrity|events|report`) is PowerShell only.
-Port it as `skoopub mouse-setup driver <sub>` (it may stay PowerShell-only for
-the WMI/CIM queries, but the wrapper should be native) and keep it read-only.
+`skoopub mouse-setup driver [inspect|stack|filters|integrity|events|report]
+[--vid-pid <id>] [--days <n>] [--deep] [--json] [--out <file>]` is the native
+port of `apps/mouse/driver.ps1` and stays read-only: SetupAPI/CfgMgr32 PnP,
+parent chain, INF/version/provider, class filters, `WinVerifyTrust` signatures
+and the `wevtutil qe` event log live in `skoopub-windows/src/wmi.rs` +
+`driver.rs`. `Signer` stays empty in the JSON (it would need
+`CryptQueryObject`), and `apps/mouse/mouse.ps1 driver` prefers the native
+command while `driver.ps1` stays the no-exe fallback.
 
 ### J7. Komorebi pin watcher and taskbar auto-hide — DONE
 

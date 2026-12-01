@@ -769,10 +769,21 @@ fn tag_text<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
 fn attr<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     for quote in ['"', '\''] {
         let needle = format!("{name}={quote}");
-        if let Some(found) = text.find(&needle) {
-            let start = found + needle.len();
-            let end = text[start..].find(quote)? + start;
-            return Some(&text[start..end]);
+        let mut from = 0;
+        while let Some(found) = text[from..].find(&needle) {
+            let at = from + found;
+            // `EventSourceName="x"` must not answer a `Name` lookup.
+            let boundary = text[..at]
+                .chars()
+                .next_back()
+                .map(|ch| ch.is_whitespace() || ch == '<')
+                .unwrap_or(true);
+            if boundary {
+                let start = at + needle.len();
+                let end = text[start..].find(quote)? + start;
+                return Some(&text[start..end]);
+            }
+            from = at + needle.len();
         }
     }
     None
@@ -1154,6 +1165,14 @@ mod tests {
     fn xml_entities_decode_to_text() {
         assert_eq!(xml_unescape("a &amp; b &lt;c&gt; &#13;&#10;d"), "a & b <c> \r\nd");
         assert_eq!(xml_unescape("&unknown; &"), "&unknown; &");
+    }
+
+    #[test]
+    fn attribute_reads_skip_lookalike_names() {
+        let tag = "<Provider EventSourceName='forwarded' Name='HIDClass' Guid='{x}'/>";
+        assert_eq!(attr(tag, "Name"), Some("HIDClass"));
+        assert_eq!(attr("<Provider Name=\"A\"/>", "Name"), Some("A"));
+        assert_eq!(attr("<Provider Guid='{x}'/>", "Name"), None);
     }
 
     #[test]
