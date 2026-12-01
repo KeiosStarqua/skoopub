@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use skoopub_windows::{local_stamp, processes_named, terminate};
 
 use super::cleanup::{snapshot_stamp, Log};
-use super::{backup_user_path, marker_path, markers_dir, App};
+use super::{backup_user_path, cloudflare, marker_path, markers_dir, App, Transport};
 
 const TARGET_HOST: &str = "acer-ubuntu";
 
@@ -38,6 +38,7 @@ Options:
   --user <name>       SSH user on acer-ubuntu (default: SKOOP_BACKUP_USER, then
                       the cached %LOCALAPPDATA%\\skoop\\backup-user, then a prompt)
   --target-host <h>   tailnet machine that holds the snapshots (acer-ubuntu)
+  --transport <t>     tailscale (default) or r2 (signed-in Wrangler CLI)
   --stamp <stamp>     restore this timestamp instead of the newest
   --list              print the available snapshots and exit
   --dry-run           print the plan; download and write nothing
@@ -73,6 +74,7 @@ struct Options {
     apps: Vec<App>,
     user: Option<String>,
     target_host: String,
+    transport: Transport,
     stamp: Option<String>,
     list: bool,
     dry_run: bool,
@@ -124,6 +126,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--app" => options.apps.push(app(&value(&mut index)?)?),
             "--user" => options.user = Some(value(&mut index)?),
             "--target-host" => options.target_host = value(&mut index)?,
+            "--transport" => options.transport = Transport::parse(&value(&mut index)?)?,
             "--stamp" => options.stamp = Some(value(&mut index)?),
             "--list" => options.list = true,
             "--dry-run" => options.dry_run = true,
@@ -175,27 +178,58 @@ fn restore(options: &Options) -> ExitCode {
     log.line(format!("log file: {}", log.path().display()));
     log.line("restore: native, one zstd package per run");
 
-    let Some(user) = resolve_user(options, &log) else {
-        return ExitCode::from(1);
-    };
-    let peer = format!("{user}@{}", options.target_host);
-    log.line(format!("backup target: {peer}"));
-    if let Err(err) = source::check_tools() {
-        log.line(err);
-        return ExitCode::from(1);
-    }
-    let home = match source::remote_home(&peer, &log) {
-        Ok(home) => home,
-        Err(err) => {
-            log.line(err);
-            return ExitCode::from(1);
+    let config = cloudflare::Config::from_env();
+    let mut wrangler: Option<PathBuf> = None;
+    let mut peer = String::new();
+    let mut home = String::new();
+    let packages: Vec<source::Package>;
+    match options.transport {
+        Transport::R2 => {
+            match cloudflare::check(&log) {
+                Ok(found) => wrangler = Some(found),
+                Err(err) => {
+                    log.line(err);
+                    return ExitCode::from(1);
+                }
+            }
+            let stamp = options.stamp.clone().or_else(cloudflare::last_stamp);
+            let Some(stamp) = stamp else {
+                log.line(
+                    "R2 restore needs `--stamp <stamp>`: wrangler has no object-list command and this machine has no cached last upload.",
+                );
+                return ExitCode::from(1);
+            };
+            let name = cloudflare::package_name(&stamp);
+            log.line(format!(
+                "backup target: r2://{}/{}",
+                config.bucket,
+                cloudflare::object_key(&config.prefix, &name)
+            ));
+            packages = vec![source::Package { name, stamp }];
         }
-    };
-    log.line(format!("remote home: {home}"));
-
-    let packages = source::packages(&peer, &home, &log);
+        Transport::Tailscale => {
+            let Some(user) = resolve_user(options, &log) else {
+                return ExitCode::from(1);
+            };
+            peer = format!("{user}@{}", options.target_host);
+            log.line(format!("backup target: {peer}"));
+            if let Err(err) = source::check_tools() {
+                log.line(err);
+                return ExitCode::from(1);
+            }
+            home = match source::remote_home(&peer, &log) {
+                Ok(home) => home,
+                Err(err) => {
+                    log.line(err);
+                    return ExitCode::from(1);
+                }
+            };
+            log.line(format!("remote home: {home}"));
+            packages = source::packages(&peer, &home, &log);
+        }
+    }
     if options.list {
-        list(&peer, &home, &options.apps, &packages, &log);
+        list(options.transport, &peer, &home, &options.apps, &packages, &log);
         return ExitCode::SUCCESS;
     }
 
@@ -217,6 +251,13 @@ fn restore(options: &Options) -> ExitCode {
                     name: package.name.clone(),
                     stamp: package.stamp.clone(),
                 },
+            ));
+            continue;
+        }
+        if options.transport == Transport::R2 {
+            log.warn(format!(
+                "no {} snapshot in the R2 package; skipping",
+                app.label()
             ));
             continue;
         }
@@ -266,7 +307,7 @@ fn restore(options: &Options) -> ExitCode {
             log.line(format!(
                 "DRYRUN would restore {} from {}",
                 app.label(),
-                describe(remote, &peer)
+                describe(options.transport, remote, &peer, &config)
             ));
         }
         log.line("DRYRUN complete; nothing was changed");
@@ -314,17 +355,34 @@ fn restore(options: &Options) -> ExitCode {
         Remote::Legacy { .. } => None,
     }) {
         Some(name) => {
-            let file = source::package_file(&home, &name);
             let local = stage.join(&name);
             let label = format!("{name} download");
-            match source::download(&peer, &file, &local, &label, &log)
+            let downloaded = match options.transport {
+                Transport::R2 => cloudflare::download(
+                    &config,
+                    wrangler.as_ref().expect("R2 sets wrangler"),
+                    &name,
+                    &local,
+                    &log,
+                ),
+                Transport::Tailscale => {
+                    let file = source::package_file(&home, &name);
+                    source::download(&peer, &file, &local, &label, &log)
+                }
+            };
+            match downloaded
                 .and_then(|()| source::extract_local(&local, &stage, &package_apps, &log))
             {
                 Ok(()) => {}
+                Err(err) if options.transport == Transport::R2 => {
+                    log.line(format!("{err}; package restore incomplete"));
+                    failed.extend(package_apps.iter().copied());
+                }
                 Err(err) => {
                     // No local zstd (first install): let the remote decompress
                     // each app folder instead of failing the restore.
                     log.line(format!("{err}; decompressing on the remote instead"));
+                    let file = source::package_file(&home, &name);
                     let mut ok = true;
                     for app in &package_apps {
                         if let Err(err) = source::extract_remote(&peer, &file, &stage, *app, &log) {
@@ -402,13 +460,25 @@ fn restore(options: &Options) -> ExitCode {
     }
 }
 
-fn list(peer: &str, home: &str, apps: &[App], packages: &[source::Package], log: &Log) {
+fn list(
+    transport: Transport,
+    peer: &str,
+    home: &str,
+    apps: &[App],
+    packages: &[source::Package],
+    log: &Log,
+) {
     match packages.first() {
         Some(package) => log.line(format!(
             "Package        latest: {}  ({})",
             package.stamp, package.name
         )),
         None => log.line("Package        latest: (none)"),
+    }
+    if transport == Transport::R2 {
+        // Wrangler has no object list; only the cached last stamp is known.
+        log.line("R2             legacy folders are not used; pass `--stamp <stamp>` to pick another package.");
+        return;
     }
     for app in apps {
         let stamps = source::legacy_stamps(peer, home, *app, log);
@@ -420,9 +490,21 @@ fn list(peer: &str, home: &str, apps: &[App], packages: &[source::Package], log:
     }
 }
 
-fn describe(remote: &Remote, peer: &str) -> String {
+fn describe(
+    transport: Transport,
+    remote: &Remote,
+    peer: &str,
+    config: &cloudflare::Config,
+) -> String {
     match remote {
-        Remote::Package { name, .. } => format!("{peer}:~/skoop-backups/{name}"),
+        Remote::Package { name, .. } => match transport {
+            Transport::R2 => format!(
+                "r2://{}/{}",
+                config.bucket,
+                cloudflare::object_key(&config.prefix, name)
+            ),
+            Transport::Tailscale => format!("{peer}:~/skoop-backups/{name}"),
+        },
         Remote::Legacy { dir, .. } => format!("{peer}:{dir}"),
     }
 }
@@ -619,6 +701,16 @@ mod tests {
         assert!(parse(&args(&["--bogus"])).is_err());
         assert!(parse(&args(&["--app", "bogus"])).is_err());
         assert!(parse(&args(&["--user"])).is_err());
+    }
+
+    #[test]
+    fn the_transport_switch_parses() {
+        assert_eq!(Options::default().transport, Transport::Tailscale);
+        assert_eq!(
+            parse(&args(&["--transport", "r2"])).unwrap().transport,
+            Transport::R2
+        );
+        assert!(parse(&args(&["--transport", "ftp"])).is_err());
     }
 
     #[test]

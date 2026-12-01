@@ -26,7 +26,7 @@ use std::process::ExitCode;
 use skoopub_windows::local_stamp;
 
 use crate::plans::LocalPaths;
-use crate::{backup_user_path, read_firefox_profiles, App};
+use crate::{backup_user_path, cloudflare, read_firefox_profiles, App, Transport};
 
 /// `yyyyMMdd-HHmmss` from `local_stamp` as the scripts' `yyyy-MM-dd-HHmmss`
 /// snapshot folder name.
@@ -191,21 +191,32 @@ fn execute(options: &args::Options) -> ExitCode {
             .collect()
     };
     if !options.skip_backup {
-        let Some(user) = resolve_user(options, &log) else {
-            return ExitCode::from(1);
+        let user = match options.transport {
+            Transport::Tailscale => {
+                let Some(user) = resolve_user(options, &log) else {
+                    return ExitCode::from(1);
+                };
+                log.line(format!("backup target: {user}@{}", options.target_host));
+                if !options.dry_run && !tailscale::ensure(&options.target_host, &log) {
+                    log.line("Tailscale is not running / target host does not resolve - backup aborted");
+                    return ExitCode::from(1);
+                }
+                user
+            }
+            Transport::R2 => {
+                log.line("backup target: Cloudflare R2 (wrangler)");
+                String::new()
+            }
         };
-        log.line(format!("backup target: {user}@{}", options.target_host));
-        if !options.dry_run && !tailscale::ensure(&options.target_host, &log) {
-            log.line("Tailscale is not running / target host does not resolve - backup aborted");
-            return ExitCode::from(1);
-        }
 
         if options.dry_run {
-            log.line("DRYRUN would stage Firefox + Vicinae + Atuin + Pear Desktop + OpenCode + Claude Code + LINE + any --backup-path targets locally, upload each, verify over ssh, then delete staging");
+            log.line("DRYRUN would stage Firefox + Vicinae + Atuin + Pear Desktop + OpenCode + Claude Code + LINE + any --backup-path targets locally, upload each, verify, then delete staging");
         } else {
-            if let Err(message) = upload::check_tools() {
-                log.line(message);
-                return ExitCode::from(1);
+            if options.transport == Transport::Tailscale {
+                if let Err(message) = upload::check_tools() {
+                    log.line(message);
+                    return ExitCode::from(1);
+                }
             }
             let staging = base_dir.join(&stamp);
             let outcome = upload_all(
@@ -530,7 +541,18 @@ fn upload_all(
         }
     }
 
-    remote_backups.extend(upload::send_all(staging, stamp, &peer, &bundles, log)?);
+    match options.transport {
+        Transport::Tailscale => {
+            remote_backups.extend(upload::send_all(staging, stamp, &peer, &bundles, log)?);
+        }
+        Transport::R2 => {
+            let wrangler = cloudflare::check(log)?;
+            let config = cloudflare::Config::from_env();
+            remote_backups.extend(cloudflare::upload_package(
+                &config, &wrangler, staging, stamp, &bundles, log,
+            )?);
+        }
+    }
     Ok(())
 }
 

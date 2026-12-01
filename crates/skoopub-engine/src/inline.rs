@@ -67,6 +67,7 @@ pub(crate) enum Inline {
     NushellAutorun,
     OpenCodePlugin,
     Moshi,
+    Wrangler,
     ShutdownHook,
     ScoopAppsSharex,
 }
@@ -98,6 +99,7 @@ pub(crate) fn run(kind: Inline, ctx: &mut Ctx) -> Result<String, String> {
         Inline::NushellAutorun => nushell_autorun(ctx),
         Inline::OpenCodePlugin => opencode_plugin(ctx),
         Inline::Moshi => moshi(ctx),
+        Inline::Wrangler => wrangler(ctx),
         Inline::ShutdownHook => shutdown_hook(ctx),
         Inline::ScoopAppsSharex => start_sharex(),
     }
@@ -710,6 +712,31 @@ fn moshi(ctx: &Ctx) -> Result<String, String> {
         Ok("moshi installed and the host hook configured".to_string())
     } else {
         Err(format!("moshi install exited {code}"))
+    }
+}
+
+/// `wrangler` (Cloudflare's CLI) is npm-only; install it globally when absent.
+/// `skoopub backup cleanup --transport r2` then uses the signed-in CLI.
+fn wrangler(ctx: &Ctx) -> Result<String, String> {
+    let mut dirs = path_dirs();
+    if let Some(appdata) = env::var_os("APPDATA") {
+        dirs.push(PathBuf::from(appdata).join("npm"));
+    }
+    if find_program("wrangler", &dirs).is_some() {
+        return Ok("wrangler already installed".to_string());
+    }
+    let args = vec![
+        "/c".to_string(),
+        "npm".to_string(),
+        "install".to_string(),
+        "-g".to_string(),
+        "wrangler".to_string(),
+    ];
+    let code = ctx.run("cmd", &args)?;
+    if code == 0 {
+        Ok("wrangler installed (run `wrangler login` to use R2)".to_string())
+    } else {
+        Err(format!("npm install -g wrangler exited {code}"))
     }
 }
 

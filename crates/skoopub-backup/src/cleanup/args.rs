@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 
 use crate::plans::LocalPaths;
+use crate::Transport;
 
 pub(crate) const HELP: &str = "\
 skoopub backup cleanup - back up this machine's sign-ins, then wipe them
@@ -17,6 +18,8 @@ Options:
   --user <name>              SSH user on the backup machine (default: SKOOP_BACKUP_USER,
                              then %LOCALAPPDATA%\\skoop\\backup-user, then a prompt)
   --target-host <host>       tailnet machine that receives the snapshots (acer-ubuntu)
+  --transport <tailscale|r2> where the package goes (default tailscale; r2 uses the
+                             signed-in Wrangler CLI)
   --remote-path <path>       Firefox folder under the remote home (skoop-backups/firefox)
   --vicinae-remote-path <p>  Vicinae folder (skoop-backups/vicinae)
   --vicinae-data-dir <path>  local Vicinae data folder (%LOCALAPPDATA%\\vicinae)
@@ -55,6 +58,7 @@ aborts before any wipe. Exit 0 on success, 1 when the backup or a wipe failed,
 pub(crate) struct Options {
     pub(crate) user: Option<String>,
     pub(crate) target_host: String,
+    pub(crate) transport: Transport,
     pub(crate) remote_path: String,
     pub(crate) vicinae_remote_path: String,
     pub(crate) vicinae_data_dir: PathBuf,
@@ -91,6 +95,7 @@ impl Options {
         Self {
             user: None,
             target_host: "acer-ubuntu".into(),
+            transport: Transport::Tailscale,
             remote_path: "skoop-backups/firefox".into(),
             vicinae_remote_path: "skoop-backups/vicinae".into(),
             vicinae_data_dir: paths.vicinae_dir(),
@@ -131,6 +136,9 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
         match flag.as_str() {
             "--user" => options.user = Some(value(args, &mut index, &flag)?),
             "--target-host" => options.target_host = value(args, &mut index, &flag)?,
+            "--transport" => {
+                options.transport = Transport::parse(&value(args, &mut index, &flag)?)?
+            }
             "--remote-path" => options.remote_path = value(args, &mut index, &flag)?,
             "--vicinae-remote-path" => {
                 options.vicinae_remote_path = value(args, &mut index, &flag)?
@@ -278,5 +286,15 @@ mod tests {
         assert!(parse(&args(&["--user"])).is_err());
         assert!(parse(&args(&["--max-age-minutes", "soon"])).is_err());
         assert!(parse(&args(&["--backup-path"])).is_err());
+    }
+
+    #[test]
+    fn the_transport_switch_parses() {
+        assert_eq!(Options::new().transport, Transport::Tailscale);
+        assert_eq!(
+            parse(&args(&["--transport", "r2"])).unwrap().transport,
+            Transport::R2
+        );
+        assert!(parse(&args(&["--transport", "ftp"])).is_err());
     }
 }

@@ -6,6 +6,7 @@
 //! per app with the markers and the Firefox close.
 
 mod cleanup;
+mod cloudflare;
 mod plans;
 mod remote;
 mod restore;
@@ -25,6 +26,29 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+/// Where a backup package travels. `Tailscale` is the ssh/scp path to
+/// `acer-ubuntu`; `R2` uses the signed-in Wrangler CLI against Cloudflare R2.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+pub enum Transport {
+    #[default]
+    Tailscale,
+    R2,
+}
+
+impl Transport {
+    /// `auto` keeps the ssh path; R2 must be asked for, because it needs a
+    /// `wrangler login` that a shutdown cleanup cannot perform.
+    pub fn parse(value: &str) -> Result<Transport, String> {
+        match value.to_ascii_lowercase().as_str() {
+            "tailscale" | "ssh" | "auto" => Ok(Transport::Tailscale),
+            "r2" | "cloudflare" => Ok(Transport::R2),
+            other => Err(format!(
+                "unknown transport `{other}` (expected tailscale, r2 or auto)"
+            )),
+        }
+    }
+}
 
 /// The eight independently timestamped snapshots, in restore order.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
@@ -353,6 +377,16 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transport_parses_known_names() {
+        assert_eq!(Transport::parse("tailscale").unwrap(), Transport::Tailscale);
+        assert_eq!(Transport::parse("ssh").unwrap(), Transport::Tailscale);
+        assert_eq!(Transport::parse("auto").unwrap(), Transport::Tailscale);
+        assert_eq!(Transport::parse("r2").unwrap(), Transport::R2);
+        assert_eq!(Transport::parse("Cloudflare").unwrap(), Transport::R2);
+        assert!(Transport::parse("ftp").is_err());
+    }
     use std::fs;
 
     fn scratch(tag: &str) -> PathBuf {

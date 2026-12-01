@@ -199,7 +199,10 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
   a failure is reported but does not abort the bootstrap. moshi is installed
   once with its own one-liner
   (`irm https://getmoshi.app/install.ps1 | iex; moshi-hook host setup`),
-  also non-fatal.
+  also non-fatal. The Cloudflare Wrangler CLI is installed with
+  `npm install -g wrangler` so `skoopub backup cleanup|restore --transport r2`
+  can use the signed-in CLI instead of ssh; an R2 restore needs `--stamp`
+  because wrangler cannot list objects.
   Non-fatal, except a missing OpenCode/Firefox snapshot before the clone;
   supply -BackupUser or SKOOP_BACKUP_USER when running unattended.
   -SkipFirefoxRestore / -SkipAtuinRestore opt out (also

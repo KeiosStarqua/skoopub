@@ -82,6 +82,20 @@ It probes only the apps you ask for, downloads the newest timestamp per app inde
 
 Switches: `-List` (latest stamp per app), `-Only firefox|vicinae|atuin|pear|opencode|ssh|repos`, `-Stamp <timestamp>`, `-DryRun`, `-NoBackup` (skip `.bak.<timestamp>`), `-NoRestart` (leave a stopped Vicinae server stopped).
 
+## Cloudflare R2 transport
+
+`--transport r2` sends the same package through the signed-in Cloudflare Wrangler CLI instead of ssh:
+
+```powershell
+wrangler login
+$env:SKOOP_R2_BUCKET = "skoopub-backups"   # default
+$env:SKOOP_R2_PREFIX = "skoop-backups"     # default
+skoopub backup cleanup --transport r2 --backup-only
+skoopub backup restore --transport r2 --stamp 20260101-010101
+```
+
+`skoopub install` installs `wrangler` with `npm install -g wrangler`. The default transport is `tailscale`, so R2 must be asked for. Wrangler has no object-list command, so an R2 restore needs `--stamp`; the last upload stamp is cached in `%LOCALAPPDATA%\skoop\backup\r2-last-stamp.txt`. Upload success is the CLI exit code, so the R2 path has no checksum verification yet (the ssh path still runs its own package verification).
+
 ## Automatic restore
 
 The `tailscale` phase restores everything once per machine, after the node is online and before GitHub auth and repo clones: OpenCode first, then Vicinae/Pear/Firefox/Atuin in parallel, plus the SSH key and repo list. Markers in `%LOCALAPPDATA%\skoop\` (`*-restore.done`) make re-runs a no-op.

@@ -3,6 +3,7 @@
 //! progress line the shutdown log needs. Every staged snapshot travels in the
 //! same stream, so a run opens one connection instead of one per app.
 
+use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -261,6 +262,96 @@ pub(crate) fn package_verify_script(
 /// `tar | zstd | ssh` (or `tar -czf | ssh` without zstd): both sides are separate
 /// processes so the bytes can be counted and a dead ssh side is visible instead
 /// of silently truncated.
+/// Write the staged folders into one local package (`tar` + `zstd`, or `tar -z`
+/// when zstd is absent) for a transport that uploads a file, such as R2.
+pub(crate) fn build_package(
+    staging: &Path,
+    bundles: &[Bundle],
+    destination: &Path,
+    log: &Log,
+) -> Result<(), String> {
+    let folders: Vec<&str> = bundles.iter().map(|bundle| bundle.folder.as_str()).collect();
+    if folders.is_empty() {
+        return Err("nothing staged to package".to_string());
+    }
+    let tar = tool("tar").ok_or("tar is not installed")?;
+    let zstd = tool("zstd");
+    log.line(format!(
+        "package: {} ({} staged folders, {})",
+        destination.display(),
+        folders.len(),
+        if zstd.is_some() { "zstd -19" } else { "gzip" }
+    ));
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("could not create {}: {err}", parent.display()))?;
+    }
+    match &zstd {
+        Some(zstd) => {
+            let mut tar_child = Command::new(&tar)
+                .arg("-cf")
+                .arg("-")
+                .arg("-C")
+                .arg(staging)
+                .args(&folders)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|err| format!("tar could not start: {err}"))?;
+            let tar_output = tar_child
+                .stdout
+                .take()
+                .ok_or_else(|| "tar produced no output stream".to_string())?;
+            let zstd_output = Command::new(zstd)
+                .args(["-19", "--long=27", "-T4", "-q", "-o"])
+                .arg(destination)
+                .stdin(Stdio::from(tar_output))
+                .output()
+                .map_err(|err| format!("zstd could not start: {err}"))?;
+            let tar_status = tar_child
+                .wait_with_output()
+                .map_err(|err| format!("tar could not be waited on: {err}"))?;
+            if !tar_status.status.success() {
+                return Err(format!(
+                    "tar failed: {}",
+                    String::from_utf8_lossy(&tar_status.stderr).trim()
+                ));
+            }
+            if !zstd_output.status.success() {
+                return Err(format!(
+                    "zstd failed: {}",
+                    String::from_utf8_lossy(&zstd_output.stderr).trim()
+                ));
+            }
+        }
+        None => {
+            let output = Command::new(&tar)
+                .arg("-czf")
+                .arg(destination)
+                .arg("-C")
+                .arg(staging)
+                .args(&folders)
+                .output()
+                .map_err(|err| format!("tar could not start: {err}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "tar -czf failed: {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+        }
+    }
+    let size = fs::metadata(destination)
+        .map_err(|err| format!("package {} was not written: {err}", destination.display()))?
+        .len();
+    log.line(format!(
+        "package ready: {} ({:.1} MB)",
+        destination.display(),
+        size as f64 / 1_048_576.0
+    ));
+    Ok(())
+}
+
 fn stream(
     tar: &Path,
     staging: &Path,
