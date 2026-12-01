@@ -68,11 +68,11 @@ Contracts that make the engine safe to hand out on a public PC:
 
 ## PowerShell installer
 
-`install.ps1` is an entry point, not the implementation: parameters stay in it,
-the ordered steps live in `core/setup/flow.ps1`, and every helper is
-**dot-sourced** so steps and helpers share one scope (`$repoRoot`, `$scoop`,
-switches, phase callbacks) without exports. A `.psm1` module would isolate that
-scope and a piped `irm ... | iex` run would have to bootstrap it first.
+`install.ps1` only fetches `skoopub.exe` (through `skoopub.ps1 -EnsureOnly`) and
+maps its options onto `skoopub install`; the ordered steps are
+`crates/skoopub-engine/src/install.rs`. The PowerShell installer that used to
+live in `core/setup/*.ps1` (dot-sourced into one scope, no module) stays in the
+repo as the manual/offline fallback that `core/bootstrap.ps1` still runs.
 
 The run has three entry forms — a bare `.\install.ps1`, a piped install, and
 `-Menu` — that converge on the same flow:
@@ -127,7 +127,8 @@ re-launches from that copy.
   version bump, then `git tag -a v<version>` + `git push --follow-tags`.
 - **An app:** `apps/<app>/configure.ps1` (idempotent, `$PSScriptRoot`-relative),
   an entry in `manifests/scoop.json` **and** in exactly one phase in
-  `manifests/phases.json`, then a line in `core/setup/flow.ps1`.
+  `manifests/phases.json`, then the step in `crates/skoopub-engine/src/install.rs`
+  (the PowerShell flow only for the fallback).
 
 ## Verification
 

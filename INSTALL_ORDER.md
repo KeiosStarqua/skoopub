@@ -1,17 +1,19 @@
 # Install order
 
-`install.ps1` runs every step **sequentially**; there is no DAG. Package order
+`skoopub install` runs every step **sequentially**; there is no DAG. Package order
 comes from `manifests/phases.json` (phase order, then app order inside a phase)
 and versions from `manifests/scoop.json`. On PowerShell 7, app imports **within
 one phase** may run concurrently (default `-ThrottleLimit 4`); the script waits
 for all of them before the next phase or callback, so phase order is unchanged.
 `-ThrottleLimit 1` and Windows PowerShell 5.1 run app imports sequentially.
-This file mirrors the script; when the order changes, change the manifest or
-`core/setup/flow.ps1` first and then update this page.
+This file mirrors the engine; when the order changes, change
+`crates/skoopub-engine/src/install.rs` (or the manifest) first and then update
+this page.
 
-`install.ps1` is only the entry point (options, the piped cache, the repo
-lookup): the steps below live in `core/setup/flow.ps1`, the helpers they call in
-the other `core/setup/*.ps1` files (see `docs/ARCHITECTURE.md`).
+`install.ps1` only fetches the exe and forwards its options: the steps below
+are `crates/skoopub-engine/src/install.rs` (the native flow), and the PowerShell
+file that used to hold them (`core/setup/flow.ps1`) is the offline fallback run
+by `core/bootstrap.ps1`.
 
 Every step that has a native command runs `skoopub <command>` when
 `Get-SkoopubExe` resolves the exe, and keeps the PowerShell script as the
@@ -204,7 +206,7 @@ Why these boundaries matter:
   machine-readable plan - there is no separate `install-plan.json` or DAG, and
   `core/scoop-phases.ps1` rejects unassigned, duplicated or unknown apps. A
   `Winget` list on a phase adds winget installs after that phase's Scoop apps.
-- Step order: the numbered `# --- N.` sections in `core/setup/flow.ps1`; keep the
+- Step order: the numbered sections of `crates/skoopub-engine/src/install.rs`; keep the
   help text, `README.md`, `AGENTS.md` and this file in sync.
 - Concurrency inside a phase: `-ThrottleLimit` on `install.ps1` /
   `Invoke-SkoopPhases` (or `SKOOP_THROTTLE`); it never changes the order above.

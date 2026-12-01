@@ -140,36 +140,41 @@ the fallback. `core/collect-environment-notes.ps1` still has no equivalent:
 nothing in the installer calls it, so it can become `skoopub doctor notes` or be
 deleted once decided.
 
-### J10. Install engine (the big one) — `scoop plan` DONE, the rest open
+### J10. Install engine — DONE
 
-`skoopub scoop plan` now validates `phases.json` against `scoop.json` (unknown,
-duplicate, unassigned app; unknown bucket; malformed winget id) and prints the
-ordered phases. Still PowerShell: the `scoop phases` run (bucket import, per-app
-manifest with the `bucket/app` Source rewrite, `scoop import` ordering, timings,
-post-import `current` check, winget), `flow.ps1` orchestration, the `install.ps1`
-shim and the remaining helper files. Port in this order:
+`install.ps1` now only fetches `skoopub.exe` (`skoopub.ps1 -EnsureOnly`), maps
+its parameters onto native flags and runs `skoopub install`; the whole ordered
+flow is `crates/skoopub-engine/src/install.rs` (one `skoopub <command>` child per
+step, phase 1 fatal, the rest report-and-continue, `--essentials-only` stopping
+after the tailscale callback, per-phase checkpoints through `skoopub-state`, one
+`%LOCALAPPDATA%\skoop\install-<stamp>.log` with every child's output mirrored).
+The pieces with no native command live in `inline.rs` and are now native too:
+Task Manager policy, `slc.dll` activation status, the gum/numbered menu and
+storage/storage-root picker, the Scoop bootstrap, shim PATH, the backup-user
+cache, the Rio/Herdr launch, the cmd AutoRun entry and the OpenCode plugin.
+`core/scoop-phases.ps1` became `skoopub scoop phases` (embedded manifests, no
+checkout needed) and `tests/check-install.ps1` now enforces the option→flag
+mapping instead of the old dot-source wiring.
 
-1. `core/scoop-phases.ps1` -> `skoopub scoop plan|phases`: DONE. `phases` validates
-   the manifests (or takes `--plan-only`), runs one buckets-only import per phase,
-   the per-app `{buckets, apps}` manifest with the `bucket/app` Source rewrite,
-   the ordered `scoop import` run, the `package times:` table, the post-import
-   `current` check, the `Winget` ids, `--skip-installed` / `--force-install` /
-   `--exclude` / `--throttle-limit` / `--from` / `--stop-after` / `--root-only`,
-   and embeds `manifests/*.json` so a bare run needs no checkout. The `-AfterPhase`
-   callbacks stay in the engine, which calls the next step itself.
-2. `core/setup/flow.ps1` -> a `skoopub install` `Plan` of `skoopub-engine`
-   `Step`s, same order, phase 1 fatal / later phases report-and-continue,
-   `-EssentialsOnly` stops after `tailscale`, same `skoopub state` checkpoints,
-   same `%LOCALAPPDATA%\skoop\install-<ts>.log`.
-3. `install.ps1` becomes a shim: params + env mapping + `-Help` + piped cache +
-   repo lookup + `Ensure-SkoopubExe` + `& $skoopubExe install <args>`; with no
-   exe it runs the current PowerShell flow.
-4. Port the remaining helper files: `runtime.ps1` (exe lookup, PATH refresh,
-   pwsh re-launch), `console.ps1` (Write-Step/Write-Ok, Start Menu shortcut
-   start, backup-user cache), `menu.ps1` (gum picker + numbered fallback),
-   `store.ps1` orchestration (J2), `windows.ps1` (Task Manager policy,
-   activation check).
-5. Only then shrink `tests/check-install.ps1` to what still exists.
+Still PowerShell, and deliberately: `skoopub.ps1`, `core/bootstrap.ps1` (own copy
+of the old flow, the offline fallback), `shell/profile.ps1`, the shutdown-hook and
+SSH/repos restore steps (J4), and every `apps/*/configure.ps1` as the manual
+fallback.
+
+Open follow-ups from the port, to verify on a real machine:
+
+- `--stop-after <phase>` on `scoop phases` is what the engine passes three times
+  (phase 1 fatal, tailscale callback, essentials); confirm the spelling matches
+  if either side is edited.
+- The pre-restore app installs (`scoop install firefox`) use the bucket's latest
+  rather than the pinned `manifests/scoop.json` entry (161.0 + `hold`), so a
+  fresh machine may end up on latest Firefox. Give `skoopub scoop install` a
+  manifest look-up or route those installs through `scoop phases`.
+- The activation check resolves `slc.dll` at runtime and has never run; a wrong
+  `SL_LICENSING_STATUS` layout would misread the state.
+- The `irm get.activated.win /HWID` bypass in `flow.ps1` was deliberately **not**
+  ported.
+- `storage-env` reaches the engine's children, not a later shell.
 
 ### J11. Permanent PowerShell (do not port)
 

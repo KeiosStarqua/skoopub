@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The implementation behind `install.ps1`, split by area and dot-sourced in one scope.
+The original PowerShell installer, split by area and dot-sourced in one scope. `install.ps1` no longer runs it: it fetches `skoopub.exe` and calls `skoopub install` (`crates/skoopub-engine/src/install.rs`), so these files are the manual/offline fallback kept until the native flow has run on a real machine.
 
 ## Ownership
 
@@ -21,10 +21,10 @@ The implementation behind `install.ps1`, split by area and dot-sourced in one sc
 
 ## Local Contracts
 
-- Dot-sourced by `install.ps1`; no exports, no context object, no module state.
+- Dot-sourced in one scope; no exports, no context object, no module state. Nothing in the public install path loads them any more.
 - Read `$repoRoot`, `$scoop`, the switches and `$script:` variables directly.
-- A new helper file must be added to `$setupHelpers` in `install.ps1` (the same list drives the piped cache fetch).
-- A new ordered step goes in `flow.ps1`, not in `install.ps1`.
+- No new behaviour belongs here: a new ordered step goes in `crates/skoopub-engine/src/install.rs` and a new app command in `crates/`.
+- Keep the files working as the fallback; edit them only to delete code or hand a step to the native engine.
 - Windows PowerShell 5.1 compatible and idempotent.
 
 ## Work Guidance

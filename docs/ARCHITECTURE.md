@@ -16,7 +16,7 @@ branch. Everything else is dot-sourced from `core/setup/` in this order:
 | `apps.ps1` | pre-restore app installs, Firefox policy and default browser |
 | `shell.ps1` | profile hook, execution policy, profile load test |
 | `repos.ps1` | UniKey detection, Scoop shims, `~/repos` clones |
-| `flow.ps1` | the ordered install steps, dot-sourced last |
+| `flow.ps1` | the ordered install steps of the legacy PowerShell flow (`core/bootstrap.ps1`); `skoopub install` is the live one |
 
 Dot-sourcing keeps everything in the installer's own scope: the steps and the
 helpers read `$repoRoot`, `$scoop`, `$script:RepoCloneJobs`, the switches and the
@@ -31,7 +31,7 @@ their order follows the restore.
 Rules that keep it simple:
 
 - A helper is idempotent and only touches its own subject.
-- App-specific work stays in `apps/<app>/` and is called from `flow.ps1`.
+- App-specific work stays in `apps/<app>/` and is called from `flow.ps1`; the live installer calls the app's native `skoopub <command>` instead (`crates/`).
 - `docs/CLI_REFERENCE.md` documents the options; `INSTALL_ORDER.md` the order.
 - Re-runs must work: installed Scoop apps are skipped and every step checks
   before it writes.

@@ -172,6 +172,18 @@ the two never collide.
   `skoopub-windows/src/wmi.rs`). Every PowerShell script stays as the no-exe
   fallback; `-SelectStorage` (interactive picker) and the PowerShell tray icon
   remain the only PowerShell paths in those areas.
+- **v0.8.23** - the installer moves into the exe. `install.ps1` keeps its
+  parameters, env mapping and `-Help`, then resolves `skoopub.exe` through
+  `skoopub.ps1 -EnsureOnly` and runs `skoopub install`; nothing else happens in
+  PowerShell. The flow (`crates/skoopub-engine/src/install.rs`) is one ordered
+  list of `skoopub <command>` children with phase 1 fatal, the rest reported and
+  continued, `--essentials-only` stopping after tailscale, per-phase checkpoints
+  and one log with every child's output; the last PowerShell-only steps
+  (Task Manager policy, activation, menu and storage picker, Scoop bootstrap,
+  shim PATH, Rio/Herdr launch, AutoRun, OpenCode plugin) are inline. The phase
+  runner is `skoopub scoop phases` with the manifests embedded, so an install
+  needs no checkout. `core/setup/*.ps1` and `apps/*/configure.ps1` stay as the
+  manual/offline fallback that `core/bootstrap.ps1` still runs.
 - **v1.0.0** - native skoopub with parity; the Windows PowerShell installer can
   then be retired.
 

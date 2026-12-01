@@ -7,7 +7,7 @@ There is no build system for the PowerShell side: the files are the product. The
 | Path | Role |
 |---|---|
 | `install.ps1` | Public entry point: parameters, env mapping, `-Help`, piped cache, repo lookup |
-| `core/setup/flow.ps1` | Ordered install steps |
+| `crates/skoopub-engine/src/install.rs` | Ordered install steps (`skoopub install`) |
 | `core/setup/*.ps1` | Helpers dot-sourced in one scope (console, store, runtime, menu, herdr, windows, tailscale, apps, shell, repos) |
 | `core/storage/select.ps1` | Storage root selection |
 | `apps/<app>/` | Per-app scripts and repo-managed configs |

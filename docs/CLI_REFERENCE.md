@@ -2,7 +2,7 @@
 
 Options, parameters and the long-form behaviour notes for the installer.
 `install.ps1 -Help` prints the short list; the ordered steps live in
-`core/setup/flow.ps1`.
+`crates/skoopub-engine/src/install.rs` (the native flow behind `skoopub install`).
 
 ## SYNOPSIS
 One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell config.
