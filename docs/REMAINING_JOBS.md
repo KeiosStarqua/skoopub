@@ -27,8 +27,7 @@ only a fallback.
   `-SkipInstalled`.
 - `skoopub backup cleanup`: the shutdown snapshot + upload/verify + wipe, and
   `install-shutdown-hook.ps1` / `shutdown-cleanup-guard.ps1` now register and
-  delegate to it. **Not committed yet** (working tree); commit it and bump the
-  version before anything else.
+  delegate to it.
 
 ## Ownership / do not touch
 
@@ -177,13 +176,10 @@ shim and the remaining helper files. Port in this order:
 - Every `apps/*/configure.ps1` as the no-exe fallback until its native command
   has run on a real machine.
 
-## Release pending
+## Release note
 
-The `skoopub backup cleanup` port (`crates/skoopub-backup`, two hook scripts) is
-in the working tree, not committed. It needs: commit, `version` bump in the root
-`Cargo.toml`, `cargo test --workspace --locked`, tag `v<next>`, `git push
---follow-tags`. Do it after the other session's `skoopub-firefox` work is
-committed so `Cargo.lock` is consistent.
+Nothing pending: pin watcher, storage init, tray and mouse driver inspection
+shipped in `v0.8.19`.
 
 ## Verification recipe
 

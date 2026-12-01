@@ -157,6 +157,21 @@ the two never collide.
   still run from their scripts. YASB stays PowerShell until `yasb deploy`
   installs the theme's missing fonts; storage selection and the background repo
   clones stay PowerShell too.
+- **v0.8.19** - four more PowerShell steps go native. `skoopub komorebi pin`
+  (with a just-enough `komorebic state` JSON reader) keeps Rio left and Firefox
+  right in the Terminal workspace, records its pid for `--stop` and arms its
+  Startup shortcut; `skoopub storage init` ports `Initialize-ScoopStorage`
+  (reuse / `--migrate` / `--partial-migrate`, dir creation, CLI seeding,
+  `storage.json`, user env) and prints `storage-mode=` / `storage-env` lines for
+  the shell, since a child cannot change its parent's environment;
+  `skoopub tray install|start|status|remove` is the notification-area icon with
+  a hand-declared `Shell_NotifyIconW` message loop, whose menu runs
+  `skoopub backup cleanup`, and `skoop-cleanup` prefers the native cleanup;
+  `skoopub mouse-setup driver inspect|stack|filters|integrity|events|report`
+  ports the read-only PnP/INF/filter/signature inspection (the WMI twin lives in
+  `skoopub-windows/src/wmi.rs`). Every PowerShell script stays as the no-exe
+  fallback; `-SelectStorage` (interactive picker) and the PowerShell tray icon
+  remain the only PowerShell paths in those areas.
 - **v1.0.0** - native skoopub with parity; the Windows PowerShell installer can
   then be retired.
 
