@@ -1,5 +1,5 @@
 //! Theme font resolution for `skoopub yasb fonts`: the port of
-//! `Ensure-ThemeFonts` in `apps/yasb/configure.ps1`.
+//! the deleted `Ensure-ThemeFonts` helper.
 //!
 //! A theme's `styles.css` names fonts by their Windows family
 //! (`"JetBrainsMono NFP"`), not by the Scoop package. The CSS parsing, the

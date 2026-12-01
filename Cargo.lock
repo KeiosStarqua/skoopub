@@ -1274,7 +1274,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skoopub-backup"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-cli"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "clap",
  "skoopub-backup",
@@ -1321,11 +1321,11 @@ dependencies = [
 
 [[package]]
 name = "skoopub-core"
-version = "0.8.36"
+version = "0.8.37"
 
 [[package]]
 name = "skoopub-default"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "uiautomation",
  "windows",
@@ -1333,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-desktop"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-scoop",
@@ -1342,14 +1342,14 @@ dependencies = [
 
 [[package]]
 name = "skoopub-doctor"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-engine"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-state",
@@ -1358,7 +1358,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-firefox"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1366,21 +1366,21 @@ dependencies = [
 
 [[package]]
 name = "skoopub-gh"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-git"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-herdr"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1388,7 +1388,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-komorebi"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1396,7 +1396,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-librescoll"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-marimo"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1412,7 +1412,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-mouse-setup"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1420,7 +1420,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-nushell"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1428,7 +1428,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-repos"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-restrictions"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1444,7 +1444,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-rio"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1452,28 +1452,28 @@ dependencies = [
 
 [[package]]
 name = "skoopub-scoop"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-sharex"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
 ]
 
 [[package]]
 name = "skoopub-shell"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-windows",
 ]
 
 [[package]]
 name = "skoopub-starship"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1481,18 +1481,18 @@ dependencies = [
 
 [[package]]
 name = "skoopub-state"
-version = "0.8.36"
+version = "0.8.37"
 
 [[package]]
 name = "skoopub-storage"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-windows",
 ]
 
 [[package]]
 name = "skoopub-tailscale"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-herdr",
@@ -1501,14 +1501,14 @@ dependencies = [
 
 [[package]]
 name = "skoopub-theme"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-windows",
 ]
 
 [[package]]
 name = "skoopub-tray"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1516,7 +1516,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-tui"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "ratatui",
  "skoopub-core",
@@ -1524,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-unikey"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1532,7 +1532,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-vicinae"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1540,11 +1540,11 @@ dependencies = [
 
 [[package]]
 name = "skoopub-windows"
-version = "0.8.36"
+version = "0.8.37"
 
 [[package]]
 name = "skoopub-yasb"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",
@@ -1552,7 +1552,7 @@ dependencies = [
 
 [[package]]
 name = "skoopub-zed"
-version = "0.8.36"
+version = "0.8.37"
 dependencies = [
  "skoopub-core",
  "skoopub-windows",

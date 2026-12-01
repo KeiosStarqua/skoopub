@@ -98,6 +98,7 @@ Browsers, desktop shell, Ollama and the heavy applications.
 |---|---|---|---|---|
 | `firefox` | extras (held at 161.0) | Browser, with the repo's enterprise policy | 360.9 MB | — (installed in the tailscale phase) |
 | `sharex` | extras | Screenshot / upload tool | 516.7 MB | 90.0 s |
+| `mpv` | extras | Video / audio player (`portable_config` is persisted) | 153.1 MB | — (installed by hand after a failed first attempt) |
 | `grok-bot` | extras | Grok desktop client | 423.3 MB | 27.2 s |
 | `pear-desktop` | extras | YouTube Music desktop client | 399.3 MB | — (installed in the tailscale phase) |
 | `chatgpt` | extras | ChatGPT desktop app | 1740.5 MB | 95.3 s |

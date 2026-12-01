@@ -185,6 +185,11 @@
                  {
                      "Info":  "",
                      "Source":  "extras",
+                     "Name":  "mpv"
+                 },
+                 {
+                     "Info":  "",
+                     "Source":  "extras",
                      "Name":  "tailscale"
                  },
                  {

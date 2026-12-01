@@ -1,6 +1,6 @@
 //! `skoopub tray`: the notification-area icon for backup and cleanup.
 //!
-//! It is the native `apps/tray/tray.ps1` + `configure.ps1`: one icon per
+//! One icon per
 //! session, started at login from a per-user Startup shortcut, whose right-click
 //! menu runs `skoopub backup cleanup` in a console of its own. Nothing is wiped
 //! without the confirmation in the menu, and the backup verified before it.
@@ -51,7 +51,7 @@ exists, and exits 1 when either is missing.
 
 remove deletes the Startup shortcut and closes a running icon.
 
-The icon needs Windows; apps/tray/configure.ps1 and tray.ps1 stay the no-exe
+The icon needs Windows; there is no PowerShell fallback.
 fallback.";
 
 /// One right-click action: the menu label and the `skoopub` arguments it runs.

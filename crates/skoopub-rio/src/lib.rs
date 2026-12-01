@@ -1,4 +1,4 @@
-//! `skoopub rio`: deploy the repo-managed Rio config from apps/rio/configure.ps1.
+//! `skoopub rio`: deploy the repo-managed Rio config.
 //! Rio hot-reloads config.toml, so no restart is needed.
 
 use std::env;

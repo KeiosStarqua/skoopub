@@ -1,5 +1,5 @@
 //! `skoopub marimo`: merge the repo's display theme into ~/.marimo.toml,
-//! like apps/marimo/configure.ps1. Every other section and key is preserved.
+//! like the deleted apps/marimo/configure.ps1. Every other section and key is preserved.
 
 use std::env;
 use std::fs;

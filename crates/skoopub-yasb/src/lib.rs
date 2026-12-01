@@ -21,7 +21,7 @@ mod fonts;
 /// The repo's `.env` template, so a piped install needs no checkout on disk.
 const ENV_TEMPLATE: &str = include_str!("../../../apps/yasb/.env.example");
 
-/// dots windows: the default in `apps/yasb/configure.ps1`.
+/// dots windows: the default theme.
 const DEFAULT_THEME: &str = "d513044f-9218-46e1-ab62-c15705b80341";
 const THEME_BASE: &str = "https://raw.githubusercontent.com/amnweb/yasb-themes/main/themes";
 const WALLPAPERS_URL: &str = "https://github.com/D3Ext/aesthetic-wallpapers";

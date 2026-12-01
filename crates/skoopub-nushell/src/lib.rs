@@ -1,5 +1,4 @@
-//! `skoopub nushell`: the cmd.exe `n` doskey launcher from the deleted
-//! apps/nushell/setup.ps1.
+//! `skoopub nushell`: the cmd.exe `n` doskey launcher.
 //!
 //! The launcher file, the AutoRun string merge/remove and the
 //! HKCU\Software\Microsoft\Command Processor\AutoRun read/write are all native.
