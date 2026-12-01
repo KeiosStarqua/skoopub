@@ -850,8 +850,14 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
         }
     }
 
-    // --- 7a. Claude Code is not in the phase manifests: Scoop installs it
-    // straight from the main bucket, so no scoop.json entry or import is needed.
+    // --- 7a. Node.js and Claude Code are not in the phase manifests: Scoop
+    // installs them straight from the main bucket, so no scoop.json entry or
+    // import is needed.
+    steps.push(cmd(
+        "nodejs",
+        "Installing Node.js with Scoop",
+        &["scoop", "install", "main/nodejs"],
+    ));
     steps.push(cmd_v(
         "claude-code",
         "Installing Claude Code with Scoop",
@@ -1762,6 +1768,7 @@ mod tests {
             "skoop-clone",
             "repos-clone",
             "phases-rest",
+            "nodejs",
             "claude-code",
             "unikey",
             "default-browser",
@@ -1840,6 +1847,7 @@ mod tests {
         assert!(all.contains(&"backup-restore".to_string()));
         for absent in [
             "phases-rest",
+            "nodejs",
             "claude-code",
             "unikey",
             "wallpaper",

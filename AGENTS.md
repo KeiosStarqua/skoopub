@@ -147,7 +147,7 @@ Buckets: `main`, `extras`, `nerd-fonts` (Scoop Nerd Fonts), `zeldrisho` (communi
 
 Apps — `main`: git, pwsh, herdr, herdr-core, 7zip, charm-gum, nu, btop-lhm, mise, uv, ripgrep, fd, bat, fzf, jq,
 gh, less, starship, clink, delta, zoxide, atuin, rustup, mingw, bun, cursor-cli,
-opencode, claude-code (installed by `skoopub install` with a direct `scoop install main/claude-code`, not from `scoop.json`).
+opencode, claude-code (installed by `skoopub install` with a direct `scoop install main/claude-code`, not from `scoop.json`) and nodejs (same, `scoop install main/nodejs`).
 Apps — `extras`: firefox, vscode, lazygit, sharex, tailscale, zed, opencode-desktop (OpenCode's desktop app, next to the `main` `opencode` CLI), grok-bot, pear-desktop, vicinae, chatgpt,
 blender, yasb (YASB Windows taskbar replacement), komorebi (tiling window manager),
 whkd (hotkey daemon for komorebi), rio / alacritty / wezterm (the three GPU-accelerated terminals, all installed in phase 1),
