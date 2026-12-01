@@ -429,6 +429,19 @@ pub fn local_stamp() -> String {
     )
 }
 
+/// A console child started from this process would otherwise get a window of
+/// its own when this process has no console (a detached watcher), which shows up
+/// as a window flashing open on every run.
+#[cfg(windows)]
+pub fn hide_console(command: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+/// Portable stub: nothing to hide.
+#[cfg(not(windows))]
+pub fn hide_console(_command: &mut std::process::Command) {}
+
 /// Start a child that outlives this process and owns no console, so a long
 /// download can finish after the installer window is gone.
 #[cfg(windows)]

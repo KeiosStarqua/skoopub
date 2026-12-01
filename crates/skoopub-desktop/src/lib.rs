@@ -48,8 +48,8 @@ it after the Komorebi/YASB config steps, so the bootstrap default lives in Rust
 instead of the installer. It takes the same flags as `seelen`.
 
 --no-start only changes what starts at the next sign-in; nothing is stopped or
-launched now. The Rio/Firefox pin watcher keeps its own shortcut in both modes
-and softly idles while Komorebi is stopped.";
+launched now. The Rio/Firefox pin watcher belongs to Komorebi only: `komorebi`
+arms it, `seelen` stops it and removes its startup shortcut.";
 
 /// Which side of the switch a call is for.
 #[derive(Clone, Copy)]
@@ -77,7 +77,13 @@ impl Side {
     /// The other side's shortcuts, removed when this one takes over.
     fn stale_names(self) -> &'static [&'static str] {
         match self {
-            Side::Seelen => &["Skoop Komorebi.lnk", "Skoop YASB.lnk"],
+            // The pin watcher only serves Komorebi's Terminal workspace, so it
+            // must not keep polling (and arming itself) under Seelen.
+            Side::Seelen => &[
+                "Skoop Komorebi.lnk",
+                "Skoop YASB.lnk",
+                "Skoop Komorebi Pin.lnk",
+            ],
             Side::Komorebi => &["Skoop Seelen.lnk"],
         }
     }
@@ -211,6 +217,9 @@ fn switch(side: Side, args: &[String]) -> Result<ExitCode, String> {
             // Seelen draws its own taskbar; hide the Windows one the same way
             // the Komorebi side does, instead of hoping Seelen flips it in time.
             set_taskbar_autohide();
+            // Nothing to pin without Komorebi: stop the poller this machine
+            // may still be running from an earlier Komorebi session.
+            run_self(&["komorebi", "pin", "--stop"]);
             if let Some(exe) = &seelen {
                 start_seelen(exe);
             }
@@ -218,7 +227,9 @@ fn switch(side: Side, args: &[String]) -> Result<ExitCode, String> {
         }
         Side::Komorebi => {
             set_taskbar_autohide();
-            let ok = run_self(&["komorebi", "apply"]) && run_self(&["yasb", "deploy"]);
+            let ok = run_self(&["komorebi", "apply"])
+                && run_self(&["yasb", "deploy"])
+                && run_self(&["komorebi", "pin"]);
             Ok(if ok {
                 ExitCode::SUCCESS
             } else {
@@ -492,5 +503,14 @@ mod tests {
             ["komorebi.exe", "whkd.exe", "yasb.exe"]
         );
         assert_eq!(Side::Komorebi.stop_images(), ["seelen-ui.exe"]);
+        // Komorebi-only machinery: the pin watcher must go with the Komorebi
+        // shortcuts when Seelen takes over.
+        for name in [
+            "Skoop Komorebi.lnk",
+            "Skoop YASB.lnk",
+            "Skoop Komorebi Pin.lnk",
+        ] {
+            assert!(Side::Seelen.stale_names().contains(&name), "{name}");
+        }
     }
 }

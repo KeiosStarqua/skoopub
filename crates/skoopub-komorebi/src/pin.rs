@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use skoopub_windows::system::{foreground_window, set_foreground_window};
 use skoopub_windows::{
-    create_startup_shortcut, local_stamp, process_alive, processes_named, spawn_detached_silent,
-    terminate,
+    create_startup_shortcut, hide_console, local_stamp, process_alive, processes_named,
+    spawn_detached_silent, terminate,
 };
 
 use super::json;
@@ -143,8 +143,11 @@ fn reorder(komorebic: &Path) -> Result<(), String> {
 /// The exe of the first window in every container of the Terminal workspace, in
 /// column order. An empty list when komorebi is not running or the JSON moved.
 fn terminal_exes(komorebic: &Path) -> Result<Vec<String>, String> {
-    let output = Command::new(komorebic)
-        .arg("state")
+    let mut command = Command::new(komorebic);
+    command.arg("state");
+    // The watcher runs without a console; without this every poll pops one.
+    hide_console(&mut command);
+    let output = command
         .output()
         .map_err(|err| format!("cannot run {}: {err}", komorebic.display()))?;
     Ok(terminal_exes_from(&String::from_utf8_lossy(&output.stdout)))
