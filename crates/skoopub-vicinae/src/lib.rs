@@ -8,12 +8,14 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::thread::sleep;
 use std::time::Duration;
 
 use skoopub_core::{find_program, path_dirs, scoop_roots};
-use skoopub_windows::{credential_write, local_stamp, processes_named, spawn_detached, terminate};
+use skoopub_windows::{
+    credential_write, local_stamp, processes_named, spawn_detached_silent, terminate,
+};
 
 /// Repo-managed import, so a piped install needs no checkout on disk.
 const KEYBINDS: &str = include_str!("../../../apps/vicinae/keybinds.json");
@@ -295,8 +297,10 @@ fn autostart(args: &[String]) -> Result<ExitCode, String> {
     } else {
         println!("==> Starting the Vicinae server");
         clear_herdr_env();
-        let mut command = Command::new(&exe);
-        match spawn_detached(&mut command) {
+        // No stdio inheritance: `skoopub install` runs this step with piped
+        // stdout and joins the reader threads, so a server holding the pipe
+        // would stall the install until it exits.
+        match spawn_detached_silent(&exe, &[]) {
             Ok(_) => {
                 sleep(Duration::from_secs(2));
                 if processes_named("vicinae-server.exe").is_empty() {
@@ -546,8 +550,7 @@ fn restart_server() {
         return;
     };
     clear_herdr_env();
-    let mut command = Command::new(&exe);
-    match spawn_detached(&mut command) {
+    match spawn_detached_silent(&exe, &[]) {
         Ok(_) => {
             sleep(Duration::from_secs(2));
             println!("    Vicinae server restarted");

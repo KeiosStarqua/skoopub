@@ -439,6 +439,12 @@ fn herdr_in_rio(ctx: &Ctx) -> Result<String, String> {
     for name in HERDR_MARKERS {
         command.env_remove(name);
     }
+    // Rio outlives the install; inheriting the engine's stdio would keep its
+    // pipe open, and the engine joins its readers on EOF.
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     skoopub_windows::spawn_detached(&mut command)?;
     Ok("Rio opened - Herdr is starting in it".to_string())
 }

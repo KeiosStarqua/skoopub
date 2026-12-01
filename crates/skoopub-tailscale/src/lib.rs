@@ -564,13 +564,20 @@ fn launch_command(target: &Path) -> Command {
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"));
-    if shortcut {
+    let mut command = if shortcut {
         let mut command = Command::new("cmd");
         command.args(["/c", "start", ""]).arg(target);
         command
     } else {
         Command::new(target)
-    }
+    };
+    // The tray outlives this command; inheriting the caller's stdio would keep
+    // `skoopub install`'s output pipe open and stall the install.
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
 }
 
 fn wait_tray(seconds: u64) -> Option<u32> {

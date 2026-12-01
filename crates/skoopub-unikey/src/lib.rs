@@ -9,7 +9,7 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -166,6 +166,12 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         println!("==> Starting UniKey");
         let mut command = Command::new(&exe);
         command.current_dir(exe.parent().unwrap_or(Path::new(".")));
+        // The tray outlives this command: with the caller's stdio inherited it
+        // would keep `skoopub install`'s output pipe open and stall the install.
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         match spawn_detached(&mut command) {
             Ok(_) => {
                 sleep(Duration::from_millis(800));

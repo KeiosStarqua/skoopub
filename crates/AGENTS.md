@@ -50,6 +50,7 @@ Parent owns the workspace manifest, version, release profile and tag rules.
 - A command that waits over two seconds reports through `skoopub_core::progress::wait` (child process) or `progress::bytes` (byte stream); do not leave a blocking `.status()`/`.wait()` silent.
 - Each command crate exposes `pub fn run(args: &[String]) -> Result<ExitCode, String>`; `doctor` exposes `pub fn run() -> ExitCode`. Everything else stays private or `pub(crate)`.
 - Exit codes are behaviour: `0` ok, `1` a check failed, `2` bad usage. Keep messages and help text byte-identical when refactoring.
+- A child that outlives the command must not inherit the caller's stdio. `skoopub install` runs every step with piped stdout/stderr and joins the reader threads at EOF, so a tray, daemon or terminal started with plain `Command::spawn` keeps the pipe open and stalls the install until that process exits. Start it with `spawn_detached_silent` or set `Stdio::null()` on all three streams.
 - `unsafe`, Win32 `extern "system"` bindings and `#[repr(C)]` structs belong in `skoopub-windows` only.
 - Tests live next to the code they cover (`#[cfg(test)] mod tests`). Real fixture files go in `crates/skoopub-firefox/tests/fixtures/`.
 - No new crate without code that needs it; no empty module files. A skeleton keeps its planned scope in its `lib.rs` doc comment until the port starts.
