@@ -54,6 +54,11 @@ Check 'install.ps1 can run an already-built exe (-Exe / SKOOPUB_EXE)' {
     ($installText -match 'SKOOPUB_EXE') -and ($installText -match '(?m)^\s+\[string\]\$ExePath\s+=')
 }
 
+Check 'install.ps1 rebuilds a stale -Exe from the checkout' {
+    # An older binary would silently run the old flow; compare with Cargo.toml.
+    ($installText -match 'workspace\\\.package') -and ($installText -match 'cargo build --release --locked')
+}
+
 Check 'every install.ps1 option is mapped onto a native flag' {
     # RepoRawBase, ExePath and Help never reach skoopub. Everything else must
     # appear as a key of $switches or $values, or the option is silently ignored.

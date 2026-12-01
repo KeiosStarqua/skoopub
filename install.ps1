@@ -23,8 +23,10 @@
 
 .PARAMETER Exe
     Run an executable that is already on disk (e.g. `target\release\skoopub.exe`)
-    instead of resolving a release. Nothing is downloaded or built; the same
-    options are forwarded to it. `$env:SKOOPUB_EXE` does the same for piped runs.
+    instead of resolving a release. When the checkout in this folder declares a
+    newer version than the binary reports, it is rebuilt with cargo first, so a
+    stale build never runs an old flow. `$env:SKOOPUB_EXE` does the same for
+    piped runs (a piped run has no checkout, so it is used as-is).
 
 .NOTES
     `-Help` prints the PowerShell options. `skoopub install --help` prints the
@@ -182,6 +184,35 @@ if (-not $exe -or -not (Test-Path -LiteralPath $exe))
 {
     $what = if ($ExePath) { "-Exe '$ExePath' is not a file" } else { 'skoopub.exe could not be prepared' }
     throw "$what - build it with cargo build --release --locked, run .\bootstrap.ps1 from a clone, or set SKOOPUB_REPO to a fork with a published release"
+}
+
+# A local build goes stale while the checkout moves on, and an old exe then runs
+# old steps without saying so. `-Exe` therefore rebuilds when the binary's
+# version differs from `[workspace.package] version` in the checkout's Cargo.toml.
+if ($ExePath -and $PSScriptRoot) {
+    $wanted = $null
+    $toml = Join-Path $PSScriptRoot 'Cargo.toml'
+    if (Test-Path -LiteralPath $toml) {
+        $inPackage = $false
+        foreach ($line in Get-Content -LiteralPath $toml) {
+            if ($line -match '^\[workspace\.package\]') { $inPackage = $true; continue }
+            if ($line -match '^\[') { $inPackage = $false }
+            elseif ($inPackage -and $line -match '^\s*version\s*=\s*"([^"]+)"') { $wanted = $matches[1]; break }
+        }
+    }
+    $reported = ((& $exe version 2>$null | Out-String).Trim() -split '\s+')[-1]
+    if ($wanted -and $reported -ne $wanted) {
+        Write-Host "skoopub.exe reports $reported but the checkout is $wanted - rebuilding it" -ForegroundColor DarkGray
+        Push-Location $PSScriptRoot
+        try { & cmd /c 'cargo build --release --locked 2>&1' | ForEach-Object { Write-Host $_ } }
+        finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) { throw "cargo build --release --locked failed (exit $LASTEXITCODE)" }
+        $built = Join-Path $PSScriptRoot 'target\release\skoopub.exe'
+        if (-not (Test-Path -LiteralPath $built)) { throw "cargo build succeeded but $built is missing" }
+        if ($built -ne $exe) { Copy-Item -LiteralPath $built -Destination $exe -Force }
+        $reported = ((& $exe version 2>$null | Out-String).Trim() -split '\s+')[-1]
+        if ($reported -ne $wanted) { throw "the rebuilt skoopub.exe reports $reported, expected $wanted" }
+    }
 }
 
 # --- 2. Map the options onto `skoopub install` -------------------------------
