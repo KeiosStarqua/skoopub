@@ -269,7 +269,14 @@ fn stream(
     remote: &str,
     log: &Log,
 ) -> Result<(), String> {
-    let total = dir_size(staging);
+    // The stream is compressed, so its final size is unknown: report the bytes
+    // sent and the rate, and keep the raw staging size in the log line instead
+    // of feeding it to a percentage that would stop at the ratio.
+    let raw = dir_size(staging);
+    log.line(format!(
+        "staging size: {:.1} MB before compression",
+        raw as f64 / 1_048_576.0
+    ));
     let folders: Vec<&str> = bundles.iter().map(|bundle| bundle.folder.as_str()).collect();
     let compress = match zstd {
         Some(path) => format!("{} -19 --long=27 -T4 -q -c", path.display()),
@@ -348,8 +355,20 @@ fn stream(
             return;
         }
         last = Instant::now();
-        log.line(skoopub_core::progress::bytes(&label, sent, total, started));
+        log.line(skoopub_core::progress::bytes(&label, sent, 0, started));
     });
+    if let Ok(sent) = &pumped {
+        log.line(format!(
+            "package size: {:.1} MB compressed from {:.1} MB raw ({}%)",
+            *sent as f64 / 1_048_576.0,
+            raw as f64 / 1_048_576.0,
+            if raw > 0 {
+                (*sent as f64 * 100.0 / raw as f64).round() as u64
+            } else {
+                0
+            }
+        ));
+    }
 
     let produced = producer.wait_with_output();
     let compressed = compressor.map(|child| child.wait_with_output());
