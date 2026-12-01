@@ -105,7 +105,7 @@ pub(crate) fn supports_dpi(help: &str) -> bool {
     help.contains("skoopub-mouse dpi")
 }
 
-/// Build the argument list for the separate exe, matching `mouse.ps1`.
+/// Build the argument list for the separate `skoopub-mouse.exe`.
 pub(crate) fn mouse_args(command: &str, options: &Options) -> Vec<String> {
     let mut args = vec![command.to_string()];
     match command {

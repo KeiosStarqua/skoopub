@@ -62,7 +62,7 @@ order, so the watcher polls `komorebic state` and moves Rio back left. `pin`
 alone starts that watcher detached (log in %TEMP%\\skoop-komorebi-pin.log) and
 arms the \"Skoop Komorebi Pin\" Startup shortcut; --watch is what the watcher and
 the shortcut run, --once arranges the columns now and exits, --stop stops the
-recorded watcher. The pin-terminal-layout.ps1 script stays the no-exe fallback.";
+recorded watcher. It is the only implementation.";
 
 const TASKBAR_KEY: &str =
     "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3";
@@ -267,7 +267,7 @@ fn run_komorebic(args: &[&str]) {
     }
 }
 
-/// `PATH` first, then the Scoop shims, exactly like `apps/komorebi/configure.ps1`.
+/// `PATH` first, then the Scoop shims.
 fn tool(name: &str) -> Option<PathBuf> {
     find_program(name, &path_dirs()).or_else(|| {
         scoop_roots()

@@ -37,7 +37,7 @@ Usage:
   --interactive   run fix in the foreground instead of hidden
 
 `driver` is the read-only PnP/INF/filter inspection; see
-`skoopub mouse-setup driver --help`. apps/mouse/driver.ps1 stays the no-exe
+`skoopub mouse-setup driver --help`.
 fallback.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {

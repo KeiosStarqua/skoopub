@@ -1,4 +1,4 @@
-//! `skoopub firefox reinstall`: the native version of `apps/firefox/reinstall.ps1`.
+//! `skoopub firefox reinstall`: stop, uninstall and reinstall Firefox.
 //! Stop Firefox, uninstall the Scoop package and its leftover tree, install the
 //! pinned build, deploy the policy, restore the newest profile snapshot, repair
 //! the profile selection and start Firefox.

@@ -1,5 +1,5 @@
 //! `skoopub mouse-setup driver`: read-only PnP / INF / filter / Authenticode /
-//! Kernel-PnP inspection. The native port of `apps/mouse/driver.ps1`, which
+//! Kernel-PnP inspection. The read-only PnP/driver report,
 //! stays as the no-exe fallback. Nothing here changes a driver, service,
 //! registry value or cafe-management setting.
 

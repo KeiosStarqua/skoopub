@@ -1,4 +1,4 @@
-//! `skoopub git`: the author identity set by apps/git/setup-identity.ps1.
+//! `skoopub git`: the global git author identity.
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};

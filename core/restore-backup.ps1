@@ -55,7 +55,7 @@
     the restore, and -DryRun prints the plan without changing anything. -NoBackup
     overwrites local config without keeping a .bak copy; -NoRestart leaves a
     stopped Vicinae server stopped. After a fresh machine's first install you can
-    re-run .\apps\vicinae\configure.ps1 -Restart to reapply the managed keybinds
+    re-run `skoopub vicinae configure --restart` to reapply the managed keybinds
     if you changed them outside the repo.
 
 .PARAMETER User
@@ -921,7 +921,7 @@ function Start-VicinaeServer {
         Join-Path $_ 'apps\vicinae\current\bin\vicinae-server.exe'
     } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $server) {
-        Write-Warn 'vicinae-server.exe not found; start it with .\apps\vicinae\enable-autostart.ps1 -Restart'
+        Write-Warn 'vicinae-server.exe not found; start it with skoopub vicinae autostart --restart'
         return
     }
     foreach ($name in @('HERDR_ENV', 'HERDR_PANE_ID', 'HERDR_TAB_ID', 'HERDR_WORKSPACE_ID', 'HERDR_SOCKET_PATH', 'HERDR_BIN_PATH')) {
@@ -984,7 +984,7 @@ if ($Stamp) {
     # SSH round trip, so a `-Only atuin` child would otherwise make seven
     # connections (and the four parallel children, 28) just to find a folder.
     # The outer @() matters: an `if` with no output assigns $null, and .Count on
-    # $null throws under the StrictMode inherited from configure.ps1.
+    # $null throws under the StrictMode inherited from the caller.
     $ffStamps = @(if ($Only -contains 'firefox')  { Get-LatestStamps -SshArgs $sshArgs -Path $FirefoxRemotePath })
     $vcStamps = @(if ($Only -contains 'vicinae')  { Get-LatestStamps -SshArgs $sshArgs -Path $VicinaeRemotePath })
     $atStamps = @(if ($Only -contains 'atuin')    { Get-LatestStamps -SshArgs $sshArgs -Path $AtuinRemotePath })

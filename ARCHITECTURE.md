@@ -16,14 +16,12 @@ stay as they are until the matching command replaces them.
 ```mermaid
 flowchart LR
   user --> install["install.ps1"]
-  install --> helpers["core/setup/*.ps1<br/>dot-sourced"]
-  helpers --> phases["core/scoop-phases.ps1"]
-  phases --> manifests["manifests/<br/>scoop.json · phases.json · repos.json"]
-  helpers --> apps["apps/<app>/configure.ps1"]
-  user --> boot["skoopub.ps1"]
-  boot -->|download + SHA-256| exe["skoopub.exe"]
+  install --> exe["skoopub.exe install"]
   exe --> crates["crates/*"]
-  install -.->|no dependency| exe
+  exe --> phases["skoopub scoop phases"]
+  phases --> manifests["manifests/<br/>scoop.json · phases.json · repos.json"]
+  user --> boot["skoopub.ps1"]
+  boot -->|download + SHA-256| crates
 ```
 
 ## Repository map
@@ -31,9 +29,8 @@ flowchart LR
 | Path | Owns |
 |---|---|
 | `install.ps1`, `bootstrap.ps1`, `core/bootstrap.ps1` | public entry points: parameters, env mapping, `-Help`, piped-install cache, repo lookup |
-| `core/setup/*.ps1` | the installer split by area, dot-sourced in one scope (file table: `docs/ARCHITECTURE.md`) |
-| `core/*.ps1`, `core/storage/` | orchestration shared by the bootstraps: phases, storage selection, dark mode, backup/restore, repo registration |
-| `apps/<app>/` | everything one managed application needs: `configure.ps1`, CLI wrappers, templates, fixes |
+| `core/*.ps1` | the offline fallbacks the bootstrap still needs: phases, dark mode, backup/restore, repo registration |
+| `apps/<app>/` | repo-managed configs and templates, deployed by `skoopub <app>` |
 | `manifests/` | `scoop.json` (versions, source of truth), `phases.json` (order), `repos.json` (checkouts) |
 | `shell/profile.ps1` | the PowerShell profile fragment both editions dot-source |
 | `crates/` | the Rust workspace behind `skoopub.exe` (`crates/AGENTS.md` owns the crate contracts) |
@@ -71,8 +68,9 @@ Contracts that make the engine safe to hand out on a public PC:
 `install.ps1` only fetches `skoopub.exe` (through `skoopub.ps1 -EnsureOnly`) and
 maps its options onto `skoopub install`; the ordered steps are
 `crates/skoopub-engine/src/install.rs`. The old dot-sourced PowerShell flow in
-`core/setup/*.ps1` is deleted; `core/bootstrap.ps1` keeps its own copy and is the
-offline fallback for a clone with no exe.
+`core/setup/*.ps1` is deleted, and the per-app `apps/*/configure.ps1` fallbacks
+with it; `core/bootstrap.ps1` keeps its own copy, calls the native commands for
+the app steps, and is the offline fallback for a clone with no exe.
 
 The run has three entry forms — a bare `.\install.ps1`, a piped install, and
 `-Menu` — that converge on the same flow:
@@ -82,7 +80,7 @@ The run has three entry forms — a bare `.\install.ps1`, a piped install, and
    Scoop in the chosen root.
 3. Phases from `manifests/phases.json`: terminal and Herdr first, then Tailscale
    (sign-in + snapshot restores), then shell, editors and apps.
-4. Per-app work via `apps/<app>/configure.ps1`, idempotent and check-first.
+4. Per-app work via the native `skoopub <app>` command, idempotent and check-first.
 5. Start Tailscale and ShareX from their Scoop shortcuts.
 
 `install.ps1` re-launches itself in a new Herdr tab or PowerShell 7 window
@@ -100,7 +98,7 @@ re-launches from that copy.
 | `%LOCALAPPDATA%\skoop\restore\`, `*-restore*.done` | snapshot downloads and the once-per-machine markers |
 | `%LOCALAPPDATA%\skoop\state.json` | native checkpoints written by `skoopub install` (one per finished step and phase) and by `skoopub state mark`; `skoopub state resume` prints the first phase without one, and `skoopub state clear` resets the file |
 | `%LOCALAPPDATA%\skoopub\bin\skoopub.exe` | the cached release binary `skoopub.ps1` verifies and runs |
-| `%APPDATA%`, `~/.config`, `Documents` | per-app config the `apps/*/configure.ps1` scripts deploy |
+| `%APPDATA%`, `~/.config`, `Documents` | per-app config the `skoopub <app>` commands deploy |
 
 ## Boundaries
 
@@ -125,10 +123,10 @@ re-launches from that copy.
 - **A command:** new `crates/skoopub-<feature>` with `run(args) -> Result<ExitCode, String>`,
   a dependency and one dispatch arm in `skoopub-cli`, a unit test, a workspace
   version bump, then `git tag -a v<version>` + `git push --follow-tags`.
-- **An app:** `apps/<app>/configure.ps1` (idempotent, `$PSScriptRoot`-relative),
-  an entry in `manifests/scoop.json` **and** in exactly one phase in
-  `manifests/phases.json`, then the step in `crates/skoopub-engine/src/install.rs`
-  (the PowerShell flow only for the fallback).
+- **An app:** its config/template in `apps/<app>/`, the deploy command in
+  `crates/skoopub-<app>`, an entry in `manifests/scoop.json` **and** in exactly one
+  phase in `manifests/phases.json`, then the step in
+  `crates/skoopub-engine/src/install.rs`. No PowerShell script.
 
 ## Verification
 

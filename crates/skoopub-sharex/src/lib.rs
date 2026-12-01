@@ -48,7 +48,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     if !args.iter().any(|arg| arg == "--no-printscreen") {
         println!("this keyboard has Print Screen - nothing to change");
-        println!("(apps/sharex/fix-printscreen.ps1 seeds the PrtSc hotkeys on such a machine)");
+        println!("(skoopub sharex fix-printscreen seeds the PrtSc hotkeys on such a machine)");
         return Ok(ExitCode::SUCCESS);
     }
 

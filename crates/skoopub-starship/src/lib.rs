@@ -1,6 +1,5 @@
-//! `skoopub starship`: deploy the prompt config and Clink loader from
-//! apps/starship/configure.ps1. The cmd.exe AutoRun registry check stays there
-//! until skoopub-windows exposes the registry FFI.
+//! `skoopub starship`: deploy the prompt config and the Clink loader for cmd.exe,
+//! including the `clink autorun install` step (native).
 
 use std::env;
 use std::fs;
@@ -13,7 +12,7 @@ use skoopub_windows::local_stamp;
 const STARSHIP_TOML: &str = include_str!("../../../apps/starship/starship.toml");
 /// The documented `starship init cmd` loader, run by Clink for every cmd.exe.
 const CLINK_LOADER: &str = "\
--- skoop: Starship prompt for cmd.exe (managed by apps/starship/configure.ps1).
+-- skoop: Starship prompt for cmd.exe (managed by skoopub starship).
 -- Loads the Clink script that Starship prints for cmd.
 load(io.popen('starship init cmd'):read('*a'))()
 ";
@@ -30,7 +29,7 @@ BOM, keeping a timestamped .bak of a changed original. When Clink is installed
 it also writes %LOCALAPPDATA%\\clink\\starship.lua and runs `clink autorun install`.
 --no-cmd skips the whole cmd/Clink step; --no-autorun writes the loader but skips
 the autorun install. The check that the Nushell doskey survived Clink's AutoRun
-write stays in apps/starship/configure.ps1 (needs registry FFI).";
+write is native.";
 
 #[derive(Default)]
 struct Options {
@@ -78,6 +77,13 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                 .map_err(|err| format!("could not run {}: {err}", clink.display()))?;
             if status.success() {
                 println!("  clink autorun installed for cmd.exe");
+                // Clink appends to the same value the Nushell launcher uses.
+                let autorun = skoopub_windows::command_processor_autorun()
+                    .unwrap_or_default()
+                    .unwrap_or_default();
+                if !autorun.is_empty() && !autorun.contains("nu-autostart.cmd") {
+                    println!("  note: the `n` Nushell entry is missing from AutoRun - run `skoopub nushell`");
+                }
             } else {
                 println!("  clink autorun install failed - cmd.exe will not load Starship");
             }

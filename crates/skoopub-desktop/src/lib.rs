@@ -418,7 +418,7 @@ fn tool(name: &str) -> Option<PathBuf> {
 
 const TASKBAR_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3";
 
-/// Hide the Windows taskbar the way `apps/komorebi/set-taskbar-autohide.ps1`
+/// Hide the Windows taskbar the way `skoopub komorebi taskbar-autohide`
 /// does: `StuckRects3\Settings` byte 8 is 0x02 always-on-top, 0x03 auto-hide.
 fn set_taskbar_autohide() {
     let result = RegKey::open(HKEY_CURRENT_USER, TASKBAR_KEY, true).and_then(|key| {

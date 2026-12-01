@@ -42,7 +42,7 @@ profile instead of opening the restored one (no logins, no extensions). The
 profiles whose folder is missing are dropped, one restored profile becomes the
 default and every Install entry points at it. Close Firefox first.
 
-reinstall is the native apps/firefox/reinstall.ps1: it stops Firefox, uninstalls
+reinstall is the native uninstall/reinstall chain: it stops Firefox, uninstalls
 the Scoop package and its leftover tree, installs the version pinned in
 manifests/scoop.json, deploys the policy, restores the newest profile snapshot
 (core/restore-backup.ps1 -Only firefox), repairs the profile selection and
