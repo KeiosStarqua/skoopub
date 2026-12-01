@@ -57,7 +57,7 @@ if (-not (Test-SkoopProfileLoads))
 # --- 2b. Set the mouse DPI before the slow phase installs ---------------------
 # Hardware-level and instant, so the pointer is already correct while scoop
 # downloads. Runs after step 2 because the CLI is a .ps1 (needs the policy).
-if (Test-Path $mouseConfig -or $skoopubExe)
+if ($skoopubExe -or (Test-Path $mouseConfig))
 {
     Write-Step 'Installing skoopub-mouse wheel diagnostics'
     try
