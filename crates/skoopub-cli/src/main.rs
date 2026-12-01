@@ -82,6 +82,7 @@ fn run() -> Result<ExitCode, String> {
         "mouse-setup" => skoopub_mouse_setup::run(&rest),
         "nushell" => skoopub_nushell::run(&rest),
         "repos" => skoopub_repos::run(&rest),
+        "restrictions" => skoopub_restrictions::run(&rest),
         "rio" => skoopub_rio::run(&rest),
         "shell" => skoopub_shell::run(&rest),
         "starship" => skoopub_starship::run(&rest),

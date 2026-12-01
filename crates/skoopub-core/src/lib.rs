@@ -54,6 +54,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("nushell", "give cmd.exe an `n` alias for Nushell"),
     ("repos", "scan and clone the registered ~/repos checkouts"),
     (
+        "restrictions",
+        "report and clear the policies that block Task Manager",
+    ),
+    (
         "rio",
         "deploy the repo-managed Rio config (font size / zoom 16)",
     ),

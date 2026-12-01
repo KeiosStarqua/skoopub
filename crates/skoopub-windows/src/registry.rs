@@ -54,6 +54,7 @@ extern "system" {
         len: u32,
     ) -> i32;
     fn RegDeleteValueW(key: HKEY, value: *const u16) -> i32;
+    fn RegDeleteTreeW(key: HKEY, sub: *const u16) -> i32;
     fn RegEnumValueW(
         key: HKEY,
         index: u32,
@@ -454,6 +455,28 @@ pub fn reg_delete_value(path: &str, name: &str) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = (path, name);
+        Err("registry access is Windows only".to_string())
+    }
+}
+
+/// Delete a key and everything under it; a missing key is not an error. Used
+/// for the Explorer blocklists, whose entries are the value names themselves.
+pub fn reg_delete_tree(path: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let (hive, sub) =
+            parse_reg_path(path).ok_or_else(|| format!("bad registry path: {path}"))?;
+        let sub_w = wide(sub);
+        let status = unsafe { RegDeleteTreeW(hive, sub_w.as_ptr()) };
+        if status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND {
+            Ok(())
+        } else {
+            Err(format!("cannot delete {path}: Windows error {status}"))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
         Err("registry access is Windows only".to_string())
     }
 }

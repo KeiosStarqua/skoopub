@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-restrictions"
+version.workspace = true
+edition.workspace = true
+description = "Report and clear the managed-PC policies that block Task Manager and the shell"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }
