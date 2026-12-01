@@ -4,3 +4,8 @@ version.workspace = true
 edition.workspace = true
 description = "Installation engine: task graph, scheduling, checkpoints, retry"
 publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-state = { workspace = true }
+skoopub-windows = { workspace = true }

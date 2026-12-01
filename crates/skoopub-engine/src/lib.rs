@@ -1,12 +1,17 @@
 //! Dependency-free execution engine for future native installs: a DAG of steps
 //! with bounded parallelism, dependency skips and per-resource locks.
 //!
-//! `plan.rs` is pure; `runner.rs` uses only `std::thread` and channels. The
-//! PowerShell flow in `core/setup/flow.ps1` is still the installed behaviour.
+//! `install.rs` is the native `skoopub install` (the port of
+//! `core/setup/flow.ps1`), `inline.rs` the steps that still have no native
+//! command; `plan.rs` is pure and `runner.rs` uses only `std::thread` and
+//! channels.
 
+mod inline;
+mod install;
 mod plan;
 mod runner;
 
+pub use install::install;
 pub use plan::{Plan, Step, StepOutcome, StepRun};
 pub use runner::{run_plan, RunReport};
 

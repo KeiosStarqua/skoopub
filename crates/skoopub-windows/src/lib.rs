@@ -11,6 +11,7 @@
 use std::ffi::c_void;
 
 pub mod archive;
+pub mod licensing;
 pub mod registry;
 pub mod shell;
 pub mod shortcut;

@@ -18,7 +18,6 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
-use skoopub_core::{find_program, path_dirs, scoop_roots};
 use skoopub_state::{phase_names, State, StateStore};
 
 use crate::inline::{self, Inline};
@@ -40,6 +39,14 @@ Options:
   --exclude <app>          leave an app out of the phase imports (repeatable)
   --throttle-limit <n>     concurrent app imports inside a phase (default 4)
   --resume-from <phase>    start at this phase instead of the first uncheckpointed one
+  --storage-root <path>    install Scoop under this root (`storage init --root`)
+  --allow-game-drives      let the storage picker use a game-labelled volume
+  --min-free-gb <n>        free space a candidate volume needs (default 30)
+  --migrate                fresh install at the new root (`storage init --migrate`)
+  --partial-migrate        keep the old root usable, send new apps to the new one
+  --select-storage         choose the Scoop drive interactively, then use it
+  --diagnose-storage       print the ranked storage table and stop; nothing else runs
+  --no-gum                 numbered prompts only, never gum
   --skip-repo-clones       do not clone the registered ~/repos checkouts
   --skip-firefox-restore   do not restore the Firefox snapshot
   --skip-atuin-restore     do not restore the Atuin snapshot
@@ -47,23 +54,27 @@ Options:
   --force-firefox-restore  repeat the once-per-machine Firefox restore
   --force-atuin-restore    repeat the once-per-machine Atuin restore
   --force-unikey           reconfigure UniKey even when it is already installed
+  --skip-gh-login          do not run `gh setup`
   --skip-shutdown-hook     do not register the shutdown cleanup task
   --skip-wallpapers        skip the one-time wallpaper collection clone
   --no-wallpaper           do not clear the wallpaper policy or set a wallpaper
   --wallpaper <file>       use this image instead of a random one from the collection
   --no-mouse-dpi           do not set the Logitech mouse DPI
   --mouse-dpi <dpi>        target DPI (default 1200)
-  --no-autohide            do not hide the stock taskbar
-  --no-herdr               skip the Herdr remote step and the Rio/Herdr auto-launch
-  --herdr-peer <machine>   pick the tailnet machine for Herdr (skips the picker)
+  --no-taskbar-autohide    do not hide the stock taskbar (--no-autohide is the same)
+  --peer <machine>         the tailnet machine for Herdr (skips the picker)
+  --herdr-peer             open the Herdr machine picker even when one is saved
   --herdr-user <user>      SSH user on that machine
+  --skip-herdr-connect     skip the Herdr remote step; the Rio/Herdr launch still runs
+  --no-herdr               skip the Herdr remote step and the Rio/Herdr auto-launch
   --backup-user <user>     SSH user of the backup host (cached for skoop-cleanup)
-  --no-pwsh                accepted for compatibility; the native flow needs no handoff
+  --no-pwsh                accepted no-op: the native flow never re-launches into PowerShell
+  --no-herdr-tab           accepted no-op: the native flow never opens a Herdr tab
   --menu                   show the Full / Essentials / Configure / Herdr / Quit menu
   --no-menu                never show the menu (default)
   --repo <dir>             the checkout to read manifests/ and core/ from
   --log-path <file>        log here instead of %LOCALAPPDATA%\\skoop\\install-<stamp>.log
-  --no-log                 do not write a log file
+  --no-log                 write no log file at all
   --help                   this text
 
 Every step runs one `skoopub <command>` child and is recorded in the log as
@@ -90,6 +101,14 @@ pub(crate) struct Options {
     pub exclude: Vec<String>,
     pub throttle_limit: Option<u32>,
     pub resume_from: Option<String>,
+    pub storage_root: Option<String>,
+    pub allow_game_drives: bool,
+    pub min_free_gb: Option<u32>,
+    pub migrate: bool,
+    pub partial_migrate: bool,
+    pub select_storage: bool,
+    pub diagnose_storage: bool,
+    pub no_gum: bool,
     pub skip_repo_clones: bool,
     pub skip_firefox_restore: bool,
     pub skip_atuin_restore: bool,
@@ -97,6 +116,7 @@ pub(crate) struct Options {
     pub force_firefox_restore: bool,
     pub force_atuin_restore: bool,
     pub force_unikey: bool,
+    pub skip_gh_login: bool,
     pub skip_shutdown_hook: bool,
     pub skip_wallpapers: bool,
     pub no_wallpaper: bool,
@@ -105,10 +125,13 @@ pub(crate) struct Options {
     pub mouse_dpi: u32,
     pub no_autohide: bool,
     pub no_herdr: bool,
-    pub herdr_peer: Option<String>,
+    pub peer: Option<String>,
+    pub herdr_peer: bool,
     pub herdr_user: Option<String>,
+    pub skip_herdr_connect: bool,
     pub backup_user: Option<String>,
     pub no_pwsh: bool,
+    pub no_herdr_tab: bool,
     pub menu: bool,
     pub no_menu: bool,
     pub repo: Option<PathBuf>,
@@ -128,6 +151,14 @@ impl Default for Options {
             exclude: Vec::new(),
             throttle_limit: None,
             resume_from: None,
+            storage_root: None,
+            allow_game_drives: false,
+            min_free_gb: None,
+            migrate: false,
+            partial_migrate: false,
+            select_storage: false,
+            diagnose_storage: false,
+            no_gum: false,
             skip_repo_clones: false,
             skip_firefox_restore: false,
             skip_atuin_restore: false,
@@ -135,6 +166,7 @@ impl Default for Options {
             force_firefox_restore: false,
             force_atuin_restore: false,
             force_unikey: false,
+            skip_gh_login: false,
             skip_shutdown_hook: false,
             skip_wallpapers: false,
             no_wallpaper: false,
@@ -143,10 +175,13 @@ impl Default for Options {
             mouse_dpi: 1200,
             no_autohide: false,
             no_herdr: false,
-            herdr_peer: None,
+            peer: None,
+            herdr_peer: false,
             herdr_user: None,
+            skip_herdr_connect: false,
             backup_user: None,
             no_pwsh: false,
+            no_herdr_tab: false,
             menu: false,
             no_menu: false,
             repo: None,
@@ -164,14 +199,6 @@ impl Options {
         let mut index = 0;
         while index < args.len() {
             let arg = args[index].as_str();
-            let mut value = |name: &str| -> Result<String, String> {
-                let next = args
-                    .get(index + 1)
-                    .cloned()
-                    .ok_or_else(|| format!("`{name}` needs a value (try `skoopub install --help`)"))?;
-                index += 2;
-                Ok(next)
-            };
             match arg {
                 "-h" | "--help" => {
                     println!("{INSTALL_HELP}");
@@ -180,15 +207,40 @@ impl Options {
                 "--essentials-only" => opts.essentials_only = true,
                 "--force-install" => opts.force_install = true,
                 "--skip-installed" => opts.skip_installed = true,
-                "--exclude" => opts.exclude.push(value("--exclude")?),
+                "--exclude" => {
+                    opts.exclude.push(take(args, &mut index)?);
+                    continue;
+                }
                 "--throttle-limit" => {
-                    let text = value("--throttle-limit")?;
+                    let text = take(args, &mut index)?;
                     opts.throttle_limit = Some(
                         text.parse()
                             .map_err(|_| format!("`--throttle-limit` needs a number, not `{text}`"))?,
                     );
+                    continue;
                 }
-                "--resume-from" => opts.resume_from = Some(value("--resume-from")?),
+                "--resume-from" => {
+                    opts.resume_from = Some(take(args, &mut index)?);
+                    continue;
+                }
+                "--storage-root" => {
+                    opts.storage_root = Some(take(args, &mut index)?);
+                    continue;
+                }
+                "--allow-game-drives" => opts.allow_game_drives = true,
+                "--min-free-gb" => {
+                    let text = take(args, &mut index)?;
+                    opts.min_free_gb = Some(
+                        text.parse()
+                            .map_err(|_| format!("`--min-free-gb` needs a number, not `{text}`"))?,
+                    );
+                    continue;
+                }
+                "--migrate" => opts.migrate = true,
+                "--partial-migrate" => opts.partial_migrate = true,
+                "--select-storage" => opts.select_storage = true,
+                "--diagnose-storage" => opts.diagnose_storage = true,
+                "--no-gum" => opts.no_gum = true,
                 "--skip-repo-clones" => opts.skip_repo_clones = true,
                 "--skip-firefox-restore" => opts.skip_firefox_restore = true,
                 "--skip-atuin-restore" => opts.skip_atuin_restore = true,
@@ -196,27 +248,50 @@ impl Options {
                 "--force-firefox-restore" => opts.force_firefox_restore = true,
                 "--force-atuin-restore" => opts.force_atuin_restore = true,
                 "--force-unikey" => opts.force_unikey = true,
+                "--skip-gh-login" => opts.skip_gh_login = true,
                 "--skip-shutdown-hook" => opts.skip_shutdown_hook = true,
                 "--skip-wallpapers" => opts.skip_wallpapers = true,
                 "--no-wallpaper" => opts.no_wallpaper = true,
-                "--wallpaper" => opts.wallpaper = Some(value("--wallpaper")?),
+                "--wallpaper" => {
+                    opts.wallpaper = Some(take(args, &mut index)?);
+                    continue;
+                }
                 "--no-mouse-dpi" => opts.no_mouse_dpi = true,
                 "--mouse-dpi" => {
-                    let text = value("--mouse-dpi")?;
+                    let text = take(args, &mut index)?;
                     opts.mouse_dpi = text
                         .parse()
                         .map_err(|_| format!("`--mouse-dpi` needs a number, not `{text}`"))?;
+                    continue;
                 }
-                "--no-autohide" => opts.no_autohide = true,
+                "--no-taskbar-autohide" | "--no-autohide" => opts.no_autohide = true,
                 "--no-herdr" => opts.no_herdr = true,
-                "--herdr-peer" => opts.herdr_peer = Some(value("--herdr-peer")?),
-                "--herdr-user" => opts.herdr_user = Some(value("--herdr-user")?),
-                "--backup-user" => opts.backup_user = Some(value("--backup-user")?),
+                "--peer" => {
+                    opts.peer = Some(take(args, &mut index)?);
+                    continue;
+                }
+                "--herdr-peer" => opts.herdr_peer = true,
+                "--herdr-user" => {
+                    opts.herdr_user = Some(take(args, &mut index)?);
+                    continue;
+                }
+                "--skip-herdr-connect" => opts.skip_herdr_connect = true,
+                "--backup-user" => {
+                    opts.backup_user = Some(take(args, &mut index)?);
+                    continue;
+                }
                 "--no-pwsh" => opts.no_pwsh = true,
+                "--no-herdr-tab" => opts.no_herdr_tab = true,
                 "--menu" => opts.menu = true,
                 "--no-menu" => opts.no_menu = true,
-                "--repo" => opts.repo = Some(PathBuf::from(value("--repo")?)),
-                "--log-path" => opts.log_path = Some(PathBuf::from(value("--log-path")?)),
+                "--repo" => {
+                    opts.repo = Some(PathBuf::from(take(args, &mut index)?));
+                    continue;
+                }
+                "--log-path" => {
+                    opts.log_path = Some(PathBuf::from(take(args, &mut index)?));
+                    continue;
+                }
                 "--no-log" => opts.no_log = true,
                 other => {
                     return Err(format!(
@@ -234,6 +309,17 @@ impl Options {
     }
 }
 
+/// The `--flag <value>` value; the index moves past both.
+fn take(args: &[String], index: &mut usize) -> Result<String, String> {
+    let flag = args[*index].clone();
+    let value = args
+        .get(*index + 1)
+        .cloned()
+        .ok_or_else(|| format!("`{flag}` needs a value (try `skoopub install --help`)"))?;
+    *index += 2;
+    Ok(value)
+}
+
 /// One unit of the ordered flow.
 pub(crate) struct InstallStep {
     pub id: String,
@@ -248,7 +334,9 @@ pub(crate) struct InstallStep {
 
 pub(crate) enum Action {
     /// `skoopub <argv>`: the existing native command for the step.
-    Command { argv: Vec<String> },
+    Command {
+        argv: Vec<String>,
+    },
     /// `skoopub scoop phases ...`, whose argv depends on the storage mode this
     /// run picked, so it is built at execution time.
     Phases {
@@ -315,7 +403,12 @@ fn phase_start(opts: &Options, state: &State, phases: &[String]) -> Option<usize
     first_unmarked(state, phases)
 }
 
-fn phases_argv(manifests: &Path, opts: &Options, from: &str, stop_after: Option<&str>) -> Vec<String> {
+fn phases_argv(
+    manifests: &Path,
+    opts: &Options,
+    from: &str,
+    stop_after: Option<&str>,
+) -> Vec<String> {
     let mut argv = vec![
         "scoop".to_string(),
         "phases".to_string(),
@@ -356,7 +449,16 @@ fn restore_argv(repo: &Path, opts: &Options, full: bool) -> Vec<String> {
         script.display().to_string(),
     ];
     if full {
-        for item in ["--app", "opencode", "--app", "vicinae", "--app", "pear", "--fail-on", "opencode"] {
+        for item in [
+            "--app",
+            "opencode",
+            "--app",
+            "vicinae",
+            "--app",
+            "pear",
+            "--fail-on",
+            "opencode",
+        ] {
             argv.push(item.to_string());
         }
         if !opts.skip_firefox_restore {
@@ -390,7 +492,7 @@ fn restore_argv(repo: &Path, opts: &Options, full: bool) -> Vec<String> {
 
 fn herdr_args(opts: &Options) -> Vec<String> {
     let mut argv = vec!["herdr".to_string(), "setup-ssh".to_string()];
-    if let Some(peer) = &opts.herdr_peer {
+    if let Some(peer) = &opts.peer {
         argv.push("--peer".to_string());
         argv.push(peer.clone());
     }
@@ -399,8 +501,35 @@ fn herdr_args(opts: &Options) -> Vec<String> {
         argv.push(user.clone());
     }
     // `-HerdrPeer` asks for the picker, so bypass the "already saved" skip.
-    if opts.herdr_peer.is_some() {
+    if opts.herdr_peer {
         argv.push("--force".to_string());
+    }
+    argv
+}
+
+/// The `storage init` argv: the storage flags of `install.ps1 -StorageRoot`,
+/// `-AllowGameDrives`, `-MinFreeGB`, `-MigrateScoop`, `-PartialMigrate` and
+/// `-DiagnoseStorage`, plus the root the interactive picker chose.
+pub(crate) fn storage_argv(opts: &Options) -> Vec<String> {
+    let mut argv = vec!["storage".to_string(), "init".to_string()];
+    if let Some(root) = &opts.storage_root {
+        argv.push("--root".to_string());
+        argv.push(root.clone());
+    }
+    if opts.allow_game_drives {
+        argv.push("--allow-game-drives".to_string());
+    }
+    if let Some(gb) = opts.min_free_gb {
+        argv.push("--min-free-gb".to_string());
+        argv.push(gb.to_string());
+    }
+    if opts.migrate {
+        argv.push("--migrate".to_string());
+    } else if opts.partial_migrate {
+        argv.push("--partial-migrate".to_string());
+    }
+    if opts.diagnose_storage {
+        argv.push("--diagnose".to_string());
     }
     argv
 }
@@ -409,30 +538,52 @@ fn herdr_args(opts: &Options) -> Vec<String> {
 fn herdr_steps(opts: &Options, repo: &Path) -> Vec<InstallStep> {
     vec![
         cmd("tailscale", "Starting Tailscale", &["tailscale"]),
-        cmd("tailscale-tag", "Tagging this device in the tailnet", &["tailscale", "tag"]),
+        cmd(
+            "tailscale-tag",
+            "Tagging this device in the tailnet",
+            &["tailscale", "tag"],
+        ),
         cmd_v(
             "herdr-restore",
             "Restoring the Vicinae and Pear Desktop snapshots",
             restore_argv(repo, opts, false),
         ),
-        cmd_v("herdr-remote", "Picking a tailnet machine for Herdr", herdr_args(opts)),
+        cmd_v(
+            "herdr-remote",
+            "Picking a tailnet machine for Herdr",
+            herdr_args(opts),
+        ),
     ]
 }
 
 /// The full ordered flow, in `flow.ps1` order.
 pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> Vec<InstallStep> {
     let repo = opts.repo.clone().unwrap_or_default();
-    let hook = format!("--repo={}", repo.display());
     let mut steps = Vec::new();
 
     // --- 1a. Dark Mode first: no Scoop or network dependency -----------------
-    steps.push(cmd("theme-dark", "Turning on Dark Mode", &["theme", "dark"]));
+    steps.push(cmd(
+        "theme-dark",
+        "Turning on Dark Mode",
+        &["theme", "dark"],
+    ));
 
     // --- 2. Local scripts allowed, repo profile hooked ----------------------
-    steps.push(cmd("shell-policy", "Allowing local PowerShell scripts", &["shell", "policy"]));
-    steps.push(cmd("shell-hook", "Hooking the repo profile into both editions", &[
-        "shell", "hook", &hook,
-    ]));
+    steps.push(cmd(
+        "shell-policy",
+        "Allowing local PowerShell scripts",
+        &["shell", "policy"],
+    ));
+    steps.push(cmd_v(
+        "shell-hook",
+        "Hooking the repo profile into both editions",
+        vec![
+            "shell".into(),
+            "hook".into(),
+            "--repo".into(),
+            repo.display().to_string(),
+        ],
+    ));
 
     // --- 2b. Mouse DPI before the slow phase installs -----------------------
     steps.push(cmd(
@@ -462,6 +613,13 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
     ));
 
     // --- Storage root (install.ps1 runs this before the flow) ---------------
+    if opts.select_storage {
+        steps.push(inline(
+            "storage-select",
+            "Choosing the Scoop drive",
+            Inline::SelectStorage,
+        ));
+    }
     steps.push(inline(
         "storage",
         "Choosing the Scoop storage root",
@@ -469,8 +627,16 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
     ));
 
     // --- 4 / 5 / 6. Scoop, its shims on PATH, the SSH user cache, git ------
-    steps.push(inline("scoop", "Ensuring Scoop is installed", Inline::ScoopEnsure));
-    steps.push(inline("shims", "Putting the Scoop shims on PATH", Inline::ShimPath));
+    steps.push(inline(
+        "scoop",
+        "Ensuring Scoop is installed",
+        Inline::ScoopEnsure,
+    ));
+    steps.push(inline(
+        "shims",
+        "Putting the Scoop shims on PATH",
+        Inline::ShimPath,
+    ));
     steps.push(inline(
         "backup-user",
         "Caching the acer-ubuntu SSH user",
@@ -493,7 +659,8 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
             steps.push(checkpoint(
                 fatal(InstallStep {
                     id: "phases-core".to_string(),
-                    title: "Installing phase 1: the terminal, Vicinae and the Herdr TUI".to_string(),
+                    title: "Installing phase 1: the terminal, Vicinae and the Herdr TUI"
+                        .to_string(),
                     fatal: true,
                     checkpoints: Vec::new(),
                     action: Action::Phases {
@@ -504,21 +671,33 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                 &core,
             ));
             // `Invoke-CoreTerminalSetup`
-            steps.push(cmd("rio", "Finishing the Rio and Herdr TUI setup", &["rio"]));
-            steps.push(inline("herdr-present", "Checking the Herdr TUI install", Inline::HerdrPresent));
-            steps.push(cmd("vicinae-configure", "Deploying the Vicinae keybinds", &[
-                "vicinae",
-                "configure",
-            ]));
-            steps.push(cmd("vicinae-autostart", "Starting Vicinae at login", &[
-                "vicinae",
-                "autostart",
-            ]));
-            steps.push(inline(
-                "herdr-in-rio",
-                "Opening Rio in ~/repos with Herdr",
-                Inline::HerdrInRio,
+            steps.push(cmd(
+                "rio",
+                "Finishing the Rio and Herdr TUI setup",
+                &["rio"],
             ));
+            steps.push(inline(
+                "herdr-present",
+                "Checking the Herdr TUI install",
+                Inline::HerdrPresent,
+            ));
+            steps.push(cmd(
+                "vicinae-configure",
+                "Deploying the Vicinae keybinds",
+                &["vicinae", "configure"],
+            ));
+            steps.push(cmd(
+                "vicinae-autostart",
+                "Starting Vicinae at login",
+                &["vicinae", "autostart"],
+            ));
+            if !opts.no_herdr {
+                steps.push(inline(
+                    "herdr-in-rio",
+                    "Opening Rio in ~/repos with Herdr",
+                    Inline::HerdrInRio,
+                ));
+            }
         }
     }
 
@@ -578,27 +757,33 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                 "Restoring the registered repo list",
                 Inline::ReposListRestore,
             ));
-            steps.push(cmd("vicinae-configure", "Deploying the Vicinae keybinds", &[
-                "vicinae",
-                "configure",
-            ]));
-            steps.push(cmd("vicinae-autostart", "Starting Vicinae at login", &[
-                "vicinae",
-                "autostart",
-            ]));
             steps.push(cmd(
-                "gh",
-                "Setting up GitHub authentication before cloning repos",
-                &["gh", "setup"],
+                "vicinae-configure",
+                "Deploying the Vicinae keybinds",
+                &["vicinae", "configure"],
             ));
+            steps.push(cmd(
+                "vicinae-autostart",
+                "Starting Vicinae at login",
+                &["vicinae", "autostart"],
+            ));
+            if !opts.skip_gh_login {
+                steps.push(cmd(
+                    "gh",
+                    "Setting up GitHub authentication before cloning repos",
+                    &["gh", "setup"],
+                ));
+            }
             steps.push(inline(
                 "skoop-clone",
                 "Cloning skoopub into ~/repos",
                 Inline::SkoopClone,
             ));
-            let mut clone = cmd("repos-clone", "Cloning the registered repositories", &[
-                "repos", "clone", "--background",
-            ]);
+            let mut clone = cmd(
+                "repos-clone",
+                "Cloning the registered repositories",
+                &["repos", "clone", "--background"],
+            );
             if let Some(path) = repos_manifest(&repo) {
                 clone = cmd_v(
                     "repos-clone",
@@ -653,11 +838,17 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
 
     // --- 7b. UniKey, Firefox, Tailscale again ------------------------------
     let unikey = if opts.force_unikey {
-        cmd("unikey", "Configuring UniKey (Unicode, VNI, Vietnamese on)", &[
-            "unikey", "--force",
-        ])
+        cmd(
+            "unikey",
+            "Configuring UniKey (Unicode, VNI, Vietnamese on)",
+            &["unikey", "--force"],
+        )
     } else {
-        cmd("unikey", "Configuring UniKey (Unicode, VNI, Vietnamese on)", &["unikey"])
+        cmd(
+            "unikey",
+            "Configuring UniKey (Unicode, VNI, Vietnamese on)",
+            &["unikey"],
+        )
     };
     steps.push(unikey);
     steps.push(cmd(
@@ -665,19 +856,27 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
         "Writing the Firefox policy and making it the default browser",
         &["firefox", "policy"],
     ));
-    steps.push(cmd("default-browser", "Making Firefox the default browser", &[
-        "default", "browser", "firefox",
-    ]));
+    steps.push(cmd(
+        "default-browser",
+        "Making Firefox the default browser",
+        &["default", "browser", "firefox"],
+    ));
     steps.push(cmd(
         "tailscale-again",
         "Starting Tailscale and tagging this device again",
         &["tailscale"],
     ));
-    steps.push(cmd("tailscale-tag-again", "Checking the tailnet tag", &[
-        "tailscale", "tag",
-    ]));
-    if !opts.no_herdr {
-        steps.push(cmd_v("herdr-remote", "Picking a tailnet machine for Herdr", herdr_args(opts)));
+    steps.push(cmd(
+        "tailscale-tag-again",
+        "Checking the tailnet tag",
+        &["tailscale", "tag"],
+    ));
+    if !opts.no_herdr && !opts.skip_herdr_connect {
+        steps.push(cmd_v(
+            "herdr-remote",
+            "Picking a tailnet machine for Herdr",
+            herdr_args(opts),
+        ));
     }
 
     // --- 11. GNU Rust toolchain -------------------------------------------
@@ -688,31 +887,50 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
     ));
 
     // --- 12..19b. App config, in flow order -------------------------------
-    steps.push(cmd("sharex", "Checking ShareX PrtSc fix", &["sharex", "fix-printscreen"]));
-    steps.push(cmd("git", "Setting the git author identity (Keios)", &["git"]));
-    steps.push(cmd("zed", "Applying Zed settings, keymap and tasks", &["zed"]));
+    steps.push(cmd(
+        "sharex",
+        "Checking ShareX PrtSc fix",
+        &["sharex", "fix-printscreen"],
+    ));
+    steps.push(cmd(
+        "git",
+        "Setting the git author identity (Keios)",
+        &["git"],
+    ));
+    steps.push(cmd(
+        "zed",
+        "Applying Zed settings, keymap and tasks",
+        &["zed"],
+    ));
     steps.push(cmd(
         "komorebi-apply",
         "Deploying the Komorebi whkdrc and starting the hotkey daemon",
         &["komorebi", "apply"],
     ));
-    steps.push(cmd("komorebi-pin", "Starting the Komorebi pin watcher", &[
-        "komorebi", "pin",
-    ]));
+    steps.push(cmd(
+        "komorebi-pin",
+        "Starting the Komorebi pin watcher",
+        &["komorebi", "pin"],
+    ));
     if !opts.no_autohide {
-        steps.push(cmd("taskbar-autohide", "Hiding the stock taskbar", &[
-            "komorebi",
+        steps.push(cmd(
             "taskbar-autohide",
-        ]));
+            "Hiding the stock taskbar",
+            &["komorebi", "taskbar-autohide"],
+        ));
     }
     let yasb = if opts.skip_wallpapers {
-        cmd("yasb", "Deploying the YASB status bar and starting it", &[
+        cmd(
             "yasb",
-            "deploy",
-            "--no-wallpapers",
-        ])
+            "Deploying the YASB status bar and starting it",
+            &["yasb", "deploy", "--no-wallpapers"],
+        )
     } else {
-        cmd("yasb", "Deploying the YASB status bar and starting it", &["yasb", "deploy"])
+        cmd(
+            "yasb",
+            "Deploying the YASB status bar and starting it",
+            &["yasb", "deploy"],
+        )
     };
     steps.push(yasb);
     steps.push(cmd(
@@ -725,7 +943,12 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
             Some(path) => cmd_v(
                 "wallpaper",
                 "Clearing wallpaper restrictions and setting a desktop wallpaper",
-                vec!["theme".into(), "wallpaper".into(), "--path".into(), path.clone()],
+                vec![
+                    "theme".into(),
+                    "wallpaper".into(),
+                    "--path".into(),
+                    path.clone(),
+                ],
             ),
             None => cmd(
                 "wallpaper",
@@ -763,9 +986,11 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
         "Registering the shutdown cleanup hook",
         Inline::ShutdownHook,
     ));
-    steps.push(cmd("tray", "Installing the backup and cleanup tray icon", &[
-        "tray", "install",
-    ]));
+    steps.push(cmd(
+        "tray",
+        "Installing the backup and cleanup tray icon",
+        &["tray", "install"],
+    ));
     steps.push(cmd(
         "librescoll",
         "Installing and starting LibreScroll inertial scrolling",
@@ -848,14 +1073,14 @@ impl Sink {
         }
     }
 
-    fn step(&mut self, title: &str) {
+    pub(crate) fn step(&mut self, title: &str) {
         let line = step_line(title);
         println!("{line}");
         self.write(&line);
         let _ = std::io::stdout().flush();
     }
 
-    fn detail(&mut self, text: &str) {
+    pub(crate) fn detail(&mut self, text: &str) {
         let line = detail_line(text);
         println!("{line}");
         self.write(&line);
@@ -884,10 +1109,6 @@ impl Ctx {
         env::var_os("USERPROFILE").map(PathBuf::from)
     }
 
-    pub(crate) fn detail(&self, text: &str) {
-        self.sink.lock().unwrap().detail(text);
-    }
-
     /// `skoopub <argv>`: the native command for a step, as a child of this exe.
     pub(crate) fn command(&self, argv: &[String]) -> Result<(), String> {
         let exe = env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
@@ -907,16 +1128,14 @@ impl Ctx {
         }
     }
 
-    /// Run a step whose output this run needs (`storage init`).
-    pub(crate) fn capture(&self, argv: &[String]) -> Result<Vec<String>, String> {
+    /// Run a step whose output this run needs (`storage init`): the lines it
+    /// printed plus its exit code. Only a start failure is `Err`.
+    pub(crate) fn capture(&self, argv: &[String]) -> Result<(Vec<String>, i32), String> {
         self.sink.lock().unwrap().captured.clear();
         let exe = env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
         let code = self.run(&exe.display().to_string(), argv)?;
         let lines = self.sink.lock().unwrap().captured.clone();
-        if code != 0 {
-            return Err(format!("skoopub {} exited {code}", argv.join(" ")));
-        }
-        Ok(lines)
+        Ok((lines, code))
     }
 
     /// A child process this step drives directly (pwsh, cmd, git).
@@ -929,8 +1148,14 @@ impl Ctx {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|err| format!("cannot run {program} {label}: {err}"))?;
-        let out = child.stdout.take().map(|s| forward(s, Arc::clone(&self.sink)));
-        let err = child.stderr.take().map(|s| forward(s, Arc::clone(&self.sink)));
+        let out = child
+            .stdout
+            .take()
+            .map(|s| forward(s, Arc::clone(&self.sink)));
+        let err = child
+            .stderr
+            .take()
+            .map(|s| forward(s, Arc::clone(&self.sink)));
         let status = skoopub_core::progress::wait(&mut child, &label).map_err(|e| e.to_string())?;
         if let Some(handle) = out {
             let _ = handle.join();
@@ -953,7 +1178,9 @@ fn forward(stream: impl Read + Send + 'static, sink: Arc<Mutex<Sink>>) -> JoinHa
                 Ok(_) => {}
             }
             let text = String::from_utf8_lossy(&buffer);
-            sink.lock().unwrap().child(text.trim_end_matches(['\r', '\n']));
+            sink.lock()
+                .unwrap()
+                .child(text.trim_end_matches(['\r', '\n']));
         }
     })
 }
@@ -993,13 +1220,37 @@ fn resolve_repo(opts: &Options) -> Option<PathBuf> {
         .find(|dir| dir.join("manifests").join("phases.json").is_file())
 }
 
-pub(crate) fn install(args: &[String]) -> Result<ExitCode, String> {
+pub fn install(args: &[String]) -> Result<ExitCode, String> {
     let Some(mut opts) = Options::parse(args)? else {
         return Ok(ExitCode::SUCCESS);
     };
+    // `-DiagnoseStorage` prints the ranked table and returns before any install
+    // work (and before the log is opened).
+    if opts.diagnose_storage {
+        let sink = Arc::new(Mutex::new(Sink::open(None)));
+        let mut ctx = Ctx {
+            opts,
+            repo: PathBuf::new(),
+            sink: Arc::clone(&sink),
+        };
+        sink.lock().unwrap().step("Reporting the storage selection");
+        return match inline::run(Inline::StorageInit, &mut ctx) {
+            Ok(detail) => {
+                if !detail.is_empty() {
+                    sink.lock().unwrap().detail(&detail);
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            Err(message) => {
+                sink.lock().unwrap().detail(&format!("failed: {message}"));
+                Ok(ExitCode::from(1))
+            }
+        };
+    }
+
     let sink = Arc::new(Mutex::new(Sink::open(log_path(&opts))));
     let mode = if opts.menu && !opts.no_menu {
-        inline::pick_mode(&sink)
+        inline::pick_mode(opts.no_gum, &sink)
     } else {
         Mode::Full
     };
@@ -1020,7 +1271,8 @@ pub(crate) fn install(args: &[String]) -> Result<ExitCode, String> {
         .ok_or("manifests/phases.json not found - run from the checkout or pass --repo <dir>")?;
     opts.repo = Some(repo.clone());
 
-    let phases_text = fs::read_to_string(repo.join("manifests").join("phases.json")).unwrap_or_default();
+    let phases_text =
+        fs::read_to_string(repo.join("manifests").join("phases.json")).unwrap_or_default();
     let phases = phase_names(&phases_text);
     if phases.is_empty() && mode != Mode::Herdr {
         return Err(format!(
@@ -1085,7 +1337,7 @@ pub(crate) fn install(args: &[String]) -> Result<ExitCode, String> {
                     aborted = Some(step.title.clone());
                     break;
                 }
-                failures.push(step.title.clone());
+                failures.push(step.id.clone());
             }
         }
     }
@@ -1108,7 +1360,9 @@ fn summary(sink: &Arc<Mutex<Sink>>, opts: &Options, aborted: Option<&str>, failu
     let mut sink = sink.lock().unwrap();
     println!();
     if let Some(title) = aborted {
-        sink.detail(&format!("Stopped: \"{title}\" failed and this step is fatal."));
+        sink.detail(&format!(
+            "Stopped: \"{title}\" failed and this step is fatal."
+        ));
         sink.detail("Fix it, then re-run `skoopub install`; finished phases are checkpointed.");
         return;
     }
@@ -1179,10 +1433,17 @@ mod tests {
     use super::*;
 
     fn phases() -> Vec<String> {
-        ["core-terminal", "tailscale", "shell", "editors", "apps", "line"]
-            .iter()
-            .map(|name| name.to_string())
-            .collect()
+        [
+            "core-terminal",
+            "tailscale",
+            "shell",
+            "editors",
+            "apps",
+            "line",
+        ]
+        .iter()
+        .map(|name| name.to_string())
+        .collect()
     }
 
     fn opts() -> Options {
@@ -1213,7 +1474,11 @@ mod tests {
     fn stop_after(step: &InstallStep) -> Option<&str> {
         match &step.action {
             Action::Phases { stop_after, .. } => stop_after.as_deref(),
-            other => panic!("`{}` is not a phases step: {:?}", step.id, matches!(other, Action::Command { .. })),
+            other => panic!(
+                "`{}` is not a phases step: {:?}",
+                step.id,
+                matches!(other, Action::Command { .. })
+            ),
         }
     }
 
@@ -1233,22 +1498,41 @@ mod tests {
             "--exclude",
             "--throttle-limit",
             "--resume-from",
+            "--storage-root",
+            "--allow-game-drives",
+            "--min-free-gb",
+            "--migrate",
+            "--partial-migrate",
+            "--select-storage",
+            "--diagnose-storage",
+            "--no-gum",
             "--skip-repo-clones",
             "--skip-firefox-restore",
             "--skip-atuin-restore",
             "--skip-ssh-restore",
+            "--force-firefox-restore",
+            "--force-atuin-restore",
+            "--force-unikey",
+            "--skip-gh-login",
+            "--skip-shutdown-hook",
             "--skip-wallpapers",
             "--no-wallpaper",
+            "--wallpaper",
             "--no-mouse-dpi",
             "--mouse-dpi",
-            "--no-autohide",
+            "--no-taskbar-autohide",
             "--no-herdr",
+            "--peer",
             "--herdr-peer",
             "--herdr-user",
+            "--skip-herdr-connect",
             "--backup-user",
             "--no-pwsh",
+            "--no-herdr-tab",
             "--menu",
             "--no-menu",
+            "--log-path",
+            "--no-log",
             "--help",
         ] {
             assert!(INSTALL_HELP.contains(flag), "{flag} missing from --help");
@@ -1268,6 +1552,14 @@ mod tests {
             "1",
             "--resume-from",
             "shell",
+            "--storage-root",
+            "G:\\skoopub",
+            "--allow-game-drives",
+            "--min-free-gb",
+            "50",
+            "--partial-migrate",
+            "--select-storage",
+            "--no-gum",
             "--skip-repo-clones",
             "--skip-firefox-restore",
             "--skip-atuin-restore",
@@ -1275,6 +1567,7 @@ mod tests {
             "--force-firefox-restore",
             "--force-atuin-restore",
             "--force-unikey",
+            "--skip-gh-login",
             "--skip-shutdown-hook",
             "--skip-wallpapers",
             "--no-wallpaper",
@@ -1283,15 +1576,18 @@ mod tests {
             "--no-mouse-dpi",
             "--mouse-dpi",
             "1600",
-            "--no-autohide",
+            "--no-taskbar-autohide",
             "--no-herdr",
-            "--herdr-peer",
+            "--peer",
             "acer",
+            "--herdr-peer",
             "--herdr-user",
             "keios",
+            "--skip-herdr-connect",
             "--backup-user",
             "keios",
             "--no-pwsh",
+            "--no-herdr-tab",
             "--menu",
             "--no-menu",
             "--repo",
@@ -1308,22 +1604,43 @@ mod tests {
         assert_eq!(opts.exclude, vec!["unikey", "line"]);
         assert_eq!(opts.throttle_limit, Some(1));
         assert_eq!(opts.resume_from.as_deref(), Some("shell"));
-        assert!(opts.skip_repo_clones && opts.skip_firefox_restore && opts.skip_atuin_restore);
-        assert!(opts.skip_ssh_restore && opts.force_firefox_restore && opts.force_atuin_restore);
-        assert!(opts.force_unikey && opts.skip_shutdown_hook && opts.skip_wallpapers);
-        assert!(opts.no_wallpaper && opts.no_mouse_dpi && opts.no_autohide && opts.no_herdr);
+        assert_eq!(opts.storage_root.as_deref(), Some("G:\\skoopub"));
+        assert!(opts.allow_game_drives && opts.partial_migrate && opts.select_storage);
+        assert_eq!(opts.min_free_gb, Some(50));
+        assert!(opts.no_gum && opts.skip_repo_clones && opts.skip_firefox_restore);
+        assert!(opts.skip_atuin_restore && opts.skip_ssh_restore && opts.force_firefox_restore);
+        assert!(opts.force_atuin_restore && opts.force_unikey && opts.skip_gh_login);
+        assert!(opts.skip_shutdown_hook && opts.skip_wallpapers && opts.no_wallpaper);
+        assert!(opts.no_mouse_dpi && opts.no_autohide && opts.no_herdr && opts.herdr_peer);
         assert_eq!(opts.wallpaper.as_deref(), Some("C:\\img\\a.png"));
         assert_eq!(opts.mouse_dpi, 1600);
-        assert_eq!(opts.herdr_peer.as_deref(), Some("acer"));
+        assert_eq!(opts.peer.as_deref(), Some("acer"));
         assert_eq!(opts.herdr_user.as_deref(), Some("keios"));
+        assert!(opts.skip_herdr_connect);
         assert_eq!(opts.backup_user.as_deref(), Some("keios"));
-        assert!(opts.no_pwsh && opts.menu && opts.no_menu && opts.no_log);
+        assert!(opts.no_pwsh && opts.no_herdr_tab && opts.menu && opts.no_menu && opts.no_log);
         assert_eq!(opts.repo, Some(PathBuf::from("C:\\repo")));
         assert_eq!(opts.log_path, Some(PathBuf::from("C:\\log.txt")));
-        // Defaults: skip installed, 1200 DPI, no root-only.
+
+        // `--migrate` and `--diagnose-storage` are their own switches.
+        let migrate = Options::parse(&["--migrate".into(), "--diagnose-storage".into()])
+            .unwrap()
+            .unwrap();
+        assert!(migrate.migrate && migrate.diagnose_storage);
+        assert!(!migrate.partial_migrate);
+        // `--no-autohide` is the short spelling of `--no-taskbar-autohide`.
+        assert!(
+            Options::parse(&["--no-autohide".into()])
+                .unwrap()
+                .unwrap()
+                .no_autohide
+        );
+
+        // Defaults: skip installed, 1200 DPI, no root-only, no forced storage mode.
         let defaults = Options::parse(&[]).unwrap().unwrap();
         assert!(defaults.skip_installed && !defaults.root_only);
         assert_eq!(defaults.mouse_dpi, 1200);
+        assert!(!defaults.migrate && !defaults.partial_migrate && !defaults.diagnose_storage);
     }
 
     #[test]
@@ -1333,6 +1650,9 @@ mod tests {
         assert!(Options::parse(&["--exclude".into()]).is_err());
         assert!(Options::parse(&["--mouse-dpi".into(), "big".into()]).is_err());
         assert!(Options::parse(&["--throttle-limit".into()]).is_err());
+        assert!(Options::parse(&["--min-free-gb".into(), "lots".into()]).is_err());
+        // `--herdr-peer` is a switch: the machine comes from `--peer`.
+        assert!(Options::parse(&["--peer".into()]).is_err());
     }
 
     #[test]
@@ -1406,7 +1726,10 @@ mod tests {
             .filter(|step| step.fatal)
             .map(|step| step.id.as_str())
             .collect();
-        assert_eq!(fatal, vec!["phases-core", "tailscale-tag", "backup-restore"]);
+        assert_eq!(
+            fatal,
+            vec!["phases-core", "tailscale-tag", "backup-restore"]
+        );
     }
 
     #[test]
@@ -1446,7 +1769,10 @@ mod tests {
             "repos-report",
             "sharex-tray",
         ] {
-            assert!(!all.contains(&absent.to_string()), "`{absent}` ran in essentials mode");
+            assert!(
+                !all.contains(&absent.to_string()),
+                "`{absent}` ran in essentials mode"
+            );
         }
         // The phase list stops at the tailscale callback: the repo clone step is
         // the last thing before the summary.
@@ -1460,7 +1786,10 @@ mod tests {
         let steps = build_steps(&opts(), &state, &phases());
         let all = ids(&steps);
         assert!(!all.contains(&"phases-core".to_string()));
-        assert!(!all.contains(&"rio".to_string()), "the phase-1 callback is skipped too");
+        assert!(
+            !all.contains(&"rio".to_string()),
+            "the phase-1 callback is skipped too"
+        );
         assert_eq!(from(phases_step(&steps, "phases-tailscale")), "tailscale");
 
         state.mark_completed("tailscale");
@@ -1475,7 +1804,10 @@ mod tests {
         assert!(steps
             .iter()
             .all(|step| !matches!(step.action, Action::Phases { .. })));
-        assert!(ids(&steps).contains(&"unikey".to_string()), "the config steps still run");
+        assert!(
+            ids(&steps).contains(&"unikey".to_string()),
+            "the config steps still run"
+        );
     }
 
     #[test]
@@ -1488,9 +1820,11 @@ mod tests {
         assert!(!ids(&steps).contains(&"phases-core".to_string()));
         assert_eq!(from(phases_step(&steps, "phases-tailscale")), "tailscale");
 
+        // Resuming after the tailscale phase skips it and its callback.
         options.resume_from = Some("editors".into());
         let steps = build_steps(&options, &state, &phases());
-        assert_eq!(from(phases_step(&steps, "phases-tailscale")), "tailscale");
+        assert!(!ids(&steps).contains(&"phases-tailscale".to_string()));
+        assert!(!ids(&steps).contains(&"backup-restore".to_string()));
         assert_eq!(from(phases_step(&steps, "phases-rest")), "editors");
     }
 
@@ -1499,15 +1833,17 @@ mod tests {
         let mut options = opts();
         options.exclude = vec!["unikey".into()];
         options.throttle_limit = Some(2);
-        let argv = phases_argv(Path::new("C:\\repo\\manifests"), &options, "shell", Some("tailscale"));
+        let argv = phases_argv(
+            Path::new("C:\\repo\\manifests"),
+            &options,
+            "shell",
+            Some("tailscale"),
+        );
         assert_eq!(argv[0], "scoop");
         assert_eq!(argv[1], "phases");
         assert!(argv.contains(&"--skip-installed".to_string()));
         assert!(!argv.contains(&"--force-install".to_string()));
-        assert_eq!(
-            argv.iter().filter(|arg| *arg == "--exclude").count(),
-            1
-        );
+        assert_eq!(argv.iter().filter(|arg| *arg == "--exclude").count(), 1);
         assert!(argv.contains(&"unikey".to_string()));
         assert_eq!(argv.last().map(String::as_str), Some("tailscale"));
         assert!(argv.contains(&"--stop-after".to_string()));
@@ -1549,15 +1885,59 @@ mod tests {
     }
 
     #[test]
-    fn herdr_args_ask_for_the_picker_only_when_a_peer_was_named() {
+    fn herdr_args_ask_for_the_picker_only_when_asked() {
         let mut options = opts();
         assert_eq!(herdr_args(&options), vec!["herdr", "setup-ssh"]);
-        options.herdr_peer = Some("acer".into());
+        options.peer = Some("acer".into());
         options.herdr_user = Some("keios".into());
+        options.herdr_peer = true;
         assert_eq!(
             herdr_args(&options),
-            vec!["herdr", "setup-ssh", "--peer", "acer", "--user", "keios", "--force"]
+            vec![
+                "herdr",
+                "setup-ssh",
+                "--peer",
+                "acer",
+                "--user",
+                "keios",
+                "--force"
+            ]
         );
+        // `--herdr-peer` alone opens the picker without naming a machine.
+        options.peer = None;
+        assert_eq!(
+            herdr_args(&options),
+            vec!["herdr", "setup-ssh", "--user", "keios", "--force"]
+        );
+    }
+
+    #[test]
+    fn storage_argv_carries_the_storage_options() {
+        let mut options = opts();
+        assert_eq!(storage_argv(&options), vec!["storage", "init"]);
+        options.storage_root = Some("G:\\skoopub".into());
+        options.allow_game_drives = true;
+        options.min_free_gb = Some(50);
+        options.migrate = true;
+        options.diagnose_storage = true;
+        assert_eq!(
+            storage_argv(&options),
+            vec![
+                "storage",
+                "init",
+                "--root",
+                "G:\\skoopub",
+                "--allow-game-drives",
+                "--min-free-gb",
+                "50",
+                "--migrate",
+                "--diagnose",
+            ]
+        );
+        // `--migrate` wins over `--partial-migrate`, as in Initialize-SkoopStorage.
+        options.migrate = false;
+        options.partial_migrate = true;
+        assert!(storage_argv(&options).contains(&"--partial-migrate".to_string()));
     }
 
     #[test]
@@ -1591,6 +1971,44 @@ mod tests {
     }
 
     #[test]
+    fn option_gates_remove_exactly_their_step() {
+        let mut options = opts();
+        options.skip_gh_login = true;
+        options.skip_herdr_connect = true;
+        options.no_autohide = true;
+        options.skip_wallpapers = true;
+        options.no_wallpaper = true;
+        options.force_unikey = true;
+        options.select_storage = true;
+        let steps = build_steps(&options, &State::default(), &phases());
+        let all = ids(&steps);
+        for absent in ["gh", "herdr-remote", "taskbar-autohide", "wallpaper"] {
+            assert!(
+                !all.contains(&absent.to_string()),
+                "`{absent}` should be skipped"
+            );
+        }
+        // `--skip-herdr-connect` keeps the Rio/Herdr launch; `--no-herdr` stops it.
+        assert!(all.contains(&"herdr-in-rio".to_string()));
+        assert!(all.contains(&"storage-select".to_string()));
+        assert!(position(&steps, "storage-select") < position(&steps, "storage"));
+        assert!(matches!(
+            steps.iter().find(|step| step.id == "unikey").map(|step| &step.action),
+            Some(Action::Command { argv }) if argv == &["unikey", "--force"]
+        ));
+        assert!(matches!(
+            steps.iter().find(|step| step.id == "yasb").map(|step| &step.action),
+            Some(Action::Command { argv }) if argv.last().map(String::as_str) == Some("--no-wallpapers")
+        ));
+
+        let mut options = opts();
+        options.no_herdr = true;
+        let steps = build_steps(&options, &State::default(), &phases());
+        assert!(!ids(&steps).contains(&"herdr-in-rio".to_string()));
+        assert!(!ids(&steps).contains(&"herdr-remote".to_string()));
+    }
+
+    #[test]
     fn storage_output_is_applied_to_this_process() {
         let lines: Vec<String> = [
             "==> choosing the storage root",
@@ -1604,17 +2022,33 @@ mod tests {
         .collect();
         assert_eq!(storage_mode(&lines).as_deref(), Some("partial"));
         let env = storage_env(&lines);
-        assert_eq!(env.get("SCOOP").map(String::as_str), Some("G:\\skoopub\\scoop"));
-        assert_eq!(env.get("CARGO_HOME").map(String::as_str), Some("G:\\skoopub\\cargo"));
+        assert_eq!(
+            env.get("SCOOP").map(String::as_str),
+            Some("G:\\skoopub\\scoop")
+        );
+        assert_eq!(
+            env.get("CARGO_HOME").map(String::as_str),
+            Some("G:\\skoopub\\cargo")
+        );
         assert_eq!(env.len(), 2);
     }
 
     #[test]
     fn log_lines_keep_the_installer_shape() {
-        assert_eq!(step_line("Turning on Dark Mode"), "==> Turning on Dark Mode");
-        assert_eq!(detail_line("shims: C:\\scoop\\shims"), "    shims: C:\\scoop\\shims");
+        assert_eq!(
+            step_line("Turning on Dark Mode"),
+            "==> Turning on Dark Mode"
+        );
+        assert_eq!(
+            detail_line("shims: C:\\scoop\\shims"),
+            "    shims: C:\\scoop\\shims"
+        );
         let path = log_path(&Options::default()).unwrap();
-        assert!(path.file_name().unwrap().to_string_lossy().starts_with("install-"));
+        assert!(path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("install-"));
         assert_eq!(path.extension().unwrap(), "log");
         assert!(log_path(&Options {
             no_log: true,
