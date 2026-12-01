@@ -69,6 +69,16 @@ pub fn ssh_argv(peer: &str) -> Vec<String> {
     args
 }
 
+/// The upload consumer: `-n` points ssh's stdin at /dev/null, so the remote
+/// `tar -xzf -` would read EOF and extract nothing. The stream passes an
+/// explicit pipe instead, so this argv drops the flag.
+pub fn ssh_stream_argv(peer: &str) -> Vec<String> {
+    ssh_argv(peer)
+        .into_iter()
+        .filter(|arg| arg != "-n")
+        .collect()
+}
+
 pub fn scp_argv() -> Vec<String> {
     SCP_FLAGS.iter().map(|s| s.to_string()).collect()
 }
@@ -120,6 +130,7 @@ pub fn ssh_tar_command(
         }
         Direction::Upload => {
             let local = format!("<staging>/{}", app.dir_name());
+            let ssh = format!("ssh {}", quote_args(ssh_stream_argv(remote_user_host)));
             format!(
                 "tar -czf - -C \"{local}\" {} | {ssh} \"tar -xzf - -C '{dir}'\"",
                 app.dir_name()
@@ -216,8 +227,20 @@ mod tests {
         assert!(got.ends_with(
             "\"tar -xzf - -C '/home/keios/skoop-backups/atuin/2026-11-29-120000/atuin'\""
         ));
-        assert!(got.contains("\"-n\""));
+        // `-n` would detach the stream from the pipe and the remote tar would
+        // read EOF; only the capture-style calls keep it.
+        assert!(!got.contains("\"-n\""));
+        assert!(got.contains("\"-o\" \"BatchMode=yes\""));
         assert!(got.contains("\"keios@acer-ubuntu\""));
+    }
+
+    #[test]
+    fn stream_argv_keeps_every_flag_but_no_stdin_rewrite() {
+        let stream = ssh_stream_argv(PEER);
+        assert!(!stream.contains(&"-n".to_string()));
+        assert_eq!(stream.len(), ssh_argv(PEER).len() - 1);
+        assert_eq!(stream.last(), Some(&PEER.to_string()));
+        assert!(stream.contains(&"ServerAliveInterval=15".to_string()));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use skoopub_core::{find_program, path_dirs};
 
 use super::stage::dir_size;
 use super::Log;
-use crate::remote::{scp_argv, ssh_argv, upload_dir};
+use crate::remote::{scp_argv, ssh_argv, ssh_stream_argv, upload_dir};
 
 /// `ssh` and `scp` are the only transport; Windows ships both as an optional
 /// feature, so this is checked once before the first upload.
@@ -159,7 +159,7 @@ fn stream(tar: &Path, local: &Path, peer: &str, dir: &str, log: &Log) -> Result<
         "stream command: tar -czf - -C \"{}\" {} | ssh {} tar -xzf - -C '{dir}'",
         parent.display(),
         leaf,
-        ssh_argv(peer).join(" ")
+        ssh_stream_argv(peer).join(" ")
     ));
 
     let mut producer = Command::new(tar)
@@ -173,7 +173,7 @@ fn stream(tar: &Path, local: &Path, peer: &str, dir: &str, log: &Log) -> Result<
         .spawn()
         .map_err(|err| format!("tar could not start: {err}"))?;
     let mut consumer = Command::new("ssh")
-        .args(ssh_argv(peer))
+        .args(ssh_stream_argv(peer))
         .arg(format!("tar -xzf - -C '{dir}'"))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
