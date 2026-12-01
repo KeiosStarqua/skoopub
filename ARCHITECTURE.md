@@ -70,15 +70,15 @@ Contracts that make the engine safe to hand out on a public PC:
 
 `install.ps1` only fetches `skoopub.exe` (through `skoopub.ps1 -EnsureOnly`) and
 maps its options onto `skoopub install`; the ordered steps are
-`crates/skoopub-engine/src/install.rs`. The PowerShell installer that used to
-live in `core/setup/*.ps1` (dot-sourced into one scope, no module) stays in the
-repo as the manual/offline fallback that `core/bootstrap.ps1` still runs.
+`crates/skoopub-engine/src/install.rs`. The old dot-sourced PowerShell flow in
+`core/setup/*.ps1` is deleted; `core/bootstrap.ps1` keeps its own copy and is the
+offline fallback for a clone with no exe.
 
 The run has three entry forms — a bare `.\install.ps1`, a piped install, and
 `-Menu` — that converge on the same flow:
 
 1. Dark mode, execution policy, profile hook, ShareX PrtSc fix, mouse setup.
-2. Storage selection (`core/storage/select.ps1`) with a real write probe, then
+2. Storage selection (`skoopub storage init`) with a real write probe, then
    Scoop in the chosen root.
 3. Phases from `manifests/phases.json`: terminal and Herdr first, then Tailscale
    (sign-in + snapshot restores), then shell, editors and apps.

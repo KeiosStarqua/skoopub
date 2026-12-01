@@ -1,37 +1,35 @@
 # Architecture
 
-`install.ps1` is the entry point: parameters, environment-variable mapping,
-`-Help`, the piped-install cache, the repo lookup and the `-Menu` / Herdr-mode
-branch. Everything else is dot-sourced from `core/setup/` in this order:
+`install.ps1` is a thin entry point: parameters, environment-variable mapping,
+`-Help`, the `-Exe` escape hatch, the piped-install cache and the bootstrapper
+lookup. It prepares `skoopub.exe` through `skoopub.ps1 -EnsureOnly` and forwards
+every option to `skoopub install`. The ordered steps are
+`crates/skoopub-engine/src/install.rs`; the per-app work is the native commands
+in `crates/`.
+
+The only PowerShell left in the repo is what the engine and the app fallbacks
+still call:
 
 | File | Holds |
 |---|---|
-| `console.ps1` | `Write-Step` / `Write-Ok`, Scoop Start Menu shortcuts, backup-user cache |
-| `store.ps1` | storage selection and Scoop migration: prefers `skoopub storage init`, keeps `core/storage/select.ps1` for the no-exe / `-SelectStorage` path |
-| `runtime.ps1` | Scoop executable lookup, PATH refresh, the pwsh re-launch |
-| `menu.ps1` | gum picker and the `-Menu` selector |
-| `herdr.ps1` | Herdr remote pairing, starting Herdr inside Rio |
-| `windows.ps1` | Task Manager policy, activation check, wallpaper |
-| `tailscale.ps1` | daemon/tray start and the sign-in hint |
-| `apps.ps1` | pre-restore app installs, Firefox policy and default browser |
-| `shell.ps1` | profile hook, execution policy, profile load test |
-| `repos.ps1` | UniKey detection, Scoop shims, `~/repos` clones |
-| `flow.ps1` | the ordered install steps of the legacy PowerShell flow (`core/bootstrap.ps1`); `skoopub install` is the live one |
+| `core/setup/console.ps1` | `Write-Step` / `Write-Ok`, Scoop Start Menu shortcuts, backup-user cache |
+| `core/setup/apps.ps1` | pre-restore app installs, Firefox policy and default browser |
+| `core/scoop-phases.ps1` | phase validation, bucket/app imports, winget ids, the install time table (`core/bootstrap.ps1`) |
+| `core/bootstrap.ps1` | the offline fallback flow, for a machine with no exe |
+| `core/restore-backup.ps1` | the snapshot restore children (`skoopub backup restore --script`) |
+| `core/install-shutdown-hook.ps1`, `core/shutdown-cleanup-guard.ps1` | the scheduled cleanup task |
+| `apps/<app>/*.ps1` | per-app no-exe fallbacks and CLI wrappers |
 
-Dot-sourcing keeps everything in the installer's own scope: the steps and the
-helpers read `$repoRoot`, `$scoop`, `$script:RepoCloneJobs`, the switches and the
-phase callbacks directly, and a helper that sets `$script:` state is visible to
-the flow without exports. A `.psm1` module would isolate that scope and need every
-installer variable handed over explicitly, which this repo cannot verify (there is
-no test runner) and which a piped `irm ... | iex` run would have to bootstrap
-before the first phase. Same reason there is no JSON manifest for the configure
-steps: several of them need app-specific arguments (`-NoStart`, `-Restart`) and
-their order follows the restore.
+`core/setup/` is no longer the installer. It keeps only the two helpers
+`apps/firefox/reinstall.ps1` dot-sources; the storage picker, PATH refresh, pwsh
+re-launch, `-Menu`, Herdr launch, wallpaper, profile hook and repo clones are all
+native now (`crates/skoopub-storage`, `skoopub-shell`, `skoopub-theme`,
+`skoopub-repos`, `skoopub-engine/src/inline.rs`).
 
 Rules that keep it simple:
 
 - A helper is idempotent and only touches its own subject.
-- App-specific work stays in `apps/<app>/` and is called from `flow.ps1`; the live installer calls the app's native `skoopub <command>` instead (`crates/`).
+- App-specific work stays in `apps/<app>/`; the live installer calls the app's native `skoopub <command>` instead (`crates/`).
 - `docs/CLI_REFERENCE.md` documents the options; `INSTALL_ORDER.md` the order.
 - Re-runs must work: installed Scoop apps are skipped and every step checks
   before it writes.
@@ -43,7 +41,7 @@ binary, the feature crates are internal libraries over `core` and `windows`,
 and `clap` (top-level help and dispatch) is the only external dependency.
 Crate contracts live in `crates/AGENTS.md`,
 the layer map in the root `ARCHITECTURE.md`. `skoopub.ps1` downloads the `v*`
-release, verifies its SHA-256 and runs it. `install.ps1` runs the native command
-for every step that has one and falls back to that step's PowerShell script when
-no exe resolves, so the binary stays optional. `docs/ROADMAP.md` owns the order
-and the acceptance criteria.
+release, verifies its SHA-256 and runs it. `install.ps1` is only the fetcher and
+the option mapping; the engine runs every step, so the binary is required and
+`core/bootstrap.ps1` from a clone is the offline fallback. `docs/ROADMAP.md` owns
+the order and the acceptance criteria.

@@ -6,14 +6,15 @@ only a fallback.
 
 ## Ground rules
 
-- `install.ps1` must keep running with no Rust toolchain and no `skoopub.exe`.
-  Every step tries `Get-SkoopubExe` first and falls back to the old script.
+- `install.ps1` needs `skoopub.exe`; when it is missing,
+  `skoopub.ps1 -BuildIfMissing` builds the checkout (installing rustup + mingw
+  when cargo is absent). `core/bootstrap.ps1` from a clone is the offline fallback.
 - A PowerShell file is deleted only after its native command ran on a real
-  Windows machine. Until then it is the fallback.
+  Windows machine.
 - Each job: add/extend the crate, a unit test for the pure part, wire the step in
-  `core/setup/flow.ps1`, run `cargo test --workspace --locked` and
-  `.\tests\check-install.ps1`, then update the DOX chain
-  (`AGENTS.md`, `crates/AGENTS.md`, `core/AGENTS.md`, `docs/`).
+  `crates/skoopub-engine/src/install.rs` (or `inline.rs`), run
+  `cargo test --workspace --locked` and `.\tests\check-install.ps1`, then update
+  the DOX chain (`AGENTS.md`, `crates/AGENTS.md`, `core/AGENTS.md`, `docs/`).
 - One release per crate change: bump `[workspace.package] version`, commit, tag
   `v<version>`, `git push --follow-tags`.
 
@@ -28,6 +29,11 @@ only a fallback.
 - `skoopub backup cleanup`: the shutdown snapshot + upload/verify + wipe, and
   `install-shutdown-hook.ps1` / `shutdown-cleanup-guard.ps1` now register and
   delegate to it.
+- `v0.8.24`+: the dead PowerShell is deleted, not kept as a fallback:
+  `core/setup/{flow,runtime,store,menu,herdr,windows,shell,repos}.ps1`,
+  `core/storage/select.ps1` and `apps/drag-scroll/`. Only
+  `core/setup/{console,apps}.ps1` remain, because `apps/firefox/reinstall.ps1`
+  dot-sources them.
 
 ## Ownership / do not touch
 
@@ -60,10 +66,11 @@ an existing Scoop, `--migrate` (fresh install, old tree untouched) /
 `--partial-migrate`, dir creation, `Copy-ScoopCliToRoot` seeding with the CLI
 path rewrite, `scoop config cache_path`, `storage.json` and the 10 user env
 vars. A child cannot change the parent's environment, so it ends with
-`storage-mode=<fresh|partial|reuse>` and `storage-env NAME=value` lines and
-`core/setup/store.ps1` applies them; the PowerShell selector stays the fallback,
-and `-SelectStorage` (the interactive picker) always takes it. Exit 1 means no
-usable volume and keeps Scoop's default paths.
+`storage-mode=<fresh|partial|reuse>` and `storage-env NAME=value` lines that the
+engine applies to its own process; the interactive picker is
+`skoopub install --select-storage` (`inline.rs`). Exit 1 means no usable volume
+and keeps Scoop's default paths. The deleted `core/storage/select.ps1` and
+`core/setup/store.ps1` were the PowerShell version.
 
 ### J3. Registered repo clones in the background — DONE
 
@@ -83,8 +90,8 @@ path as the no-exe fallback. (Requires `skoopub_windows::process_alive`.)
 ssh-to-tar download with the `scp` fallback, the 2 s progress with
 `size-<app>-<stamp>.txt`, `restore-<app>-<stamp>.log` for each child, Firefox
 close/relaunch, Vicinae server/node stop, Atuin WAL/SHM delete, Pear lockfile
-handling, `skoopub firefox repair-profiles` after the profile copy. Then
-`core/setup/flow.ps1` and `core/bootstrap.ps1` run the native command instead of
+handling, `skoopub firefox repair-profiles` after the profile copy. Then the
+engine and `core/bootstrap.ps1` run the native command instead of
 `pwsh -File core/restore-backup.ps1`.
 
 ### J5. Tray — DONE
@@ -121,8 +128,8 @@ just-enough reader for `komorebic state` and `pin.rs` keeps Rio left / Firefox
 right in the Terminal workspace with `komorebic eager-focus` + up to eight
 `move left`, gives the saved foreground window back, records the watcher pid in
 `%TEMP%\skoop-komorebi-pin.pid` for `--stop`, and arms the `Skoop Komorebi Pin`
-Startup shortcut. `flow.ps1` runs `apply` + `pin` + `taskbar-autohide` when the
-exe resolves and keeps `apps/komorebi/configure.ps1` as the no-exe fallback.
+Startup shortcut. The engine runs `apply` + `pin` + `taskbar-autohide`, and
+`apps/komorebi/configure.ps1` stays the no-exe fallback.
 
 ### J8. Firefox reinstall
 
@@ -183,7 +190,7 @@ Open follow-ups from the port, to verify on a real machine:
 - `core/bootstrap.ps1` - `-File`-from-a-clone fallback.
 - `shell/profile.ps1` - it is the shell startup file.
 - Every `apps/*/configure.ps1` as the no-exe fallback until its native command
-  has run on a real machine.
+  has run on a real machine. `apps/drag-scroll/` was never used and is deleted.
 
 ## Release note
 

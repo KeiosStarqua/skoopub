@@ -10,20 +10,13 @@ This file mirrors the engine; when the order changes, change
 `crates/skoopub-engine/src/install.rs` (or the manifest) first and then update
 this page.
 
-`install.ps1` only fetches the exe and forwards its options: the steps below
-are `crates/skoopub-engine/src/install.rs` (the native flow), and the PowerShell
-file that used to hold them (`core/setup/flow.ps1`) is the offline fallback run
-by `core/bootstrap.ps1`.
+`install.ps1` only fetches the exe and forwards its options: the steps below are
+`crates/skoopub-engine/src/install.rs`, and `core/bootstrap.ps1` is the offline
+fallback for a clone with no exe.
 
-Every step that has a native command runs `skoopub <command>` when
-`Get-SkoopubExe` resolves the exe, and keeps the PowerShell script as the
-fallback for a machine with no exe yet. `Ensure-SkoopubExe` runs before the
-phases, so the steps above it (dark mode, shell, mouse) only go native when a
-previous run already left the exe; the rest use it on every run. The steps with
-no native command (Task Manager policy, activation, Scoop itself, YASB, the
-background repo clones) stay PowerShell.
-
-`core/bootstrap.ps1` is the older `-File` bootstrap and does not follow this list.
+Every step is a `skoopub <command>` child. The few steps with no native command
+(Task Manager policy, activation, Scoop itself, the background repo clones) run
+inline from `crates/skoopub-engine/src/inline.rs`.
 
 ## Phase 1 — `core-terminal` (fatal on failure)
 
@@ -121,7 +114,7 @@ reported and the remaining phases still run.
 
 ## Before the phases (every run)
 
-1. Storage selection (`core/storage/select.ps1`), before logging or any download:
+1. Storage selection (`skoopub storage init`), before logging or any download:
    for a fresh Scoop only, rank fixed NTFS volumes with at least `-MinFreeGB`
    (30) free, exclude game labels and non-writable volumes, prefer another disk
    or `userdisk`, then persist the choice to `%LOCALAPPDATA%\skoop\storage.json`

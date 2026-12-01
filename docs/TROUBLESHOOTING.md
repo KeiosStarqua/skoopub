@@ -28,4 +28,4 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\check-install.ps1
 ```
 
-It parses every installer file, checks the `core/setup` wiring and confirms every app in `manifests/scoop.json` sits in exactly one phase.
+It parses every installer file, checks that every `install.ps1` option maps onto a native flag, and confirms every app in `manifests/scoop.json` sits in exactly one phase.

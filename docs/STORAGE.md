@@ -1,6 +1,6 @@
 # Storage selection
 
-A fresh install does not have to land on `C:`. Before logging or downloading anything, `install.ps1` asks `core/storage/select.ps1` for a root.
+A fresh install does not have to land on `C:`. Before logging or downloading anything, `skoopub install` asks `skoopub storage init` for a root (the picker is `--select-storage`).
 
 ## How a disk is chosen
 

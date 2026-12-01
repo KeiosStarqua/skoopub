@@ -8,8 +8,8 @@ There is no build system for the PowerShell side: the files are the product. The
 |---|---|
 | `install.ps1` | Public entry point: parameters, env mapping, `-Help`, piped cache, repo lookup |
 | `crates/skoopub-engine/src/install.rs` | Ordered install steps (`skoopub install`) |
-| `core/setup/*.ps1` | Helpers dot-sourced in one scope (console, store, runtime, menu, herdr, windows, tailscale, apps, shell, repos) |
-| `core/storage/select.ps1` | Storage root selection |
+| `core/setup/*.ps1` | The two helpers `apps/firefox/reinstall.ps1` dot-sources (console, apps) |
+| `core/bootstrap.ps1` | Offline fallback flow for a clone with no exe |
 | `apps/<app>/` | Per-app scripts and repo-managed configs |
 | `manifests/` | `scoop.json` (packages), `phases.json` (order), `repos.json` (checkouts) |
 | `tests/check-install.ps1` | Assert-based self-check |
@@ -23,7 +23,7 @@ Architecture details: [ARCHITECTURE.md](ARCHITECTURE.md). Option reference: [CLI
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\check-install.ps1
 ```
 
-Run it after touching `install.ps1` or `core/setup/`. It checks parsing, dot-source wiring, flow function resolution and phase coverage.
+Run it after touching `install.ps1`. It checks parsing, the option-to-flag mapping, that the entry point still prepares the exe and calls `skoopub install`, and phase coverage.
 
 ## Native engine
 

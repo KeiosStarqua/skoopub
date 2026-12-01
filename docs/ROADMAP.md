@@ -132,7 +132,7 @@ the two never collide.
   and a re-run after a crash can continue at the next phase instead of
   repeating the one-time setup and the phases already imported.
 - **v0.3.0** — storage engine: disk scoring and writable-directory fallback
-  (same rules as `core/storage/select.ps1`).
+  (same rules as the deleted `core/storage/select.ps1`).
 - **v0.4.0** — package provider: Scoop detection/installation/invocation.
 - **v0.5.0** — execution engine: DAG scheduler with resource locks.
 - **v0.6.0** — recovery: persistent state, checkpoints, resume.
@@ -143,9 +143,9 @@ the two never collide.
   `Start-TailscaleDaemon`), and `skoopub backup restore --script
   core/restore-backup.ps1 --app <name> [--user] [--force] [--fail-on]` owns the
   once-per-machine restore: markers, the polite Firefox close/relaunch and the
-  parallel per-app copies. `install.ps1`, `core/setup/flow.ps1` and
-  `core/bootstrap.ps1` call those commands; a missing exe now means the restores
-  are skipped instead of falling back to PowerShell.
+  parallel per-app copies. `install.ps1` and `core/bootstrap.ps1` call those
+  commands; a missing exe now means the restores are skipped instead of falling
+  back to PowerShell.
 - **v0.8.15** - the installer runs the native config commands: `theme
   dark|wallpaper`, `shell policy|hook`, `mouse-setup install|dpi`, `vicinae
   configure|autostart`, `rio`, `unikey`, `firefox policy`, `default browser`,
