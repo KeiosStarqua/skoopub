@@ -1,6 +1,5 @@
-//! The guard half of `core/cleanup-before-shutdown.ps1` +
-//! `core/shutdown-cleanup-guard.ps1`: the last-cleanup stamp the scheduled task
-//! checks, and the history line the cleanup appends.
+//! The last-cleanup stamp the scheduled task checks, and the history line the
+//! cleanup appends.
 
 use std::fs;
 use std::io::Write;

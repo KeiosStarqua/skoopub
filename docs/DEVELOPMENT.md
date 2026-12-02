@@ -8,8 +8,6 @@ There is no build system for the PowerShell side: the files are the product. The
 |---|---|
 | `install.ps1` | Public entry point: parameters, env mapping, `-Help`, piped cache, repo lookup |
 | `crates/skoopub-engine/src/install.rs` | Ordered install steps (`skoopub install`) |
-| `core/*.ps1` | Offline fallbacks the bootstrap still needs (Scoop phases, restore, shutdown hook, dark mode, repo scan) |
-| `core/bootstrap.ps1` | Offline fallback flow for a clone with no exe |
 | `apps/<app>/` | Repo-managed configs and templates, deployed by `skoopub <app>` |
 | `manifests/` | `scoop.json` (packages), `phases.json` (order), `repos.json` (checkouts) |
 | `tests/check-install.ps1` | Assert-based self-check |

@@ -84,8 +84,8 @@ Details and scenarios: [Quick start](docs/QUICKSTART.md).
 | List snapshots | `.\skoopub.ps1 backup restore --list` |
 | Restore one app | `.\skoopub.ps1 backup restore --app firefox` |
 | Repeat the automatic Firefox restore | `.\install.ps1 -ForceFirefoxRestore` |
-| Back up without wiping local sign-ins | `skoopub backup cleanup --backup-only` (fallback `.\core\cleanup-before-shutdown.ps1 -BackupOnly`) |
-| Preview the shutdown cleanup | `skoopub backup cleanup --dry-run` (fallback `.\core\cleanup-before-shutdown.ps1 -DryRun`) |
+| Back up without wiping local sign-ins | `skoopub backup cleanup --backup-only` |
+| Preview the shutdown cleanup | `skoopub backup cleanup --dry-run` |
 
 Details: [Backup and restore](docs/BACKUP_RESTORE.md).
 

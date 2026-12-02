@@ -1,6 +1,6 @@
 //! `skoopub scoop plan`: validate `manifests/scoop.json` against
 //! `manifests/phases.json` and print the ordered install plan, without running
-//! anything. The port of `Get-SkoopPhasePlan` in `core/scoop-phases.ps1`.
+//! anything.
 //!
 //! The parsing and validation are pure and tested; only the two file reads are
 //! I/O. `phases.rs` runs the same validated plan (import/timing/winget).

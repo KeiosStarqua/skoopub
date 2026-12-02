@@ -1,5 +1,5 @@
-//! `skoopub theme dark|wallpaper`: the shared dark-mode and desktop-wallpaper
-//! steps from `core/set-dark-mode.ps1` and `core/setup/windows.ps1`.
+//! `skoopub theme dark|wallpaper`: the OS dark-mode and desktop-wallpaper
+//! steps.
 //!
 //! The state transitions, policy operations and image choice are pure and
 //! tested here. Registry, WM_SETTINGCHANGE and SystemParametersInfo calls are

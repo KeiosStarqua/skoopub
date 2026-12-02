@@ -36,7 +36,7 @@ the two never collide.
 | P3 | task engine | dependency resolution, parallel execution |
 | P3 | state manager | checkpoints, retry, resume |
 | P4 | app configuration | port `apps/*/configure.ps1` | done (scripts deleted) |
-| P4 | backup/restore | port `core/cleanup-before-shutdown.ps1` / `restore-backup.ps1` | cleanup and restore done |
+| P4 | backup/restore | port `cleanup-before-shutdown.ps1` / `restore-backup.ps1` | cleanup and restore done; scripts deleted |
 | done | `firefox status\|backup\|restore\|repair` | real 1 MB session: 31 tabs and 2 tab groups listed, backup round-trips, `repair` repoints a stale class and is idempotent |
 
 ## Release history
@@ -142,9 +142,7 @@ the two never collide.
   the service, sets it to Automatic and registers the tray in HKCU Run (the old
   `Start-TailscaleDaemon`), and `skoopub backup restore --app <name> [--user] [--force] [--fail-on]` owns the
   once-per-machine restore: markers, the polite Firefox close/relaunch and the
-  one-package download with its per-app merge. `install.ps1` and `core/bootstrap.ps1` call those
-  commands; a missing exe now means the restores are skipped instead of falling
-  back to PowerShell.
+  one-package download with its per-app merge. `install.ps1` calls those commands; a missing exe means the restores are skipped.
 - **v0.8.15** - the installer runs the native config commands: `theme
   dark|wallpaper`, `shell policy|hook`, `mouse-setup install|dpi`, `vicinae
   configure|autostart`, `rio`, `unikey`, `firefox policy`, `default browser`,
@@ -181,8 +179,7 @@ the two never collide.
   (Task Manager policy, activation, menu and storage picker, Scoop bootstrap,
   shim PATH, Rio/Herdr launch, AutoRun, OpenCode plugin) are inline. The phase
   runner is `skoopub scoop phases` with the manifests embedded, so an install
-  needs no checkout. The `apps/*/configure.ps1` fallbacks are deleted in v0.8.34;
-  `core/bootstrap.ps1` calls the native commands for the same steps.
+  needs no checkout. The `apps/*/configure.ps1` fallbacks are deleted in v0.8.34.
 - **v1.0.0** - native skoopub with parity; the Windows PowerShell installer can
   then be retired.
 

@@ -28,8 +28,7 @@ flowchart LR
 
 | Path | Owns |
 |---|---|
-| `install.ps1`, `bootstrap.ps1`, `core/bootstrap.ps1` | public entry points: parameters, env mapping, `-Help`, piped-install cache, repo lookup |
-| `core/*.ps1` | the offline fallbacks the bootstrap still needs: phases, dark mode, backup/restore, repo registration |
+| `install.ps1`, `skoopub.ps1` | public entry points: parameters, env mapping, `-Help`, piped-install cache, repo lookup |
 | `apps/<app>/` | repo-managed configs and templates, deployed by `skoopub <app>` |
 | `manifests/` | `scoop.json` (versions, source of truth), `phases.json` (order), `repos.json` (checkouts) |
 | `shell/profile.ps1` | the PowerShell profile fragment both editions dot-source |
@@ -69,8 +68,7 @@ Contracts that make the engine safe to hand out on a public PC:
 maps its options onto `skoopub install`; the ordered steps are
 `crates/skoopub-engine/src/install.rs`. The old dot-sourced PowerShell flow in
 `core/setup/*.ps1` is deleted, and the per-app `apps/*/configure.ps1` fallbacks
-with it; `core/bootstrap.ps1` keeps its own copy, calls the native commands for
-the app steps, and is the offline fallback for a clone with no exe.
+with it.
 
 The run has three entry forms — a bare `.\install.ps1`, a piped install, and
 `-Menu` — that converge on the same flow:

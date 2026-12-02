@@ -35,7 +35,7 @@ Never commit secrets. Repository-managed files (`.env`, tokens, keys) stay untra
 
 ## Shared and public PCs
 
-- `core/cleanup-before-shutdown.ps1` removes local sign-ins only after a verified upload. A crash, power loss or hard reset skips it: nothing is guaranteed after an unexpected shutdown.
+- `skoopub backup cleanup` removes local sign-ins only after a verified upload. A crash, power loss or hard reset skips it: nothing is guaranteed after an unexpected shutdown.
 - The SSH private key is deleted on a clean shutdown. If the machine may be lost without a clean shutdown, do not restore the key there; use `-SkipSshRestore`.
 - Pear Desktop cookies restore only for the same Windows user; on another machine expect a Google sign-in.
 - The Tailscale tag `tag:public-client` is advertised on the node. Your tailnet ACL must allow you to own that tag and should restrict which hosts a tagged device can reach.

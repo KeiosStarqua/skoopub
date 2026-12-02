@@ -1,6 +1,5 @@
 //! `skoopub backup shutdown-hook`: register (or remove) the per-user scheduled
-//! task that runs `skoopub backup cleanup` on shutdown/logoff. Ported from
-//! `core/install-shutdown-hook.ps1`, which stays as the fallback.
+//! task that runs `skoopub backup cleanup` on shutdown/logoff.
 
 use std::env;
 use std::fs;

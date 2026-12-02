@@ -1382,6 +1382,18 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
     };
     opts.repo = Some(repo.clone());
 
+    // A public PC often ships its own UniKey; installing the Scoop copy too
+    // would leave two IMEs fighting over the same hotkeys.
+    if !opts.force_unikey
+        && !opts.exclude.iter().any(|app| app == "unikey")
+        && skoopub_unikey::existing_install().is_some()
+    {
+        sink.lock()
+            .unwrap()
+            .detail("An existing UniKey install was found - not installing the Scoop copy");
+        opts.exclude.push("unikey".to_string());
+    }
+
     let phases_path = repo.join("manifests").join("phases.json");
     let phases_text = fs::read_to_string(&phases_path).unwrap_or_default();
     let phases = phase_names(&phases_text);

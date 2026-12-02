@@ -9,8 +9,8 @@ time measured on the reference machine.
   takes on disk after extraction. Download size is smaller; Scoop deletes the
   archive after a successful install unless caching is on.
 - **Install time** — the per-package line from the `package times:` table that
-  `core/scoop-phases.ps1` writes to `%LOCALAPPDATA%\skoop\install-*.log`.
-- Phases 3–5 import up to four packages at a time (PowerShell 7), so those times
+  `skoopub scoop phases` writes to `%LOCALAPPDATA%\skoop\install-*.log`.
+- Phases 3–5 install up to four packages at a time, so those times
   **overlap** and the columns do not add up to a wall clock. Phase 1's `git` time
   includes the cold bucket import, which is why it looks slow.
 - `—` means not measured: the package was already installed during the logged run,

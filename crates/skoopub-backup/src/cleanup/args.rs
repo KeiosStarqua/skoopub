@@ -1,7 +1,6 @@
-//! Flag parsing for `skoopub backup cleanup`. The PowerShell parameter block of
-//! `core/cleanup-before-shutdown.ps1` is the spec, so every switch keeps its
+//! Flag parsing for `skoopub backup cleanup`: every switch keeps its documented
 //! meaning under a kebab-case name; the scheduled task passes `--user` and
-//! `--max-age-minutes`, which is what the guard used to forward.
+//! `--max-age-minutes`.
 
 use std::path::PathBuf;
 

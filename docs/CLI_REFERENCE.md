@@ -81,8 +81,7 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Sets marimo's permanent display theme to dark by merging `[display]
   theme = "dark"` into ~/.marimo.toml via skoopub marimo; existing
   settings are preserved and changed originals are backed up.
-- Turns on Dark Mode for apps and the system first (core/set-dark-mode.ps1,
-  before Scoop or anything else); re-runs leave an already-dark theme untouched.
+- Turns on Dark Mode for apps and the system first (before Scoop or anything else); re-runs leave an already-dark theme untouched.
 - Checks first, then only applies what is missing via skoopub sharex fix-printscreen
   so ShareX owns the PrtSc key; an already-applied fix is left untouched (no registry
   write, no ShareX restart). A failure is reported but does not abort the bootstrap.
@@ -153,9 +152,8 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Adds an `n` alias for Nushell in PowerShell (profile.ps1) and a cmd.exe
   AutoRun doskey macro via skoopub nushell, preserving existing AutoRun entries.
 - Registers a per-user scheduled task (SkoopCleanupOnShutdown) via
-  `skoopub backup shutdown-hook` (core/install-shutdown-hook.ps1 is the no-exe
-  fallback); the action is `skoopub backup cleanup --user <u>
-  --max-age-minutes 10` (the guard script is the fallback) so the Firefox/Vicinae/Atuin/Pear Desktop/
+  `skoopub backup shutdown-hook`; the action is `skoopub backup cleanup --user <u>
+  --max-age-minutes 10` so the Firefox/Vicinae/Atuin/Pear Desktop/
   OpenCode/LINE backup and local sign-in cleanup (GitHub, Tailscale, Pear Desktop,
   LINE, OpenCode, Firefox) run automatically on shutdown/logoff; -BackupUser /
   SKOOP_BACKUP_USER supplies the SSH user and is cached in

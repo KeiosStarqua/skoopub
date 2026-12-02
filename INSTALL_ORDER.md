@@ -2,17 +2,16 @@
 
 `skoopub install` runs every step **sequentially**; there is no DAG. Package order
 comes from `manifests/phases.json` (phase order, then app order inside a phase)
-and versions from `manifests/scoop.json`. On PowerShell 7, app imports **within
-one phase** may run concurrently (default `-ThrottleLimit 4`); the script waits
-for all of them before the next phase or callback, so phase order is unchanged.
-`-ThrottleLimit 1` and Windows PowerShell 5.1 run app imports sequentially.
+and versions from `manifests/scoop.json`. Apps **within one phase** install
+concurrently (default `--throttle-limit 4`); the engine waits for all of them
+before the next phase or callback, so phase order is unchanged.
+`--throttle-limit 1` installs sequentially.
 This file mirrors the engine; when the order changes, change
 `crates/skoopub-engine/src/install.rs` (or the manifest) first and then update
 this page.
 
 `install.ps1` only fetches the exe and forwards its options: the steps below are
-`crates/skoopub-engine/src/install.rs`, and `core/bootstrap.ps1` is the offline
-fallback for a clone with no exe.
+`crates/skoopub-engine/src/install.rs`.
 
 Every step is a `skoopub <command>` child. The few steps with no native command
 (Task Manager policy, activation, Scoop itself, the background repo clones) run
@@ -124,12 +123,10 @@ reported and the remaining phases still run.
 2. Mode selection: Full by default; `-Menu` opts into the selector, `-HerdrPeer`
    runs only the Herdr connection.
 3. Locate the checkout, or download the repo files to `%LOCALAPPDATA%\skoop`.
-4. Dark Mode (`skoopub theme dark`, else `core/set-dark-mode.ps1`) — no network,
+4. Dark Mode (`skoopub theme dark`) — no network,
    so the rest is already dark.
 5. Execution policy + the repo-managed profile hook (`skoopub shell policy` and
-   `skoopub shell hook`; the offline bootstrap keeps its own
-   `Set-SkoopExecutionPolicy` + `Install-ProfileHook`), then verify the profile
-   loads in a fresh shell.
+   `skoopub shell hook`).
 6. skoopub-mouse install + the Logitech DPI value (`skoopub mouse-setup install`
    and `dpi --value <n>`), early, before the slow downloads.
 7. Clear the Task Manager policy.
@@ -198,9 +195,9 @@ Why these boundaries matter:
 
 - Package order: `manifests/phases.json` (phase and app order). It is the
   machine-readable plan - there is no separate `install-plan.json` or DAG, and
-  `core/scoop-phases.ps1` rejects unassigned, duplicated or unknown apps. A
+  `skoopub scoop plan` rejects unassigned, duplicated or unknown apps. A
   `Winget` list on a phase adds winget installs after that phase's Scoop apps.
 - Step order: the numbered sections of `crates/skoopub-engine/src/install.rs`; keep the
   help text, `README.md`, `AGENTS.md` and this file in sync.
-- Concurrency inside a phase: `-ThrottleLimit` on `install.ps1` /
-  `Invoke-SkoopPhases` (or `SKOOP_THROTTLE`); it never changes the order above.
+- Concurrency inside a phase: `--throttle-limit` on `skoopub scoop phases` (or
+  `SKOOP_THROTTLE`); it never changes the order above.

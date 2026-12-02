@@ -1,5 +1,4 @@
-//! `skoopub scoop phases`: the native port of `Invoke-SkoopPhases` in
-//! `core/scoop-phases.ps1`.
+//! `skoopub scoop phases`: install the validated plan.
 //!
 //! One `scoop bucket add` per bucket the phase needs, then one
 //! `scoop install <bucket>/<app>[@<version>]` per pending app - one child per

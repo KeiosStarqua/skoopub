@@ -2,19 +2,19 @@
 
 Working queue for the port. Add a row when something is found, delete the row
 when the native command is wired into the installer and its PowerShell script is
-only a fallback.
+deleted.
 
 ## Ground rules
 
 - `install.ps1` needs `skoopub.exe`; when it is missing,
   `skoopub.ps1 -BuildIfMissing` builds the checkout (installing rustup + mingw
-  when cargo is absent). `core/bootstrap.ps1` from a clone is the offline fallback.
+  when cargo is absent).
 - A PowerShell file is deleted only after its native command ran on a real
   Windows machine.
 - Each job: add/extend the crate, a unit test for the pure part, wire the step in
   `crates/skoopub-engine/src/install.rs` (or `inline.rs`), run
   `cargo test --workspace --locked` and `.\tests\check-install.ps1`, then update
-  the DOX chain (`AGENTS.md`, `crates/AGENTS.md`, `core/AGENTS.md`, `docs/`).
+  the DOX chain (`AGENTS.md`, `crates/AGENTS.md`, `docs/`).
 - One release per crate change: bump `[workspace.package] version`, commit, tag
   `v<version>`, `git push --follow-tags`.
 
@@ -26,13 +26,11 @@ only a fallback.
   sharex fix-printscreen, git, zed, komorebi apply, nushell launcher, starship,
   marimo, librescoll, herdr setup-ssh, plus `scoop installed` for
   `-SkipInstalled`.
-- `skoopub backup cleanup`: the shutdown snapshot + upload/verify + wipe, and
-  `install-shutdown-hook.ps1` / `shutdown-cleanup-guard.ps1` now delegate to it.
+- `skoopub backup cleanup`: the shutdown snapshot + upload/verify + wipe.
 - `skoopub backup shutdown-hook`: registers/removes the `SkoopCleanupOnShutdown`
   task from one generated Task Scheduler XML (`schtasks /Create /XML`), with the
   System 1074 trigger and a Security 4647 retry that drops the logoff trigger
-  when the log is not readable. `install-shutdown-hook.ps1` is now only the
-  no-exe fallback.
+  when the log is not readable.
 - `v0.8.24`+: the dead PowerShell is deleted, not kept as a fallback:
   `core/setup/{flow,runtime,store,menu,herdr,windows,shell,repos}.ps1`,
   `core/storage/select.ps1` and `apps/drag-scroll/`.
@@ -40,8 +38,8 @@ only a fallback.
   `setup*.ps1`, `fix-*.ps1`, the mouse/tray CLI wrappers, `apps/firefox/reinstall.ps1`,
   `core/setup/{console,apps}.ps1` and the orphan
   `core/collect-environment-notes.ps1`. `apps/nushell/setup.ps1` was replaced by
-  the native AutoRun write in `skoopub-nushell`, and `core/bootstrap.ps1` now
-  calls `skoopub <command>` for the app steps.
+  the native AutoRun write in `skoopub-nushell`, and `skoopub install` now
+  runs `skoopub <command>` for the app steps.
 
 ## Ownership / do not touch
 
@@ -97,7 +95,7 @@ newest package or pinned stamp, one download with 2 s progress, local unpack
 per-app merge (Firefox profiles/ini + `repair-profiles`, Vicinae through
 `vicinae restore`, Atuin with stale WAL/SHM removed, Pear with the lockfile
 dropped, `opencode auth import`, SSH keys, repo list). `core/restore-backup.ps1`
-is deleted and the engine and `core/bootstrap.ps1` call the native command.
+is deleted and the engine calls the native command.
 
 ### J5. Tray — DONE
 
@@ -143,10 +141,10 @@ drop duplicate shortcuts, verify the policy extensions) is native in
 
 ### J9. Register repos and environment notes — DONE
 
-`core/register-repos.ps1` runs `skoopub repos scan` (same merge rules, `.bak`,
-`--dry-run`, `--scan-root`) when an exe resolves and keeps the PowerShell body as
-the offline fallback. The orphan `core/collect-environment-notes.ps1` had no
-caller and is deleted; nothing needs its output.
+`skoopub repos scan` is the only implementation (same merge rules, `.bak`,
+`--dry-run`, `--scan-root`); the PowerShell body is deleted. The orphan
+`core/collect-environment-notes.ps1` had no caller and is deleted; nothing needs
+its output.
 
 ### J10. Install engine — DONE
 
@@ -164,10 +162,9 @@ cache, the Rio/Herdr launch, the cmd AutoRun entry and the OpenCode plugin.
 checkout needed) and `tests/check-install.ps1` now enforces the option→flag
 mapping instead of the old dot-source wiring.
 
-Still PowerShell, and deliberately: `skoopub.ps1`, `core/bootstrap.ps1` (own copy
-of the old flow, the offline fallback), `shell/profile.ps1`, the shutdown-hook and
-restore steps (J4), and the core no-exe fallbacks (`scoop-phases.ps1`,
-`cleanup-before-shutdown.ps1`, `set-dark-mode.ps1`, `register-repos.ps1`).
+Still PowerShell, and deliberately: `install.ps1`, `skoopub.ps1`,
+`shell/profile.ps1` and `tests/check-install.ps1`. Every `core/*.ps1` fallback is
+deleted (v0.8.47), including the shutdown-hook and restore steps (J4).
 
 Open follow-ups from the port, to verify on a real machine:
 
@@ -188,11 +185,10 @@ Open follow-ups from the port, to verify on a real machine:
 
 - `skoopub.ps1` - downloads, verifies and runs the exe. The exe cannot fetch
   itself.
-- `core/bootstrap.ps1` - `-File`-from-a-clone fallback.
+- `install.ps1` - the public entry point; it resolves the exe and maps options.
 - `shell/profile.ps1` - it is the shell startup file.
-- The core no-exe fallbacks (`scoop-phases.ps1`, `cleanup-before-shutdown.ps1`,
-  `set-dark-mode.ps1`, `register-repos.ps1`) until `core/bootstrap.ps1` retires.
-  `apps/drag-scroll/` was never used and is deleted.
+- `tests/check-install.ps1` - the assert-based self-check for the two entry
+  points. `apps/drag-scroll/` was never used and is deleted.
 
 ## Release note
 

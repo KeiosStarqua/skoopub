@@ -1,6 +1,4 @@
-//! `skoopub backup cleanup`: the native shutdown snapshot and sign-in wipe.
-//! `core/cleanup-before-shutdown.ps1` is the spec and stays the fallback for a
-//! machine without `skoopub.exe`; this module is the implementation the
+//! `skoopub backup cleanup`: the shutdown snapshot and sign-in wipe the
 //! scheduled task runs.
 //!
 //! Order is behaviour: stage and upload every snapshot, verify each remote copy,

@@ -369,6 +369,12 @@ fn first_existing(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates.iter().find(|path| path.is_file()).cloned()
 }
 
+/// A UniKey that is already installed, so the installer does not add a second
+/// copy from Scoop (a public PC often ships its own).
+pub fn existing_install() -> Option<PathBuf> {
+    find_unikey()
+}
+
 fn install_from_scoop() -> Result<(), String> {
     let source = find_program("scoop", &path_dirs()).or_else(|| {
         for root in scoop_roots() {

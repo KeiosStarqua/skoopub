@@ -1,6 +1,5 @@
 //! `skoopub repos scan|clone`: register the git checkouts in `~/repos` and
-//! clone the registered ones on a fresh machine (`core/register-repos.ps1` and
-//! `Ensure-RegisteredRepos` in `install.ps1`).
+//! clone the registered ones on a fresh machine.
 //!
 //! The JSON merge, skip rules and clone arguments are pure and tested here;
 //! file I/O and `git` run through the standard library.
@@ -37,7 +36,7 @@ each clone detached, logs to %LOCALAPPDATA%\\skoop\\repo-clone-<name>.log and
 returns at once; --report waits for those jobs and prints the outcome. The
 default manifest is $SKOOP_REPO/manifests/repos.json or ./manifests/repos.json.";
 
-const DEFAULT_COMMENT: &str = "Repos registered by core/register-repos.ps1. install.ps1 clones any missing checkout into ~/repos; entries without a url are skipped by the installer.";
+const DEFAULT_COMMENT: &str = "Repos registered by skoopub repos scan. install.ps1 clones any missing checkout into ~/repos; entries without a url are skipped by the installer.";
 const LOCAL_ONLY_NOTE: &str = "Local-only checkout (no origin); skipped by the installer.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

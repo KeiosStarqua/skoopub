@@ -32,7 +32,7 @@ function Test-Parses([string]$Path) {
 }
 
 $install = Join-Path $root 'install.ps1'
-$helperFiles = @(Get-ChildItem (Join-Path $root 'core\*.ps1'), (Join-Path $root 'shell\*.ps1') -ErrorAction SilentlyContinue | ForEach-Object FullName)
+$helperFiles = @(Get-ChildItem (Join-Path $root 'shell\*.ps1') -ErrorAction SilentlyContinue | ForEach-Object FullName)
 $installText = Get-Content -Raw -LiteralPath $install
 
 Check 'install.ps1 parses' { Test-Parses $install }

@@ -15,7 +15,7 @@
 
     A piped run (`irm ... | iex`) has no checkout: the installer and the
     bootstrapper are cached under %LOCALAPPDATA%\skoop and the newest release is
-    used. `.\bootstrap.ps1` from a clone stays the offline fallback.
+    used.
 
 .PARAMETER RepoRawBase
     Where to fetch install.ps1/skoopub.ps1 from on a piped run; point it at a
@@ -183,7 +183,7 @@ $exe = if ($ExePath) {
 if (-not $exe -or -not (Test-Path -LiteralPath $exe))
 {
     $what = if ($ExePath) { "-Exe '$ExePath' is not a file" } else { 'skoopub.exe could not be prepared' }
-    throw "$what - build it with cargo build --release --locked, run .\bootstrap.ps1 from a clone, or set SKOOPUB_REPO to a fork with a published release"
+    throw "$what - build it with cargo build --release --locked or set SKOOPUB_REPO to a fork with a published release"
 }
 
 # A local build goes stale while the checkout moves on, and an old exe then runs

@@ -1,8 +1,7 @@
-//! Backup/restore logic ported from `core/cleanup-before-shutdown.ps1` and
-//! `core/restore-backup.ps1`: the seven snapshot layouts, their staging and
+//! The backup/restore engine: the seven snapshot layouts, their staging and
 //! restore path plans, newest-stamp selection, marker names and the ssh/tar
 //! transfer command strings. `plan`/`newest` are pure; `cleanup` is the native
-//! shutdown backup + sign-in wipe; `restore` runs the PowerShell snapshot copy
+//! shutdown backup + sign-in wipe; `restore` merges a downloaded package back
 //! per app with the markers and the Firefox close.
 
 mod cleanup;

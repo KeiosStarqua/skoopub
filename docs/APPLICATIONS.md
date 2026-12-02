@@ -21,7 +21,7 @@ The authoritative package list is [`manifests/scoop.json`](../manifests/scoop.js
 | YASB | `skoopub yasb deploy` | Theme downloaded from the community catalog (no theme files committed); wallpaper widget and gallery |
 | Seelen UI | `skoopub desktop default` (or `seelen`) | Bootstrap default full shell; replaces Komorebi + YASB. Installed on first use, Skoop Startup shortcut, back with `skoopub desktop komorebi` |
 | Wallpapers | `skoopub yasb wallpapers`, `install.ps1` | Shallow clone of `D3Ext/aesthetic-wallpapers`; random wallpaper, Fill mode |
-| Dark mode | `core/set-dark-mode.ps1` | Apps + system theme, no-op when already dark |
+| Dark mode | `skoopub theme dark` | Apps + system theme, no-op when already dark |
 | UniKey | `skoopub unikey` | Unicode + VNI, Vietnamese on, no startup dialog; `--export` / `--restore` |
 | ShareX | `skoopub sharex fix-printscreen` | Releases PrtSc from the Snipping Tool; check-first |
 
@@ -43,7 +43,7 @@ The authoritative package list is [`manifests/scoop.json`](../manifests/scoop.js
 |---|---|---|
 | LibreScroll | `skoopub librescoll` | Inertial middle-button scrolling, digest-verified release, Startup shortcut |
 | `skoopub-mouse` | `skoopub mouse-setup install`, `skoopub mouse-setup` | Wheel diagnostics (Raw Input vs `WM_MOUSEWHEEL`), opt-in inversion fix, Logitech HID++ DPI |
-| Backup / restore | `core/cleanup-before-shutdown.ps1`, `skoopub backup restore` | [BACKUP_RESTORE.md](BACKUP_RESTORE.md) |
+| Backup / restore | `skoopub backup cleanup`, `skoopub backup restore` | [BACKUP_RESTORE.md](BACKUP_RESTORE.md) |
 
 ## Re-applying a configuration
 
