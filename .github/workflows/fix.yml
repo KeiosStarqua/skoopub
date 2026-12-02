@@ -25,7 +25,9 @@ jobs:
       (github.event.action == 'opened' && contains(github.event.issue.labels.*.name, 'auto-report') ||
        github.event.action == 'labeled' && github.event.label.name == 'opencode-fix') &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
-    runs-on: ubuntu-latest
+    # The workspace is Windows-only (uiautomation, WinHTTP), so the test suite
+    # the agent runs is the same one CI runs on windows-latest.
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +45,7 @@ jobs:
       # The body goes through a file: a log tail in `env:` or a quoted argument
       # breaks on the first backtick.
       - name: Write the report to a file
+        shell: bash
         env:
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
@@ -53,16 +56,18 @@ jobs:
       # Both the `opencode` and `opencode-go` providers read OPENCODE_API_KEY;
       # ANTHROPIC_API_KEY is here for a run switched to the anthropic provider.
       - name: Ask opencode for the smallest fix
+        shell: bash
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           REPORT: ${{ runner.temp }}/report/issue.md
-          MODEL: ${{ vars.OPENCODE_MODEL || 'opencode/claude-sonnet-5-5' }}
+          MODEL: ${{ vars.OPENCODE_MODEL || 'opencode-go/claude-sonnet-5-5' }}
         run: |
           opencode run --standalone --model "$MODEL" \
             "Read $REPORT. It is a failed 'skoopub install' run reported by the installer: a Windows provisioning tool written in Rust (read AGENTS.md first). Find the root cause in this repository and apply the smallest fix. Keep the project rules: Rust only, never add PowerShell logic, add a unit test for non-trivial logic. Run 'cargo test --workspace --locked'. Do not commit, push, tag, or edit workflows, secrets or release assets. If no safe fix exists, leave the tree unchanged and write why to $RUNNER_TEMP/report/summary.md."
 
       - name: Open a pull request with the change
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE: ${{ github.event.issue.number }}
