@@ -81,6 +81,7 @@ fn run() -> Result<ExitCode, String> {
         "marimo" => skoopub_marimo::run(&rest),
         "mouse-setup" => skoopub_mouse_setup::run(&rest),
         "nushell" => skoopub_nushell::run(&rest),
+        "report" => skoopub_report::run(&rest),
         "repos" => skoopub_repos::run(&rest),
         "restrictions" => skoopub_restrictions::run(&rest),
         "rio" => skoopub_rio::run(&rest),

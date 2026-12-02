@@ -208,6 +208,8 @@ Full layout and rules: [Keybindings and workspaces](docs/KEYBINDINGS.md).
 
 ## Security and data lifecycle
 
+When a step fails, `skoopub install` files a GitHub issue with the version, the Windows build, the failed steps and a redacted excerpt of the install log (the home directory becomes `%USERPROFILE%`; tokens and passwords are cut). A public machine therefore needs no GitHub login; `--no-report` opts out. A maintainer labels the issue `opencode-fix` (or leaves the installer's `auto-report` label) and the `Fix a reported install failure` workflow asks an agent for a minimal fix and opens a pull request for review.
+
 The shutdown hook uploads Firefox, Vicinae, Atuin, Pear Desktop, OpenCode, SSH and the repo list,
 verifies each upload, then clears local sign-ins and runs `tailscale logout`. A crash or hard reset
 skips it, so it is not a guarantee. Credential handling, DPAPI limits and the shared-PC guidance live

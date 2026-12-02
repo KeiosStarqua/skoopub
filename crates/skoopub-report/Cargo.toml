@@ -1,0 +1,10 @@
+[package]
+name = "skoopub-report"
+version.workspace = true
+edition.workspace = true
+description = "File a failed install as a GitHub issue for the automatic fix workflow"
+publish = false
+
+[dependencies]
+skoopub-core = { workspace = true }
+skoopub-windows = { workspace = true }

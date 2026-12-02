@@ -75,6 +75,8 @@ Options:
   --repo <dir>             the checkout to read manifests/ and core/ from
   --log-path <file>        log here instead of %LOCALAPPDATA%\\skoop\\install-<stamp>.log
   --no-log                 write no log file at all
+  --report                 file a GitHub issue even without a report token
+  --no-report              never file an issue for a failed step
   --help                   this text
 
 Every step runs one `skoopub <command>` child and is recorded in the log as
@@ -91,6 +93,15 @@ pub(crate) enum Mode {
     Configure,
     Herdr,
     Quit,
+}
+
+/// Whether a failed run files a GitHub issue. `Auto` when a report token is
+/// available, `Always` for `--report`, `Never` for `--no-report`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReportMode {
+    Auto,
+    Always,
+    Never,
 }
 
 #[derive(Clone, Debug)]
@@ -137,6 +148,7 @@ pub(crate) struct Options {
     pub repo: Option<PathBuf>,
     pub log_path: Option<PathBuf>,
     pub no_log: bool,
+    pub report: ReportMode,
     /// Set from `storage init`'s `storage-mode=fresh|partial` line: a fresh root
     /// must not count apps from the old disk (`-RootOnly` in the installer).
     pub root_only: bool,
@@ -187,6 +199,7 @@ impl Default for Options {
             repo: None,
             log_path: None,
             no_log: false,
+            report: ReportMode::Auto,
             root_only: false,
         }
     }
@@ -293,6 +306,8 @@ impl Options {
                     continue;
                 }
                 "--no-log" => opts.no_log = true,
+                "--report" => opts.report = ReportMode::Always,
+                "--no-report" => opts.report = ReportMode::Never,
                 other => {
                     return Err(format!(
                         "unknown argument `{other}` for `skoopub install` (try `skoopub install --help`)"
@@ -1491,6 +1506,7 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
 
     summary(&sink, &ctx.opts, aborted.as_deref(), &failures);
     if aborted.is_some() || !failures.is_empty() {
+        report_failure(&sink, &ctx.opts, aborted.as_deref(), &failures);
         return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)
@@ -1501,6 +1517,39 @@ fn log_target_text(opts: &Options) -> String {
         Some(path) => path.display().to_string(),
         None => "(no log file)".to_string(),
     }
+}
+
+/// File the failed steps as a GitHub issue, so a machine with no checkout can
+/// be diagnosed from the issue instead of a screenshot. Never fatal: the install
+/// still exits 1 with its own summary.
+fn report_failure(
+    sink: &Arc<Mutex<Sink>>,
+    opts: &Options,
+    aborted: Option<&str>,
+    failures: &[String],
+) {
+    let wanted = match opts.report {
+        ReportMode::Never => false,
+        ReportMode::Always => true,
+        ReportMode::Auto => skoopub_report::token_available(),
+    };
+    if !wanted {
+        return;
+    }
+    let steps: Vec<String> = match aborted {
+        Some(title) => vec![title.to_string()],
+        None => failures.to_vec(),
+    };
+    let mode = if opts.essentials_only {
+        "essentials"
+    } else {
+        "full"
+    };
+    let message = match skoopub_report::failure(&steps, log_path(opts).as_deref(), mode) {
+        Ok(url) => format!("Filed a GitHub issue: {url}"),
+        Err(err) => format!("Could not file a GitHub issue: {err}"),
+    };
+    sink.lock().unwrap().detail(&message);
 }
 
 fn summary(sink: &Arc<Mutex<Sink>>, opts: &Options, aborted: Option<&str>, failures: &[String]) {
@@ -1788,6 +1837,16 @@ mod tests {
         assert!(defaults.skip_installed && !defaults.root_only);
         assert_eq!(defaults.mouse_dpi, 1200);
         assert!(!defaults.migrate && !defaults.partial_migrate && !defaults.diagnose_storage);
+        // A failed run reports itself once a report token exists; both flags win.
+        assert_eq!(defaults.report, ReportMode::Auto);
+        assert_eq!(
+            Options::parse(&["--report".into()]).unwrap().unwrap().report,
+            ReportMode::Always
+        );
+        assert_eq!(
+            Options::parse(&["--no-report".into()]).unwrap().unwrap().report,
+            ReportMode::Never
+        );
     }
 
     #[test]

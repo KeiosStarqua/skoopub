@@ -563,12 +563,44 @@ fn split_https(url: &str) -> Option<(&str, &str)> {
 /// dependencies, so there is no HTTP crate to call instead.
 #[cfg(windows)]
 pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
+    let (status, body) = send(url, "GET", &[], &[])?;
+    if status != 200 {
+        return Err(format!("{url}: HTTP {status}"));
+    }
+    Ok(body)
+}
+
+/// POST `body` to an `https://` URL with `headers` (`Name: value`), returning
+/// the status code and the response body. WinHTTP is the platform client, as in
+/// `http_get`; a non-2xx answer is returned, not treated as a transport error.
+#[cfg(windows)]
+pub fn http_post(
+    url: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<(u16, Vec<u8>), String> {
+    send(url, "POST", headers, body)
+}
+
+#[cfg(windows)]
+fn send(
+    url: &str,
+    method: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<(u16, Vec<u8>), String> {
     let (host, path) =
         split_https(url).ok_or_else(|| format!("only https:// URLs are fetched: {url}"))?;
     let agent = wide("skoopub");
     let host_w = wide(host);
-    let verb = wide("GET");
+    let verb = wide(method);
     let path_w = wide(path);
+    let headers_text = headers
+        .iter()
+        .map(|(name, value)| format!("{name}: {value}"))
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    let headers_w = wide(&headers_text);
 
     unsafe {
         let session = Owned(WinHttpOpen(
@@ -599,24 +631,41 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
         if request.0.is_null() {
             return Err(format!("cannot request {url}"));
         }
+        let headers_ptr = if headers.is_empty() {
+            std::ptr::null()
+        } else {
+            headers_w.as_ptr()
+        };
+        let headers_len = if headers.is_empty() {
+            0
+        } else {
+            (headers_w.len() - 1) as u32
+        };
         let sent = WinHttpSendRequest(
             request.0,
-            std::ptr::null(),
-            0,
-            std::ptr::null_mut(),
-            0,
-            0,
+            headers_ptr,
+            headers_len,
+            body.as_ptr() as *mut c_void,
+            body.len() as u32,
+            body.len() as u32,
             0,
         ) != 0
             && WinHttpReceiveResponse(request.0, std::ptr::null_mut()) != 0;
         if !sent {
             return Err(format!("{url}: request failed"));
         }
+        read_response(request.0, url)
+    }
+}
 
+/// The status code and body of a request that has already been answered.
+#[cfg(windows)]
+fn read_response(request: Handle, url: &str) -> Result<(u16, Vec<u8>), String> {
+    unsafe {
         let mut status = 0u32;
         let mut len = std::mem::size_of::<u32>() as u32;
         let queried = WinHttpQueryHeaders(
-            request.0,
+            request,
             WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
             std::ptr::null(),
             &mut status as *mut u32 as *mut c_void,
@@ -626,16 +675,13 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
         if !queried {
             return Err(format!("{url}: no HTTP status"));
         }
-        if status != 200 {
-            return Err(format!("{url}: HTTP {status}"));
-        }
 
         let mut body = Vec::new();
         let mut chunk = [0u8; 8192];
         loop {
             let mut read = 0u32;
             if WinHttpReadData(
-                request.0,
+                request,
                 chunk.as_mut_ptr() as *mut c_void,
                 chunk.len() as u32,
                 &mut read,
@@ -644,7 +690,7 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
                 return Err(format!("{url}: read failed"));
             }
             if read == 0 {
-                return Ok(body);
+                return Ok((status as u16, body));
             }
             body.extend_from_slice(&chunk[..read as usize]);
             if body.len() > HTTP_BODY_LIMIT {
@@ -657,6 +703,15 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
 #[cfg(not(windows))]
 pub fn http_get(_url: &str) -> Result<Vec<u8>, String> {
     Err("http_get is only available on Windows".to_string())
+}
+
+#[cfg(not(windows))]
+pub fn http_post(
+    _url: &str,
+    _headers: &[(&str, &str)],
+    _body: &[u8],
+) -> Result<(u16, Vec<u8>), String> {
+    Err("http_post is only available on Windows".to_string())
 }
 
 #[cfg(windows)]

@@ -7,7 +7,7 @@ members = ["crates/*"]
 exclude = ["apps/mouse"]
 
 [workspace.package]
-version = "0.8.48"
+version = "0.8.49"
 edition = "2021"
 
 [workspace.dependencies]
@@ -37,6 +37,7 @@ skoopub-zed = { path = "crates/skoopub-zed" }
 skoopub-git = { path = "crates/skoopub-git" }
 skoopub-marimo = { path = "crates/skoopub-marimo" }
 skoopub-nushell = { path = "crates/skoopub-nushell" }
+skoopub-report = { path = "crates/skoopub-report" }
 skoopub-repos = { path = "crates/skoopub-repos" }
 skoopub-restrictions = { path = "crates/skoopub-restrictions" }
 skoopub-rio = { path = "crates/skoopub-rio" }

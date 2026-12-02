@@ -52,6 +52,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "install and drive skoopub-mouse wheel diagnostics",
     ),
     ("nushell", "give cmd.exe an `n` alias for Nushell"),
+    ("report", "file a failed install as a GitHub issue"),
     ("repos", "scan and clone the registered ~/repos checkouts"),
     (
         "restrictions",

@@ -29,6 +29,11 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Build
+        # The report token is baked into the exe, so a machine with no secrets
+        # can still file an issue when a step fails. Without the secret there is
+        # no token: a report is printed instead of being sent.
+        env:
+          SKOOP_REPORT_TOKEN: ${{ secrets.SKOOP_REPORT_TOKEN }}
         run: cargo build --release --locked
 
       - name: Package the executable and its checksum
