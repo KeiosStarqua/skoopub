@@ -153,7 +153,8 @@ One-shot Windows bootstrap: install Scoop, restore packages, wire up the shell c
 - Adds an `n` alias for Nushell in PowerShell (profile.ps1) and a cmd.exe
   AutoRun doskey macro via skoopub nushell, preserving existing AutoRun entries.
 - Registers a per-user scheduled task (SkoopCleanupOnShutdown) via
-  core/install-shutdown-hook.ps1; the action is `skoopub backup cleanup --user <u>
+  `skoopub backup shutdown-hook` (core/install-shutdown-hook.ps1 is the no-exe
+  fallback); the action is `skoopub backup cleanup --user <u>
   --max-age-minutes 10` (the guard script is the fallback) so the Firefox/Vicinae/Atuin/Pear Desktop/
   OpenCode/LINE backup and local sign-in cleanup (GitHub, Tailscale, Pear Desktop,
   LINE, OpenCode, Firefox) run automatically on shutdown/logoff; -BackupUser /

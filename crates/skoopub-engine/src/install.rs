@@ -1031,11 +1031,18 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
     ));
 
     // --- 21 / 21b / 22. Shutdown hook, tray, LibreScroll ------------------
-    steps.push(inline(
-        "shutdown-hook",
-        "Registering the shutdown cleanup hook",
-        Inline::ShutdownHook,
-    ));
+    if !opts.skip_shutdown_hook {
+        let mut argv = vec!["backup".to_string(), "shutdown-hook".to_string()];
+        if let Some(user) = &opts.backup_user {
+            argv.push("--user".to_string());
+            argv.push(user.clone());
+        }
+        steps.push(cmd_v(
+            "shutdown-hook",
+            "Registering the shutdown cleanup hook",
+            argv,
+        ));
+    }
     steps.push(cmd(
         "tray",
         "Installing the backup and cleanup tray icon",
@@ -2129,7 +2136,6 @@ mod tests {
             "opencode-plugin",
             "moshi",
             "wrangler",
-            "shutdown-hook",
             "sharex-tray",
         ] {
             assert!(inline_ids.contains(&id), "`{id}` is not an inline step");
@@ -2188,6 +2194,22 @@ mod tests {
         let steps = build_steps(&options, &State::default(), &phases());
         assert!(!ids(&steps).contains(&"herdr-in-rio".to_string()));
         assert!(!ids(&steps).contains(&"herdr-remote".to_string()));
+    }
+
+    #[test]
+    fn the_shutdown_hook_runs_the_native_command() {
+        let mut options = opts();
+        options.backup_user = Some("keios".into());
+        let steps = build_steps(&options, &State::default(), &phases());
+        assert!(matches!(
+            steps.iter().find(|step| step.id == "shutdown-hook").map(|step| &step.action),
+            Some(Action::Command { argv })
+                if argv == &["backup", "shutdown-hook", "--user", "keios"]
+        ));
+
+        options.skip_shutdown_hook = true;
+        let steps = build_steps(&options, &State::default(), &phases());
+        assert!(!ids(&steps).contains(&"shutdown-hook".to_string()));
     }
 
     #[test]

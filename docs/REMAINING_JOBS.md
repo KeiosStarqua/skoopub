@@ -27,8 +27,12 @@ only a fallback.
   marimo, librescoll, herdr setup-ssh, plus `scoop installed` for
   `-SkipInstalled`.
 - `skoopub backup cleanup`: the shutdown snapshot + upload/verify + wipe, and
-  `install-shutdown-hook.ps1` / `shutdown-cleanup-guard.ps1` now register and
-  delegate to it.
+  `install-shutdown-hook.ps1` / `shutdown-cleanup-guard.ps1` now delegate to it.
+- `skoopub backup shutdown-hook`: registers/removes the `SkoopCleanupOnShutdown`
+  task from one generated Task Scheduler XML (`schtasks /Create /XML`), with the
+  System 1074 trigger and a Security 4647 retry that drops the logoff trigger
+  when the log is not readable. `install-shutdown-hook.ps1` is now only the
+  no-exe fallback.
 - `v0.8.24`+: the dead PowerShell is deleted, not kept as a fallback:
   `core/setup/{flow,runtime,store,menu,herdr,windows,shell,repos}.ps1`,
   `core/storage/select.ps1` and `apps/drag-scroll/`.

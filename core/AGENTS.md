@@ -9,7 +9,7 @@ Shared orchestration for both bootstraps and the leftover PowerShell-only steps:
 - `bootstrap.ps1` - older full bootstrap kept for `-File` usage from a clone; the per-app steps call the native `skoopub <command>`.
 - `scoop-phases.ps1` - validates `manifests/phases.json`, imports buckets and apps per phase, installs the phase's `Winget` ids, verifies each install. `Get-SkoopInstalledApps` asks `skoopub scoop installed` when the exe resolves and keeps the directory scan for `-RootOnly`.
 - `set-dark-mode.ps1` - single place for the OS theme in the offline bootstrap.
-- `cleanup-before-shutdown.ps1`, `install-shutdown-hook.ps1`, `shutdown-cleanup-guard.ps1` - the per-user shutdown backup and wipe: the hook registers `skoopub backup cleanup --user <u> --max-age-minutes <n>` and the guard delegates to it when the exe resolves; `cleanup-before-shutdown.ps1` is the fallback implementation for a machine without the exe.
+- `cleanup-before-shutdown.ps1`, `install-shutdown-hook.ps1`, `shutdown-cleanup-guard.ps1` - no-exe fallbacks for the shutdown backup and wipe: the native `skoopub backup shutdown-hook` registers the task and `skoopub backup cleanup` does the work; `install-shutdown-hook.ps1` registers the same task when no exe resolves, the guard delegates to the native command, and `cleanup-before-shutdown.ps1` is the fallback implementation.
 - `register-repos.ps1` - refreshes `manifests/repos.json` from `~/repos`; prefers `skoopub repos scan` (same merge, `.bak`, `--dry-run`) when an exe resolves and keeps the PowerShell body as the fallback.
 
 ## Local Contracts

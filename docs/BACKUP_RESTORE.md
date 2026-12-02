@@ -43,7 +43,7 @@ Restore by hand: install LINE, keep it closed, copy `~/skoop-backups/line/<times
 
 ## Shutdown cleanup
 
-`core/install-shutdown-hook.ps1` registers the per-user `SkoopCleanupOnShutdown` task, which runs `skoopub backup cleanup --user <ssh-user> --max-age-minutes 10`; `core/shutdown-cleanup-guard.ps1` delegates to the same command and `core/cleanup-before-shutdown.ps1` is the fallback when no `skoopub.exe` resolves. On shutdown/logoff it:
+`skoopub backup shutdown-hook` (the native command `skoopub install` runs; `core/install-shutdown-hook.ps1` is the no-exe fallback) registers the per-user `SkoopCleanupOnShutdown` task, which runs `skoopub backup cleanup --user <ssh-user> --max-age-minutes 10`; `core/shutdown-cleanup-guard.ps1` delegates to the same command and `core/cleanup-before-shutdown.ps1` is the fallback when no `skoopub.exe` resolves. On shutdown/logoff it:
 
 1. Starts Tailscale when needed and waits for the remote host to resolve.
 2. Stages every snapshot, uploads them together in one tar stream compressed with `zstd -19 --long=27` (`tar -z` gzip when `zstd` is missing locally or on the host), unpacks it into the per-app `~/skoop-backups/<app>/<timestamp>/<app>` layout, verifies each remote copy, then removes the local copy's secrets.

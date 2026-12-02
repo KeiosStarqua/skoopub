@@ -12,6 +12,7 @@ pub(crate) mod claude;
 mod guard;
 mod json;
 pub(crate) mod line;
+pub(crate) mod shutdown;
 mod stage;
 mod tailscale;
 pub(crate) mod upload;

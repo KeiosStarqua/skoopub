@@ -251,6 +251,8 @@ Commands:
   claude           back up Claude Code data only, now or on a schedule
                    (see `skoopub backup claude --help`)
   line             back up LINE desktop chat data only (nothing is removed)
+  shutdown-hook    register the shutdown cleanup task (see
+                   `skoopub backup shutdown-hook --help`)
   restore          download the snapshot package and merge it back with the\r
                    restore markers (see `skoopub backup restore --help`)
   --help           show this help
@@ -367,6 +369,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         "cleanup" => cleanup::run(&args[1..]),
         "claude" => cleanup::claude::run(&args[1..]),
         "line" => cleanup::line::run(&args[1..]),
+        "shutdown-hook" => cleanup::shutdown::run(&args[1..]),
         other => {
             eprintln!("skoopub backup: unknown command '{other}'\n{HELP}");
             Ok(code(2))

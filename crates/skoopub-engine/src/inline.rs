@@ -68,7 +68,6 @@ pub(crate) enum Inline {
     OpenCodePlugin,
     Moshi,
     Wrangler,
-    ShutdownHook,
     ScoopAppsSharex,
 }
 
@@ -100,7 +99,6 @@ pub(crate) fn run(kind: Inline, ctx: &mut Ctx) -> Result<String, String> {
         Inline::OpenCodePlugin => opencode_plugin(ctx),
         Inline::Moshi => moshi(ctx),
         Inline::Wrangler => wrangler(ctx),
-        Inline::ShutdownHook => shutdown_hook(ctx),
         Inline::ScoopAppsSharex => start_sharex(),
     }
 }
@@ -740,34 +738,7 @@ fn wrangler(ctx: &Ctx) -> Result<String, String> {
     }
 }
 
-// --- shutdown hook and the tray app shortcuts -----------------------------
-
-fn shutdown_hook(ctx: &Ctx) -> Result<String, String> {
-    if ctx.opts.skip_shutdown_hook {
-        return Ok("Shutdown cleanup hook skipped (--skip-shutdown-hook)".to_string());
-    }
-    let script = ctx.repo.join("core").join("install-shutdown-hook.ps1");
-    if !script.is_file() {
-        return Ok("core/install-shutdown-hook.ps1 not found - skipping".to_string());
-    }
-    let mut args = vec![
-        "-NoProfile".to_string(),
-        "-ExecutionPolicy".to_string(),
-        "Bypass".to_string(),
-        "-File".to_string(),
-        script.display().to_string(),
-    ];
-    if let Some(user) = &ctx.opts.backup_user {
-        args.push("-User".to_string());
-        args.push(user.clone());
-    }
-    let code = ctx.run(&shell_program(), &args)?;
-    if code == 0 {
-        Ok("shutdown cleanup task registered".to_string())
-    } else {
-        Err(format!("install-shutdown-hook.ps1 exited {code}"))
-    }
-}
+// --- the tray app shortcuts -----------------------------------------------
 
 fn start_sharex() -> Result<String, String> {
     if !processes_named("ShareX.exe").is_empty() {
