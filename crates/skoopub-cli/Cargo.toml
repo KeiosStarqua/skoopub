@@ -26,6 +26,7 @@ skoopub-librescoll = { workspace = true }
 skoopub-mouse-setup = { workspace = true }
 skoopub-marimo = { workspace = true }
 skoopub-nushell = { workspace = true }
+skoopub-report = { workspace = true }
 skoopub-repos = { workspace = true }
 skoopub-restrictions = { workspace = true }
 skoopub-rio = { workspace = true }
