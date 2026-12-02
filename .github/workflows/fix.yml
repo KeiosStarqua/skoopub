@@ -42,6 +42,17 @@ jobs:
       - name: Install the opencode CLI
         run: npm install --global @opencode/cli
 
+      # Model ids and the provider's key are what a headless run gets wrong;
+      # print both so a red job says why in one line.
+      - name: Show what the runner can use
+        shell: bash
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          opencode --version
+          echo "OPENCODE_API_KEY length: ${#OPENCODE_API_KEY}"
+          opencode models --standalone | grep -E '^(opencode|opencode-go)/' | head -20 || true
+
       # The body goes through a file: a log tail in `env:` or a quoted argument
       # breaks on the first backtick.
       - name: Write the report to a file
