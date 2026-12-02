@@ -14,7 +14,7 @@ GitHub Actions workflows for this repository.
 
 ## Local Contracts
 
-- A workflow must not depend on secrets that are not documented in the root `AGENTS.md`. `fix.yml` needs `ANTHROPIC_API_KEY` (opencode) and `release.yml` bakes `SKOOP_REPORT_TOKEN` (Issues: write on this repo) into the exe; both are documented there.
+- A workflow must not depend on secrets that are not documented in the root `AGENTS.md`. `fix.yml` needs `OPENCODE_API_KEY` (or `ANTHROPIC_API_KEY` with a matching `vars.OPENCODE_MODEL`) and `release.yml` bakes `SKOOP_REPORT_TOKEN` (Issues: write on this repo) into the exe; both are documented there.
 - `fix.yml` opens a pull request and never merges. The agent may change any tracked file, so treat its branch as unreviewed code.
 - Release assets are consumable by `skoopub mouse-setup install`; keep the asset name and layout stable or update that command in the same change.
 - `net-agent.exe` plus `net-agent.exe.sha256` (lowercase hex, two spaces, ascii) are the published net-agent assets; keep those names and that layout stable.

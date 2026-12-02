@@ -50,11 +50,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/report"
           printf '%s\n\n%s\n' "$ISSUE_TITLE" "$ISSUE_BODY" > "$RUNNER_TEMP/report/issue.md"
 
+      # Both the `opencode` and `opencode-go` providers read OPENCODE_API_KEY;
+      # ANTHROPIC_API_KEY is here for a run switched to the anthropic provider.
       - name: Ask opencode for the smallest fix
         env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           REPORT: ${{ runner.temp }}/report/issue.md
-          MODEL: ${{ vars.OPENCODE_MODEL || 'anthropic/claude-sonnet-5-5' }}
+          MODEL: ${{ vars.OPENCODE_MODEL || 'opencode/claude-sonnet-5-5' }}
         run: |
           opencode run --standalone --model "$MODEL" \
             "Read $REPORT. It is a failed 'skoopub install' run reported by the installer: a Windows provisioning tool written in Rust (read AGENTS.md first). Find the root cause in this repository and apply the smallest fix. Keep the project rules: Rust only, never add PowerShell logic, add a unit test for non-trivial logic. Run 'cargo test --workspace --locked'. Do not commit, push, tag, or edit workflows, secrets or release assets. If no safe fix exists, leave the tree unchanged and write why to $RUNNER_TEMP/report/summary.md."
