@@ -153,6 +153,13 @@ fn load_plan(dir: Option<&Path>, phases_path: Option<&Path>) -> Result<Plan, Str
     plan::parse_plan(SCOOP_JSON, PHASES_JSON)
 }
 
+/// Phase names from the embedded manifest, for a piped install with no checkout.
+pub(crate) fn phase_names() -> Vec<String> {
+    plan::parse_plan(SCOOP_JSON, PHASES_JSON)
+        .map(|plan| plan.phases.into_iter().map(|phase| phase.name).collect())
+        .unwrap_or_default()
+}
+
 fn read_plan(scoop: &Path, phases: &Path) -> Result<Plan, String> {
     let scoop_json = fs::read_to_string(scoop)
         .map_err(|err| format!("Scoop manifest not found: {} ({err})", scoop.display()))?;
@@ -756,6 +763,14 @@ fn scoop_program(options: &Options) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_embedded_manifest_keeps_its_phase_order() {
+        let names = phase_names();
+        assert_eq!(names.first().map(String::as_str), Some("core-terminal"));
+        assert!(names.contains(&"tailscale".to_string()));
+        assert_eq!(names.last().map(String::as_str), Some("line"));
+    }
 
     const SCOOP: &str = r#"{
         "buckets": [{"Name":"main","Source":"https://x"},{"Name":"extras","Source":"https://y"}],

@@ -38,5 +38,7 @@ and `clap` (top-level help and dispatch) is the only external dependency.
 Crate contracts live in `crates/AGENTS.md`,
 the layer map in the root `ARCHITECTURE.md`. `skoopub.ps1` downloads the `v*`
 release, verifies its SHA-256 and runs it. `install.ps1` is only the fetcher and
-the option mapping; the engine runs every step, so the binary is required. `docs/ROADMAP.md` owns
+the option mapping; the engine runs every step, so the binary is required. A piped
+install has no checkout: the phase list and package manifests come from the copies
+embedded in the exe. `docs/ROADMAP.md` owns
 the order and the acceptance criteria.

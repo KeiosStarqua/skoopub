@@ -438,14 +438,14 @@ fn phases_argv(
     from: &str,
     stop_after: Option<&str>,
 ) -> Vec<String> {
-    let mut argv = vec![
-        "scoop".to_string(),
-        "phases".to_string(),
-        "--dir".to_string(),
-        manifests.display().to_string(),
-        "--from".to_string(),
-        from.to_string(),
-    ];
+    let mut argv = vec!["scoop".to_string(), "phases".to_string()];
+    // No checkout: let `scoop phases` use the manifests embedded in the exe.
+    if !manifests.as_os_str().is_empty() {
+        argv.push("--dir".to_string());
+        argv.push(manifests.display().to_string());
+    }
+    argv.push("--from".to_string());
+    argv.push(from.to_string());
     if opts.force_install {
         argv.push("--force-install".to_string());
     } else if opts.skip_installed {
@@ -558,7 +558,7 @@ pub(crate) fn storage_argv(opts: &Options) -> Vec<String> {
 }
 
 /// The short plan behind `install.ps1 -HerdrPeer` / the menu's "Connect Herdr only".
-fn herdr_steps(opts: &Options, repo: &Path) -> Vec<InstallStep> {
+fn herdr_steps(opts: &Options) -> Vec<InstallStep> {
     vec![
         cmd("tailscale", "Starting Tailscale", &["tailscale"]),
         live(cmd(
@@ -1374,13 +1374,10 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
         Mode::Full | Mode::Herdr => {}
     }
 
-    let Some(repo) = resolve_repo(&opts) else {
-        sink.lock()
-            .unwrap()
-            .detail("manifests/phases.json not found - run from the checkout or pass --repo <dir>");
-        return Ok(ExitCode::from(1));
-    };
-    opts.repo = Some(repo.clone());
+    let repo = resolve_repo(&opts);
+    if let Some(repo) = &repo {
+        opts.repo = Some(repo.clone());
+    }
 
     // A public PC often ships its own UniKey; installing the Scoop copy too
     // would leave two IMEs fighting over the same hotkeys.
@@ -1394,13 +1391,19 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
         opts.exclude.push("unikey".to_string());
     }
 
-    let phases_path = repo.join("manifests").join("phases.json");
-    let phases_text = fs::read_to_string(&phases_path).unwrap_or_default();
-    let phases = phase_names(&phases_text);
+    let phases = match &repo {
+        Some(repo) => {
+            let path = repo.join("manifests").join("phases.json");
+            phase_names(&fs::read_to_string(&path).unwrap_or_default())
+        }
+        // A piped install has no checkout; `scoop phases` runs on the same
+        // manifests embedded in the exe, so read the phase names from there.
+        None => skoopub_scoop::embedded_phase_names(),
+    };
     if phases.is_empty() && mode != Mode::Herdr {
         sink.lock()
             .unwrap()
-            .detail(&format!("no phases found in {}", phases_path.display()));
+            .detail("no phases found in manifests/phases.json");
         return Ok(ExitCode::from(1));
     }
 
@@ -1408,7 +1411,7 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
     let mut state = store.load();
     let steps = if mode == Mode::Herdr {
         // Herdr mode is an explicit one-shot request: it always runs.
-        herdr_steps(&opts, &repo)
+        herdr_steps(&opts)
     } else {
         let mut steps = build_steps(&opts, &state, &phases);
         record_steps(&mut steps);
@@ -1424,10 +1427,16 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
 
     let mut ctx = Ctx {
         opts,
-        repo,
+        repo: repo.unwrap_or_default(),
         sink: Arc::clone(&sink),
     };
-    let manifests = ctx.repo.join("manifests");
+    // An empty repo means a piped install with no checkout: `scoop phases` then
+    // reads the manifests embedded in the exe.
+    let manifests = if ctx.repo.as_os_str().is_empty() {
+        PathBuf::new()
+    } else {
+        ctx.repo.join("manifests")
+    };
     let mut failures: Vec<String> = Vec::new();
     let mut aborted: Option<String> = None;
 
@@ -2043,6 +2052,13 @@ mod tests {
         let argv = phases_argv(Path::new("m"), &options, "shell", None);
         assert!(argv.contains(&"--root-only".to_string()));
         assert!(!argv.contains(&"--stop-after".to_string()));
+
+        // A piped install has no checkout: no `--dir`, so `scoop phases` uses
+        // the manifests embedded in the exe.
+        let argv = phases_argv(Path::new(""), &options, "shell", None);
+        assert!(!argv.contains(&"--dir".to_string()));
+        assert_eq!(argv[0], "scoop");
+        assert_eq!(argv[1], "phases");
     }
 
     #[test]

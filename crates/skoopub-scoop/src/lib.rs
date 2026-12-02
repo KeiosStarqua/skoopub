@@ -10,6 +10,12 @@ mod json;
 mod phases;
 mod plan;
 
+/// The phase names from the manifests embedded at build time; a piped install
+/// has no checkout to read `manifests/phases.json` from.
+pub fn embedded_phase_names() -> Vec<String> {
+    phases::phase_names()
+}
+
 const SCOOP_HELP: &str = "\
 skoopub scoop - Scoop state without parsing `scoop list` (locale-independent)
 
