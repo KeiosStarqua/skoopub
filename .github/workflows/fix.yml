@@ -51,7 +51,7 @@ jobs:
         run: |
           opencode --version
           echo "OPENCODE_API_KEY length: ${#OPENCODE_API_KEY}"
-          opencode models --standalone | grep -E '^(opencode|opencode-go)/' | head -20 || true
+          opencode models --standalone | grep -E '^(opencode|opencode-go)/' || true
 
       # The body goes through a file: a log tail in `env:` or a quoted argument
       # breaks on the first backtick.
@@ -72,7 +72,9 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           REPORT: ${{ runner.temp }}/report/issue.md
-          MODEL: ${{ vars.OPENCODE_MODEL || 'opencode-go/claude-sonnet-5-5' }}
+          # opencode-go has no claude-sonnet-5-5; deepseek-v4-pro is on it and
+          # is the model this machine already uses. Switch with a repo variable.
+          MODEL: ${{ vars.OPENCODE_MODEL || 'opencode-go/deepseek-v4-pro' }}
         run: |
           opencode run --standalone --model "$MODEL" \
             "Read $REPORT. It is a failed 'skoopub install' run reported by the installer: a Windows provisioning tool written in Rust (read AGENTS.md first). Find the root cause in this repository and apply the smallest fix. Keep the project rules: Rust only, never add PowerShell logic, add a unit test for non-trivial logic. Run 'cargo test --workspace --locked'. Do not commit, push, tag, or edit workflows, secrets or release assets. If no safe fix exists, leave the tree unchanged and write why to $RUNNER_TEMP/report/summary.md."
