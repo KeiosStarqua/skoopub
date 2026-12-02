@@ -7,6 +7,7 @@ GitHub Actions workflows for this repository.
 ## Ownership
 
 - `workflows/release.yml` - on `v*` tags (or `workflow_dispatch`) runs `cargo test --workspace --locked`, builds `skoopub-cli` and publishes `skoopub-x86_64-pc-windows-msvc.exe` + `.sha256`; `skoopub.ps1` consumes those assets.
+- `workflows/ci.yml` - on every push, PR and `workflow_dispatch`: `cargo test --workspace --locked`, `tests/check-install.ps1`, a release build, `install.ps1 -DiagnoseStorage` (entry point without installing) and `scoop phases --plan-only` from a directory with no manifests (the piped-install state).
 - `workflows/mouse-release.yml` - builds `skoopub-mouse.exe` on `mouse-v*` tags (or `workflow_dispatch`) with the GNU toolchain and attaches it to the GitHub Release.
 - `workflows/net-agent-release.yml` - builds `net-agent.exe` on `net-agent-v*` tags (or `workflow_dispatch`) with the MSVC stable toolchain and attaches the exe + `.sha256` to the GitHub Release.
 
