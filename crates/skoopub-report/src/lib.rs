@@ -27,7 +27,8 @@ Usage:
 `skoopub install` files one by itself when a token is available. The issue
 carries the version, the system, the failed steps and a redacted log excerpt
 (the last 120 lines plus the error lines), so a public PC never publishes a
-token, a password or its user name.
+token, a password or its user name. Re-running the install is safe: an open
+`auto-report` issue for the same steps is reused instead of filing a duplicate.
 
 Token: export SKOOP_REPORT_TOKEN (a fine-grained PAT with Issues: write on this
 repository) or build with it set; the release workflow bakes it in.
@@ -87,6 +88,9 @@ pub fn failure(steps: &[String], log: Option<&Path>, mode: &str) -> Result<Strin
 }
 
 fn post(repo: &str, token: &str, title: &str, body: &str) -> Result<String, String> {
+    if let Some(url) = open_issue(repo, title) {
+        return Ok(format!("{url} (already open)"));
+    }
     let url = format!("https://api.github.com/repos/{repo}/issues");
     let authorization = format!("Bearer {token}");
     let headers = [
@@ -102,6 +106,17 @@ fn post(repo: &str, token: &str, title: &str, body: &str) -> Result<String, Stri
         return Err(format!("GitHub answered HTTP {status}: {text}"));
     }
     issue::issue_url(&text).ok_or_else(|| "GitHub returned no issue URL".to_string())
+}
+
+/// An open `auto-report` issue with the same title. A run that fails the same
+/// way twice must not file twice, and a closed issue is left behind so a
+/// failure after a fix reports again. A failed lookup just posts: losing the
+/// report is worse than a duplicate.
+fn open_issue(repo: &str, title: &str) -> Option<String> {
+    let url =
+        format!("https://api.github.com/repos/{repo}/issues?state=open&labels=auto-report&per_page=100");
+    let body = skoopub_windows::http_get(&url).ok()?;
+    issue::listed_url(&String::from_utf8_lossy(&body), title)
 }
 
 fn read_log(path: &Path) -> String {

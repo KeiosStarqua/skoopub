@@ -226,6 +226,18 @@ pub fn issue_url(response: &str) -> Option<String> {
     Some(rest[start..start + end].to_string())
 }
 
+/// The `html_url` of the first issue in a `GET /issues` list whose title is
+/// exactly `title`. Matched on the escaped form, so the list needs no parser:
+/// a title inside a JSON string is always escaped, so the raw key is unique.
+pub fn listed_url(list: &str, title: &str) -> Option<String> {
+    let needle = format!("\"title\":\"{}\"", json_escape(title));
+    let at = list.find(&needle)?;
+    let key = "\"html_url\":\"";
+    let start = list[..at].rfind(key)? + key.len();
+    let end = list[start..].find('"')?;
+    Some(list[start..start + end].to_string())
+}
+
 pub fn json_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     for ch in text.chars() {
@@ -322,6 +334,16 @@ mod tests {
         assert!(request.contains("\\\"quote\\\""));
         assert!(request.contains("\\n"));
         assert!(request.contains("\"labels\":[\"auto-report\"]"));
+    }
+
+    #[test]
+    fn an_open_issue_with_the_same_title_is_found() {
+        let list = r#"[{"html_url":"https://github.com/o/r/issues/3","number":3,"title":"other"},{"html_url":"https://github.com/o/r/issues/7","number":7,"title":"install failed: apps, \"x\""}]"#;
+        assert_eq!(
+            listed_url(list, "install failed: apps, \"x\"").as_deref(),
+            Some("https://github.com/o/r/issues/7")
+        );
+        assert_eq!(listed_url(list, "install failed: apps"), None);
     }
 
     #[test]
