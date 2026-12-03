@@ -1520,6 +1520,19 @@ fn log_target_text(opts: &Options) -> String {
     }
 }
 
+/// Every failed step reaches the issue, not just the one that aborted the run:
+/// a machine that dies in phase 1 also lost the failures of the steps before
+/// it (mouse DPI, config deploys), and those are often the real cause.
+fn reported_steps(aborted: Option<&str>, failures: &[String]) -> Vec<String> {
+    let mut steps = failures.to_vec();
+    if let Some(title) = aborted {
+        if !steps.iter().any(|step| step == title) {
+            steps.push(title.to_string());
+        }
+    }
+    steps
+}
+
 /// File the failed steps as a GitHub issue, so a machine with no checkout can
 /// be diagnosed from the issue instead of a screenshot. Never fatal: the install
 /// still exits 1 with its own summary.
@@ -1537,10 +1550,10 @@ fn report_failure(
     if !wanted {
         return;
     }
-    let steps: Vec<String> = match aborted {
-        Some(title) => vec![title.to_string()],
-        None => failures.to_vec(),
-    };
+    let steps = reported_steps(aborted, failures);
+    if steps.is_empty() {
+        return;
+    }
     let mode = if opts.essentials_only {
         "essentials"
     } else {
@@ -2019,6 +2032,29 @@ mod tests {
     }
 
     #[test]
+    fn every_failed_step_reaches_the_report() {
+        // A non-fatal failure before the abort must not be dropped.
+        let failures = vec!["Setting Logitech mouse DPI to 1200".to_string()];
+        assert_eq!(
+            reported_steps(Some("Installing phase 1"), &failures),
+            vec![
+                "Setting Logitech mouse DPI to 1200".to_string(),
+                "Installing phase 1".to_string()
+            ]
+        );
+        // The aborting step is not listed twice when it was also collected.
+        let failures = vec!["Installing phase 1".to_string()];
+        assert_eq!(
+            reported_steps(Some("Installing phase 1"), &failures),
+            vec!["Installing phase 1".to_string()]
+        );
+        assert!(reported_steps(None, &[]).is_empty());
+        assert_eq!(
+            reported_steps(None, &["apps".to_string(), "line".to_string()]),
+            vec!["apps".to_string(), "line".to_string()]
+        );
+    }
+
     fn a_step_is_skipped_once_its_checkpoint_is_completed() {
         let mut steps = build_steps(&opts(), &State::default(), &phases());
         record_steps(&mut steps);
