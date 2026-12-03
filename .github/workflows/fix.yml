@@ -69,8 +69,12 @@ jobs:
 
       # Both the `opencode` and `opencode-go` providers read OPENCODE_API_KEY;
       # ANTHROPIC_API_KEY is here for a run switched to the anthropic provider.
+      # `--auto` approves the permissions a headless run cannot ask for; without
+      # it a tool request (web search) cancels the run after the fix is written.
+      # continue-on-error keeps that diff: the tree is the result, not the exit code.
       - name: Ask opencode for the smallest fix
         shell: bash
+        continue-on-error: true
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -79,10 +83,16 @@ jobs:
           # is the model this machine already uses. Switch with a repo variable.
           MODEL: ${{ vars.OPENCODE_MODEL || 'opencode-go/deepseek-v4-pro' }}
         run: |
-          opencode run --standalone --model "$MODEL" \
-            "Read $REPORT. It is a failed 'skoopub install' run reported by the installer: a Windows provisioning tool written in Rust (read AGENTS.md first). Find the root cause in this repository and apply the smallest fix. Keep the project rules: Rust only, never add PowerShell logic, add a unit test for non-trivial logic. Run 'cargo test --workspace --locked'. Do not commit, push, tag, or edit workflows, secrets or release assets. If no safe fix exists, leave the tree unchanged and write why to $RUNNER_TEMP/report/summary.md."
+          opencode run --standalone --auto --model "$MODEL" \
+            "Read $REPORT. It is a failed 'skoopub install' run reported by the installer: a Windows provisioning tool written in Rust (read AGENTS.md first). Find the root cause in this repository and apply the smallest fix. The issue already carries the log, so do not search the web. Keep the project rules: Rust only, never add PowerShell logic, add a unit test for non-trivial logic. Run 'cargo test --workspace --locked'. Do not commit, push, tag, or edit workflows, secrets or release assets. Leave a short summary in $RUNNER_TEMP/report/summary.md."
+
+      - name: Show the agent's summary
+        if: always()
+        shell: bash
+        run: cat "$RUNNER_TEMP/report/summary.md" 2>/dev/null || echo "no summary written"
 
       - name: Open a pull request with the change
+        if: always()
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -90,7 +100,7 @@ jobs:
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           if git diff --quiet; then
-            gh issue comment "$ISSUE" --body "The agent found no safe change to make. Run log: $run_url"
+            gh issue comment "$ISSUE" --body "The agent left the tree unchanged. Run log: $run_url"
             exit 0
           fi
           branch="fix/issue-$ISSUE"
