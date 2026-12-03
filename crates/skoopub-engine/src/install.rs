@@ -426,9 +426,18 @@ fn checkpoint(mut step: InstallStep, names: &[String]) -> InstallStep {
     step
 }
 
-/// Per-session actions, not one-time setup: they run on every invocation even
-/// when the state file says the step finished before.
-const ALWAYS_RUN: [&str; 4] = ["wallpaper", "tailscale-tray", "sharex-tray", "repos-report"];
+/// Steps that run on every invocation even when the state file says they
+/// finished before: per-session actions, plus the ones that derive the
+/// environment (`$SCOOP`, the shims on PATH) a stale shell does not have.
+const ALWAYS_RUN: [&str; 7] = [
+    "storage",
+    "scoop",
+    "shims",
+    "wallpaper",
+    "tailscale-tray",
+    "sharex-tray",
+    "repos-report",
+];
 
 /// Every step records its own id, so a re-run continues where the last one
 /// stopped instead of redoing the whole setup. `skoopub state clear` resets it.
@@ -786,11 +795,13 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                 ));
             }
             steps.push(cmd("tailscale", "Starting Tailscale", &["tailscale"]));
-            steps.push(cmd(
+            // The QR is drawn in the console, so this step needs the real
+            // terminal instead of the captured pipes the other steps use.
+            steps.push(live(cmd(
                 "tailscale-signin",
                 "Signing in to Tailscale",
                 &["tailscale", "sign-in"],
-            ));
+            )));
             steps.push(fatal(live(cmd(
                 "tailscale-tag",
                 "Tagging this device in the tailnet",
@@ -2339,6 +2350,8 @@ mod tests {
         assert_eq!(live("tailscale-tag"), Some(true));
         assert_eq!(live("tailscale-tag-again"), Some(true));
         assert_eq!(live("herdr-remote"), Some(true));
+        // The QR is also drawn on the console.
+        assert_eq!(live("tailscale-signin"), Some(true));
         assert_eq!(live("tailscale"), Some(false));
     }
 

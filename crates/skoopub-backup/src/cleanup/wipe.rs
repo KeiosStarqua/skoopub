@@ -218,7 +218,26 @@ pub(crate) fn herdr(log: &Log, dry_run: bool) -> bool {
         log.line("DRYRUN would remove every saved herdr machine");
         return true;
     }
-    let list = stdout_of(&herdr, &["machine", "list"]);
+    let list = match Command::new(&herdr).args(["machine", "list"]).output() {
+        Ok(output) => {
+            log_output("herdr", &output, log);
+            if !output.status.success() {
+                // An empty list and a failed list must not look the same: the
+                // saved machines would then survive a sign-out unnoticed.
+                log.warn(format!(
+                    "could not list herdr machines (exit {:?})",
+                    output.status.code()
+                ));
+                return false;
+            }
+            String::from_utf8_lossy(&output.stdout).to_string()
+        }
+        Err(err) => {
+            log.warn(format!("could not list herdr machines: {err}"));
+            return false;
+        }
+    };
+    let mut ok = true;
     for id in machine_ids(&list) {
         match Command::new(&herdr)
             .args(["machine", "remove", &id])
@@ -226,12 +245,23 @@ pub(crate) fn herdr(log: &Log, dry_run: bool) -> bool {
         {
             Ok(output) => {
                 log_output("herdr", &output, log);
-                log.line(format!("removed herdr machine: {id}"));
+                if output.status.success() {
+                    log.line(format!("removed herdr machine: {id}"));
+                } else {
+                    log.warn(format!(
+                        "could not remove herdr machine {id} (exit {:?})",
+                        output.status.code()
+                    ));
+                    ok = false;
+                }
             }
-            Err(err) => log.line(format!("could not remove herdr machine {id} : {err}")),
+            Err(err) => {
+                log.warn(format!("could not remove herdr machine {id}: {err}"));
+                ok = false;
+            }
         }
     }
-    true
+    ok
 }
 
 /// `auth list --format json` entries: one (integration, connection) per login.

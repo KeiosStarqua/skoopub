@@ -72,14 +72,14 @@ fn base_dir(home: &str) -> String {
     format!("{}/skoop-backups", home.trim_end_matches('/'))
 }
 
-/// The snapshot packages, newest first.
-pub(crate) fn packages(peer: &str, home: &str, log: &Log) -> Vec<Package> {
+/// The snapshot packages, newest first. `|| true` keeps a missing (or empty)
+/// backup folder a normal empty list, so a failed `ssh` is the only error left.
+pub(crate) fn packages(peer: &str, home: &str, log: &Log) -> Result<Vec<Package>, String> {
     let dir = base_dir(home);
     let command = format!(
-        "find '{dir}' -mindepth 1 -maxdepth 1 -type f \\( -name '*.tar.zst' -o -name '*.tar.gz' \\) -printf '%f\\n' 2>/dev/null"
+        "find '{dir}' -mindepth 1 -maxdepth 1 -type f \\( -name '*.tar.zst' -o -name '*.tar.gz' \\) -printf '%f\\n' 2>/dev/null || true"
     );
-    let mut found: Vec<Package> = ssh_capture(peer, &command, log)
-        .unwrap_or_default()
+    let mut found: Vec<Package> = ssh_capture(peer, &command, log)?
         .into_iter()
         .filter_map(|name| {
             let stamp = name
@@ -93,23 +93,27 @@ pub(crate) fn packages(peer: &str, home: &str, log: &Log) -> Vec<Package> {
         })
         .collect();
     found.sort_by(|a, b| b.stamp.cmp(&a.stamp));
-    found
+    Ok(found)
 }
 
 /// The newest legacy `~/skoop-backups/<app>/<stamp>` folder, or a pinned stamp.
-pub(crate) fn legacy_stamps(peer: &str, home: &str, app: App, log: &Log) -> Vec<String> {
+pub(crate) fn legacy_stamps(
+    peer: &str,
+    home: &str,
+    app: App,
+    log: &Log,
+) -> Result<Vec<String>, String> {
     let dir = format!("{}/{}/", base_dir(home), app.dir_name());
     let dir = dir.trim_end_matches('/');
     let command = format!(
-        "find '{dir}' -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null"
+        "find '{dir}' -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' 2>/dev/null || true"
     );
-    let mut found: Vec<String> = ssh_capture(peer, &command, log)
-        .unwrap_or_default()
+    let mut found: Vec<String> = ssh_capture(peer, &command, log)?
         .into_iter()
         .filter(|name| valid_stamp(name))
         .collect();
     found.sort_by(|a, b| b.cmp(a));
-    found
+    Ok(found)
 }
 
 pub(crate) fn legacy_dir(home: &str, app: App, stamp: &str) -> String {

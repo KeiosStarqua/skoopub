@@ -132,9 +132,17 @@ fn open_issue(repo: &str, title: &str) -> Option<String> {
 }
 
 fn read_log(path: &Path) -> String {
-    fs::read(path)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .unwrap_or_default()
+    match fs::read(path) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        // The issue still names the file, so say why its excerpt is empty.
+        Err(err) => {
+            eprintln!(
+                "skoopub report: could not read {}: {err}",
+                path.display()
+            );
+            String::new()
+        }
+    }
 }
 
 fn system() -> String {

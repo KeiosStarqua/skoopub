@@ -376,8 +376,10 @@ fn remove_startup(name: &str) {
         return;
     };
     let path = dir.join(name);
-    if fs::remove_file(&path).is_ok() {
-        println!("  removed {}", path.display());
+    match fs::remove_file(&path) {
+        Ok(()) => println!("  removed {}", path.display()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => println!("  could not remove {}: {err}", path.display()),
     }
 }
 

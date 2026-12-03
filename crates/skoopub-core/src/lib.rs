@@ -104,11 +104,20 @@ pub mod progress;
 const PATHEXT: [&str; 5] = ["", ".exe", ".cmd", ".bat", ".ps1"];
 
 /// The roots to consider, in the order that decides a winner: an explicit
-/// `$SCOOP`, then the per-user install, then the machine-wide one.
+/// `$SCOOP`, the root `storage init` persisted, then the per-user install, then
+/// the machine-wide one.
 pub fn scoop_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
     if let Some(dir) = env::var_os("SCOOP") {
         roots.push(PathBuf::from(dir));
+    }
+    // A shell opened before the storage choice has no `$SCOOP` and no shims on
+    // PATH, so every command that resolves a package (tailscale, firefox, ...)
+    // failed on a re-run. The installer's own record of the root is the truth.
+    if let Some(root) = stored_scoop_root() {
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
     }
     if let Some(home) = env::var_os("USERPROFILE") {
         roots.push(PathBuf::from(home).join("scoop"));
@@ -117,6 +126,39 @@ pub fn scoop_roots() -> Vec<PathBuf> {
         roots.push(PathBuf::from(program_data).join("scoop"));
     }
     roots
+}
+
+/// `<root>\scoop` from `%LOCALAPPDATA%\skoop\storage.json`. Missing or corrupt
+/// is not an error here: the other roots still apply.
+fn stored_scoop_root() -> Option<PathBuf> {
+    let local = env::var_os("LOCALAPPDATA")?;
+    let text =
+        std::fs::read_to_string(PathBuf::from(local).join("skoop").join("storage.json")).ok()?;
+    Some(PathBuf::from(json_string_field(&text, "root")?).join("scoop"))
+}
+
+/// The `"key": "value"` field `storage.json` writes, without a JSON crate.
+fn json_string_field(text: &str, key: &str) -> Option<String> {
+    let rest = text.split_once(&format!("\"{key}\""))?.1.split_once(':')?.1;
+    let mut chars = rest.trim_start().strip_prefix('"')?.chars();
+    let mut out = String::new();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                }
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+    None
 }
 
 /// The first root that has `apps/<app>/`, so an app is looked up where it is
@@ -161,6 +203,17 @@ mod tests {
         let dir = env::temp_dir().join(format!("skoopub-test-{}-{tag}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn reads_the_root_storage_init_wrote() {
+        let text = r#"{"root": "G:\\skoopub", "migrate": false}"#;
+        assert_eq!(
+            json_string_field(text, "root").as_deref(),
+            Some(r"G:\skoopub")
+        );
+        assert_eq!(json_string_field(r#"{"migrate": true}"#, "root"), None);
+        assert_eq!(json_string_field("not json", "root"), None);
     }
 
     #[test]

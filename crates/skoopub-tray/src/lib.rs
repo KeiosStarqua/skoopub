@@ -208,13 +208,15 @@ fn status() -> Result<ExitCode, String> {
 
 fn remove() -> Result<ExitCode, String> {
     let link = startup_link()?;
-    if fs::remove_file(&link).is_ok() {
-        println!(
+    match fs::remove_file(&link) {
+        Ok(()) => println!(
             "    removed {} (the tray will not start at login)",
             link.display()
-        );
-    } else {
-        println!("    no Skoop Tray Startup shortcut to remove");
+        ),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            println!("    no Skoop Tray Startup shortcut to remove")
+        }
+        Err(err) => return Err(format!("could not remove {}: {err}", link.display())),
     }
     if tray::close_running() {
         println!("    stopped the running tray");

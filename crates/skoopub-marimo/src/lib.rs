@@ -41,8 +41,9 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
 
     let Some(theme) = display_theme(MARIMO_CONFIG) else {
-        println!("  no [display] theme in apps/marimo/config.toml - skipping");
-        return Ok(ExitCode::SUCCESS);
+        return Err(
+            "apps/marimo/config.toml has no [display] theme - nothing to apply".to_string(),
+        );
     };
     let target = home().join(".marimo.toml");
     let target_exists = target.is_file();

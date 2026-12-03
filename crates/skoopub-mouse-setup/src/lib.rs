@@ -271,11 +271,12 @@ fn drive(command: &str, args: &[String]) -> Result<ExitCode, String> {
     }
 
     if command == "dpi" {
-        let help = Command::new(&exe)
-            .arg("help")
-            .output()
-            .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-            .unwrap_or_default();
+        // An exe that cannot run prints nothing, which must not be read as "this
+        // build has no dpi command".
+        let help = match Command::new(&exe).arg("help").output() {
+            Ok(output) => String::from_utf8_lossy(&output.stdout).into_owned(),
+            Err(err) => return fail(&format!("could not run {}: {err}", exe.display())),
+        };
         if !logic::supports_dpi(&help) {
             let installed = fs::read_to_string(install_dir.join("version.txt"))
                 .unwrap_or_default()

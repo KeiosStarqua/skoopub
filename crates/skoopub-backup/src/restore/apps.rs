@@ -382,8 +382,9 @@ fn ssh_keys(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(),
         copied += 1;
     }
     if copied == 0 {
-        log.warn("SSH snapshot is empty; nothing restored.");
-        return Ok(());
+        // A backup only bundles ssh when a key was staged, so an empty snapshot
+        // is a broken download: fail rather than mark the machine restored.
+        return Err("SSH snapshot is empty; nothing was restored".to_string());
     }
     log.warn("Private SSH key restored - keep it secret; never leave it on a public PC.");
     Ok(())

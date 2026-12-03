@@ -229,8 +229,21 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
     let documents = my_documents_dir();
     // Both editions are hooked: install.ps1 re-launches into pwsh, so neither
     // profile file can be skipped.
-    for target in all_targets(current.as_deref(), documents.as_deref()) {
-        let existing = fs::read_to_string(&target).unwrap_or_default();
+    let targets = all_targets(current.as_deref(), documents.as_deref());
+    if targets.is_empty() {
+        return Err(
+            "no PowerShell profile path found (MyDocuments lookup failed; pass --current-profile)"
+                .to_string(),
+        );
+    }
+    for target in targets {
+        // A profile that exists but cannot be read must not be replaced by the
+        // hook alone: a read error is not the same as a missing file.
+        let existing = match fs::read_to_string(&target) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(format!("could not read {}: {err}", target.display())),
+        };
         let plan = plan_hook(&existing, &profile_script, &repo_root.to_string_lossy());
         if !plan.changed {
             println!("already present in {}", target.display());

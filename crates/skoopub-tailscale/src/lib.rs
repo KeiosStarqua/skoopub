@@ -454,6 +454,15 @@ fn resolve_cli() -> Option<PathBuf> {
         candidates.push(root.join("shims/tailscale.exe"));
         candidates.push(root.join("apps/tailscale/current/tailscale.exe"));
     }
+    // A stale shell has neither `$SCOOP` nor the shims on PATH, but the tray
+    // shortcut and a running daemon already point at the installed package, and
+    // the CLI sits next to them.
+    if let Some(target) = tray_shortcut().and_then(|path| skoopub_windows::shortcut_target(&path)) {
+        candidates.push(Path::new(&target).with_file_name("tailscale.exe"));
+    }
+    for daemon in tailscaled_processes() {
+        candidates.push(Path::new(&daemon.path).with_file_name("tailscale.exe"));
+    }
     candidates.into_iter().find(|path| path.is_file())
 }
 

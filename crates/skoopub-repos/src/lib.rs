@@ -283,11 +283,11 @@ pub fn render_jobs(jobs: &[CloneJob]) -> String {
     out
 }
 
-pub fn parse_jobs(text: &str) -> Vec<CloneJob> {
-    let Ok(value) = parse_json(text) else {
-        return Vec::new();
-    };
-    value
+/// An unreadable record is an error: an empty result would otherwise read as
+/// "no jobs were recorded" and the file would be dropped.
+pub fn parse_jobs(text: &str) -> Result<Vec<CloneJob>, String> {
+    let value = parse_json(text).map_err(|err| format!("could not read the clone jobs: {err}"))?;
+    Ok(value
         .get("jobs")
         .and_then(Json::as_array)
         .unwrap_or_default()
@@ -301,7 +301,7 @@ pub fn parse_jobs(text: &str) -> Vec<CloneJob> {
                 pid: text("pid").and_then(|pid| pid.parse().ok()).unwrap_or(0),
             })
         })
-        .collect()
+        .collect())
 }
 
 /// The last two non-empty lines of a clone's stdout + stderr, for the report.
@@ -556,7 +556,8 @@ fn report_jobs(local: &Path) -> Result<ExitCode, String> {
         println!("No background clone jobs recorded.");
         return Ok(ExitCode::SUCCESS);
     }
-    let jobs = parse_jobs(&fs::read_to_string(&record).map_err(|err| err.to_string())?);
+    let jobs = parse_jobs(&fs::read_to_string(&record).map_err(|err| err.to_string())?)
+        .map_err(|err| format!("{err} ({})", record.display()))?;
     if jobs.is_empty() {
         println!("No background clone jobs recorded.");
         fs::remove_file(&record).ok();
@@ -819,15 +820,18 @@ mod tests {
                 pid: 0,
             },
         ];
-        assert_eq!(parse_jobs(&render_jobs(&jobs)), jobs);
+        assert_eq!(parse_jobs(&render_jobs(&jobs)).unwrap(), jobs);
     }
 
     #[test]
-    fn parse_jobs_tolerates_garbage_and_missing_fields() {
-        assert!(parse_jobs("not json").is_empty());
-        assert!(parse_jobs(r#"{"jobs":[{"name":"x"},{"target":"y"}]}"#).is_empty());
+    fn parse_jobs_tolerates_missing_fields_and_rejects_a_broken_record() {
+        assert!(parse_jobs("not json").is_err());
+        assert!(parse_jobs(r#"{"jobs":[{"name":"x"},{"target":"y"}]}"#)
+            .unwrap()
+            .is_empty());
         assert_eq!(
-            parse_jobs(r#"{"jobs":[{"name":"x","target":"t","log":"l","pid":"7"}]}"#)[0].pid,
+            parse_jobs(r#"{"jobs":[{"name":"x","target":"t","log":"l","pid":"7"}]}"#).unwrap()[0]
+                .pid,
             7
         );
     }

@@ -93,7 +93,11 @@ fn configure(args: &[String]) -> Result<ExitCode, String> {
 
     fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
     let keybinds = dir.join("keybinds.json");
-    let existing = fs::read_to_string(&keybinds).unwrap_or_default();
+    let existing = if keybinds.exists() {
+        fs::read_to_string(&keybinds).map_err(|err| format!("{}: {err}", keybinds.display()))?
+    } else {
+        String::new()
+    };
     if existing.trim() == KEYBINDS.trim() {
         println!("    {}: already up to date", keybinds.display());
     } else {
@@ -386,12 +390,14 @@ fn restore(args: &[String]) -> Result<ExitCode, String> {
     }
 
     let base = data_base();
+    let mut restored = 0;
     for name in ["config", "data", "state"] {
         let src = snapshot.join(name);
         if !src.is_dir() {
             continue;
         }
         let dest = base.join(name);
+        restored += 1;
         if dry_run {
             println!("    would restore vicinae/{name} -> {}", dest.display());
             continue;
@@ -402,6 +408,13 @@ fn restore(args: &[String]) -> Result<ExitCode, String> {
         let skip_db = name == "data" && action == DbAction::Keep;
         copy_tree(&src, &dest, skip_db)?;
         println!("    restore vicinae/{name} -> {}", dest.display());
+    }
+    if restored == 0 {
+        println!(
+            "    nothing to restore: {} has no config, data or state folder",
+            snapshot.display()
+        );
+        return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)
 }

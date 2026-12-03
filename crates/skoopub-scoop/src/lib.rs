@@ -128,6 +128,10 @@ fn repair(args: &[String]) -> Result<ExitCode, String> {
         if !status.success() {
             println!("{name}: scoop install failed");
             failed += 1;
+        } else if !app_present(name, &scoop_roots()) {
+            // Scoop exits 0 even when the child install failed.
+            println!("{name}: scoop install reported success but the app is still broken");
+            failed += 1;
         }
     }
     if failed > 0 {
@@ -140,6 +144,14 @@ fn repair(args: &[String]) -> Result<ExitCode, String> {
         println!("result: {} app(s) reinstalled", broken.len());
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Any Scoop root with the app's `current` link: the same proof the phase
+/// installer uses, because `scoop install` exits 0 even when the child failed.
+fn app_present(name: &str, roots: &[PathBuf]) -> bool {
+    roots
+        .iter()
+        .any(|root| root.join("apps").join(name).join("current").exists())
 }
 
 /// `apps\scoop` is the runner itself, and `scoop disable` renames a package to
@@ -313,12 +325,24 @@ fn install(args: &[String]) -> Result<ExitCode, String> {
         .map_err(|err| format!("could not start {}: {err}", provider.shim.display()))?;
     let status = skoopub_core::progress::wait(&mut child, &spec)
         .map_err(|err| format!("could not wait for {spec}: {err}"))?;
-    if status.success() {
-        Ok(ExitCode::SUCCESS)
-    } else {
+    if !status.success() {
         println!("{spec}: scoop install failed");
-        Ok(ExitCode::from(1))
+        return Ok(ExitCode::from(1));
     }
+    // Scoop exits 0 even when the child install failed, so `current` is the
+    // proof the app landed (`main/nodejs` installs into `apps\nodejs`).
+    let app = app_dir_name(name);
+    if !provider.root.join("apps").join(app).join("current").exists() {
+        println!("{spec}: scoop install reported success but '{app}' is not installed");
+        return Ok(ExitCode::from(1));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `main/nodejs` installs into `apps\nodejs`; the bucket prefix is not part of
+/// the app directory.
+fn app_dir_name(spec: &str) -> &str {
+    spec.rsplit('/').next().unwrap_or(spec)
 }
 
 fn invoke(args: &[String]) -> Result<ExitCode, String> {
@@ -345,7 +369,9 @@ fn invoke(args: &[String]) -> Result<ExitCode, String> {
     Ok(if status.success() {
         ExitCode::SUCCESS
     } else {
-        ExitCode::from(status.code().unwrap_or(1) as u8)
+        // A Windows exit code is a u32; truncating it with `as u8` turned 256
+        // into a successful 0.
+        ExitCode::from(u8::try_from(status.code().unwrap_or(1)).unwrap_or(1))
     })
 }
 
@@ -366,6 +392,22 @@ mod tests {
         assert_eq!(parse_app_spec("firefox@161.0"), ("firefox", Some("161.0")));
         assert_eq!(parse_app_spec("@1.0"), ("@1.0", None));
         assert_eq!(parse_app_spec("firefox@"), ("firefox@", None));
+    }
+
+    #[test]
+    fn a_bucket_prefix_is_not_part_of_the_app_directory() {
+        assert_eq!(app_dir_name("nodejs"), "nodejs");
+        assert_eq!(app_dir_name("main/nodejs"), "nodejs");
+    }
+
+    #[test]
+    fn an_app_counts_as_present_only_with_a_current_link() {
+        let root = scratch("present");
+        fs::create_dir_all(root.join("apps").join("kbots").join("1.0.0")).unwrap();
+        assert!(!app_present("kbots", &[root.clone()]));
+        fs::create_dir_all(root.join("apps").join("kbots").join("current")).unwrap();
+        assert!(app_present("kbots", &[root.clone()]));
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -18,7 +18,7 @@ pub(crate) fn repair(dry_run: bool) -> Result<ExitCode, String> {
         .or_else(|| find_program("firefox", &path_dirs()))
         .ok_or("no firefox.exe found (Scoop install or PATH)")?;
     let exe_text = exe.display().to_string();
-    let classes = firefox_classes().unwrap_or_default();
+    let classes = firefox_classes()?;
     if classes.is_empty() {
         println!("no FirefoxURL/HTML/PDF shell classes registered - nothing to repair");
         return Ok(ExitCode::SUCCESS);
@@ -55,7 +55,9 @@ pub(crate) fn repair(dry_run: bool) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn firefox_classes() -> Option<Vec<String>> {
+/// A failed `reg query` is an error, not "no classes registered": an empty
+/// result is what the repair used to report as "nothing to repair".
+fn firefox_classes() -> Result<Vec<String>, String> {
     let output = Command::new("reg")
         .args([
             "query",
@@ -66,8 +68,14 @@ fn firefox_classes() -> Option<Vec<String>> {
             "/s",
         ])
         .output()
-        .ok()?;
-    Some(firefox_class_names(&String::from_utf8_lossy(
+        .map_err(|err| format!("reg query failed: {err}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "reg query of the Firefox shell classes failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(firefox_class_names(&String::from_utf8_lossy(
         &output.stdout,
     )))
 }

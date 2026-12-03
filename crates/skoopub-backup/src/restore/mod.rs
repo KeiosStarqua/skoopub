@@ -225,7 +225,13 @@ fn restore(options: &Options) -> ExitCode {
                 }
             };
             log.line(format!("remote home: {home}"));
-            packages = source::packages(&peer, &home, &log);
+            packages = match source::packages(&peer, &home, &log) {
+                Ok(found) => found,
+                Err(err) => {
+                    log.line(err);
+                    return ExitCode::from(1);
+                }
+            };
         }
     }
     if options.list {
@@ -263,9 +269,14 @@ fn restore(options: &Options) -> ExitCode {
         }
         let stamp = match &options.stamp {
             Some(stamp) => Some(stamp.clone()),
-            None => source::legacy_stamps(&peer, &home, app, &log)
-                .first()
-                .cloned(),
+            None => match source::legacy_stamps(&peer, &home, app, &log) {
+                Ok(stamps) => stamps.first().cloned(),
+                Err(err) => {
+                    // A failed listing is not "no snapshot": say so and keep going.
+                    log.line(err);
+                    continue;
+                }
+            },
         };
         match stamp {
             Some(stamp) => plans.push((
@@ -481,7 +492,10 @@ fn list(
         return;
     }
     for app in apps {
-        let stamps = source::legacy_stamps(peer, home, *app, log);
+        let stamps = source::legacy_stamps(peer, home, *app, log).unwrap_or_else(|err| {
+            log.warn(err);
+            Vec::new()
+        });
         let latest = stamps.first().map(String::as_str).unwrap_or("(none)");
         log.line(format!("{:<14} latest: {latest}  (skoop-backups/{}", app.label(), app.dir_name()));
     }

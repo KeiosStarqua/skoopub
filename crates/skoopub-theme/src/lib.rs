@@ -216,7 +216,16 @@ fn wallpaper(args: &[String]) -> Result<ExitCode, String> {
     }
 
     let chosen = match path {
-        Some(explicit) => Some(PathBuf::from(explicit)),
+        Some(explicit) => {
+            let candidate = PathBuf::from(explicit);
+            if !candidate.is_file() {
+                return Err(format!(
+                    "wallpaper image not found: {}",
+                    candidate.display()
+                ));
+            }
+            Some(candidate)
+        }
         None => pick_wallpaper(random_seed(), &wallpaper_images(&images_dir())).map(PathBuf::from),
     };
     let Some(chosen) = chosen.filter(|candidate| candidate.is_file()) else {
@@ -393,5 +402,12 @@ mod tests {
         assert_eq!(pick_wallpaper(0, &images), Some(Path::new("a.jpg")));
         assert_eq!(pick_wallpaper(4, &images), Some(Path::new("b.png")));
         assert_eq!(pick_wallpaper(100, &[]), None);
+    }
+
+    #[test]
+    fn an_explicit_missing_wallpaper_is_reported_not_skipped() {
+        let args = ["--path".to_string(), "C:\\nope\\missing.jpg".to_string()];
+        let err = wallpaper(&args).unwrap_err();
+        assert!(err.contains("wallpaper image not found"), "{err}");
     }
 }

@@ -134,6 +134,13 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
                 let text = fs::read_to_string(&source)
                     .map_err(|err| format!("{}: {err}", source.display()))?;
                 let values = parse_reg_dwords(&text);
+                if values.is_empty() {
+                    println!(
+                        "    {} has no DWORD values to import; settings were left alone",
+                        source.display()
+                    );
+                    return Ok(ExitCode::from(1));
+                }
                 println!("    imported {}", source.display());
                 values
             }
@@ -291,6 +298,10 @@ fn export_reg(destination: &Path) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     let values = reg_dword_values(PRIMARY)?;
+    if values.is_empty() {
+        println!("    No UniKey DWORD values found at {PRIMARY}; nothing was exported");
+        return Ok(ExitCode::from(1));
+    }
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
     }
@@ -589,6 +600,15 @@ Windows Registry Editor Version 5.00
             parse_reg_dwords(text),
             vec![("ShowDlg".to_string(), 0), ("Upper".to_string(), 10),]
         );
+    }
+
+    #[test]
+    fn a_reg_file_without_dwords_imports_nothing() {
+        // `--restore --path` must fail on this instead of reporting "imported".
+        let text = "Windows Registry Editor Version 5.00\r\n\r\n\
+[HKEY_CURRENT_USER\\SOFTWARE\\PkLong\\UniKey]\r\n\
+\"MacroPath\"=\"C:\\\\macro.txt\"\r\n";
+        assert!(parse_reg_dwords(text).is_empty());
     }
 
     #[test]

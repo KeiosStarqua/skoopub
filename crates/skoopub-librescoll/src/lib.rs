@@ -177,7 +177,10 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         match processes_named("LibreScroll").first() {
             Some(process) => println!("    running (PID {})", process.pid),
-            None => println!("    could not start LibreScroll"),
+            // The install is only done once the tray app runs: saying "ready"
+            // after a launch that did not land is the failure this command exists
+            // to avoid.
+            None => return fail(&format!("LibreScroll {tag} is installed but not running")),
         }
     }
     println!("==> LibreScroll {tag} ready: hold the middle mouse button and drag to scroll");

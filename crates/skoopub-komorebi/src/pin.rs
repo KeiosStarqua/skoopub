@@ -120,23 +120,28 @@ fn reorder(komorebic: &Path) -> Result<(), String> {
         return Ok(());
     }
     let foreground = foreground_window();
-    run_komorebic(komorebic, &["eager-focus", LEFT]);
+    run_komorebic(komorebic, &["eager-focus", LEFT])?;
     for _ in 0..MAX_MOVES {
         if left_position(&terminal_exes(komorebic)?) <= 0 {
             break;
         }
-        run_komorebic(komorebic, &["move", "left"]);
+        run_komorebic(komorebic, &["move", "left"])?;
         sleep(MOVE_PAUSE);
     }
-    let line = format!(
-        "reordered Terminal: {}",
-        terminal_exes(komorebic)?.join(", ")
-    );
-    log(&line);
-    println!("  {line}");
+    let exes = terminal_exes(komorebic)?;
     if foreground != 0 {
         set_foreground_window(foreground);
     }
+    // A failed move used to be swallowed and still logged as "reordered".
+    if needs_reorder(&exes) {
+        return Err(format!(
+            "Rio is still behind Firefox after {MAX_MOVES} moves ({})",
+            exes.join(", ")
+        ));
+    }
+    let line = format!("reordered Terminal: {}", exes.join(", "));
+    log(&line);
+    println!("  {line}");
     Ok(())
 }
 
@@ -150,7 +155,22 @@ fn terminal_exes(komorebic: &Path) -> Result<Vec<String>, String> {
     let output = command
         .output()
         .map_err(|err| format!("cannot run {}: {err}", komorebic.display()))?;
-    Ok(terminal_exes_from(&String::from_utf8_lossy(&output.stdout)))
+    state_exes(
+        output.status.success(),
+        &String::from_utf8_lossy(&output.stdout),
+    )
+}
+
+/// A stopped Komorebi (failed `state`, or no output) means "nothing to do"; a
+/// successful `state` whose output is not JSON is reported instead of idling.
+fn state_exes(state_ok: bool, stdout: &str) -> Result<Vec<String>, String> {
+    if !state_ok || stdout.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    if json::parse(stdout).is_none() {
+        return Err("komorebic state returned output that is not JSON".to_string());
+    }
+    Ok(terminal_exes_from(stdout))
 }
 
 pub(crate) fn terminal_exes_from(state: &str) -> Vec<String> {
@@ -199,8 +219,19 @@ fn left_position(exes: &[String]) -> i64 {
         .unwrap_or(-1)
 }
 
-fn run_komorebic(komorebic: &Path, args: &[&str]) {
-    let _ = Command::new(komorebic).args(args).output();
+fn run_komorebic(komorebic: &Path, args: &[&str]) -> Result<(), String> {
+    let output = Command::new(komorebic)
+        .args(args)
+        .output()
+        .map_err(|err| format!("cannot run komorebic {}: {err}", args.join(" ")))?;
+    if !output.status.success() {
+        return Err(format!(
+            "komorebic {} failed ({})",
+            args.join(" "),
+            output.status
+        ));
+    }
+    Ok(())
 }
 
 /// The watcher records its own pid, so `--stop` and the "already running" check
@@ -317,6 +348,17 @@ mod tests {
             r#"{"monitors":{"elements":[{"workspaces":{"elements":[{"name":"Web"}]}}]}}"#
         )
         .is_empty());
+    }
+
+    #[test]
+    fn a_stopped_daemon_idles_but_unparseable_state_is_an_error() {
+        assert_eq!(state_exes(false, "").unwrap(), Vec::<String>::new());
+        assert_eq!(state_exes(true, "  ").unwrap(), Vec::<String>::new());
+        assert!(state_exes(true, "not json at all").is_err());
+        assert_eq!(
+            state_exes(true, STATE).unwrap(),
+            exes(&["firefox.exe", "rio.exe"])
+        );
     }
 
     #[test]

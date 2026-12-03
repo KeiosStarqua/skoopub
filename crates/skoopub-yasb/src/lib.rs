@@ -288,7 +288,9 @@ fn wallpapers(args: &[String]) -> Result<ExitCode, String> {
     log.say("press Alt+E in YASB to open the gallery");
     if changed && is_running() {
         if let Some(yasbc) = yasbc_path() {
-            run_tool(&yasbc, "reload");
+            if !run_tool(&yasbc, "reload") {
+                log.say("yasbc reload failed - restart YASB to see the gallery");
+            }
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -343,17 +345,24 @@ fn start_or_reload(restart: bool, reload: bool, dir: &Path) {
     }
     if restart || !is_running() {
         println!("  starting YASB");
-        run_tool(&yasbc, "start");
+        let started = run_tool(&yasbc, "start");
         sleep(Duration::from_secs(2));
+        if !started {
+            println!("  yasbc start failed - YASB is not running");
+        }
         // A theme that @imports yasb_colors.css can log a missing-file error on
         // the first run; reload once it exists so the import resolves.
         if !colors_existed && colors.exists() && is_running() {
             println!("  reloading YASB so the generated yasb_colors.css is picked up");
-            run_tool(&yasbc, "reload");
+            if !run_tool(&yasbc, "reload") {
+                println!("  yasbc reload failed - restart YASB to load the colours");
+            }
         }
     } else if reload {
         println!("  reloading YASB");
-        run_tool(&yasbc, "reload");
+        if !run_tool(&yasbc, "reload") {
+            println!("  yasbc reload failed - restart YASB to load the theme");
+        }
     } else {
         println!("  YASB is already running");
     }
@@ -565,7 +574,13 @@ fn env_value(file: &Path, name: &str) -> String {
 /// Rewrites the one `NAME=value` line, keeping every other line (API keys stay
 /// untouched). Returns whether the file changed.
 fn set_env_value(file: &Path, name: &str, value: &str) -> Result<bool, String> {
-    let text = fs::read_to_string(file).unwrap_or_default();
+    // A missing .env is created; an unreadable one must not be replaced by a
+    // file holding only the new value (the weather key would be lost).
+    let text = match fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(err) => return Err(format!("{}: {err}", file.display())),
+    };
     let mut lines: Vec<String> = text
         .replace("\r\n", "\n")
         .split('\n')
@@ -775,6 +790,11 @@ widgets:
 
         assert!(set_env_value(&file, "YASB_WEATHER_LOCATION", "Hanoi").unwrap());
         assert_eq!(env_value(&file, "YASB_WEATHER_LOCATION"), "Hanoi");
+
+        // A missing .env is created rather than treated as an empty file.
+        let fresh = dir.join("fresh.env");
+        assert!(set_env_value(&fresh, "YASB_WALLPAPER_DIR", "C:/images").unwrap());
+        assert_eq!(env_value(&fresh, "YASB_WALLPAPER_DIR"), "C:/images");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

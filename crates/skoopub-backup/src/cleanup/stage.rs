@@ -285,20 +285,18 @@ fn command_stdout(exe: &Path, args: &[&str]) -> String {
 }
 
 /// `opencode auth list --format json` reports one entry per integration with a
-/// `connections` array; any connection means stored credentials exist.
-pub(crate) fn has_credentials(list_json: &str) -> bool {
-    let Ok(value) = json::parse(list_json) else {
-        return false;
-    };
-    let Some(items) = value.as_array() else {
-        return false;
-    };
-    items.iter().any(|item| {
+/// `connections` array; any connection means stored credentials exist. `None`
+/// means the output could not be read, which is not the same as "no credentials":
+/// the wipe that follows would destroy them without a backup.
+pub(crate) fn credentials_state(list_json: &str) -> Option<bool> {
+    let value = json::parse(list_json).ok()?;
+    let items = value.as_array()?;
+    Some(items.iter().any(|item| {
         item.get("connections")
             .and_then(json::Json::as_array)
             .map(|connections| !connections.is_empty())
             .unwrap_or(false)
-    })
+    }))
 }
 
 /// `opencode auth export` into `auth/export.json`, retrying with `--standalone`
@@ -308,9 +306,18 @@ fn export_auth(cli: Option<&Path>, auth_dir: &Path, log: &Log) -> Result<bool, S
         log.line("opencode CLI not found - skipping credential export");
         return Ok(false);
     };
-    if !has_credentials(&command_stdout(exe, &["auth", "list", "--format", "json"])) {
-        log.line("opencode has no stored credentials - skipping credential export");
-        return Ok(false);
+    match credentials_state(&command_stdout(exe, &["auth", "list", "--format", "json"])) {
+        Some(true) => {}
+        Some(false) => {
+            log.line("opencode has no stored credentials - skipping credential export");
+            return Ok(false);
+        }
+        None => {
+            return Err(
+                "could not read `opencode auth list`; refusing to remove credentials without a verified backup."
+                    .to_string(),
+            )
+        }
     }
     let file = auth_dir.join("export.json");
     for standalone in [false, true] {
@@ -396,13 +403,15 @@ pub(crate) fn opencode(paths: &LocalPaths, dest: &Path, log: &Log) -> Result<boo
     Ok(copied)
 }
 
-pub(crate) fn ssh(plan: &SnapshotPlan, dest: &Path, log: &Log) -> bool {
+/// `Ok(false)` means there is nothing to save; a copy that failed is an error,
+/// because the key wipe that follows must not run without a snapshot.
+pub(crate) fn ssh(plan: &SnapshotPlan, dest: &Path, log: &Log) -> Result<bool, String> {
     let Some(spec) = plan.sources.first() else {
-        return false;
+        return Ok(false);
     };
     if !spec.from.is_dir() {
         log.line("~/.ssh not found - skipping SSH key snapshot");
-        return false;
+        return Ok(false);
     }
     let mut names: Vec<String> = fs::read_dir(&spec.from)
         .map(|entries| {
@@ -422,19 +431,17 @@ pub(crate) fn ssh(plan: &SnapshotPlan, dest: &Path, log: &Log) -> bool {
     names.sort();
     if names.is_empty() {
         log.line("no SSH keys found in ~/.ssh - skipping snapshot");
-        return false;
+        return Ok(false);
     }
-    if ensure_dir(dest).is_err() {
-        return false;
-    }
+    ensure_dir(dest)?;
     let mut copied = false;
     for name in names {
         log.line(format!("staging ssh/{name}"));
-        if fs::copy(spec.from.join(&name), dest.join(&name)).is_ok() {
-            copied = true;
-        }
+        fs::copy(spec.from.join(&name), dest.join(&name))
+            .map_err(|err| format!("could not stage {}: {err}", spec.from.join(&name).display()))?;
+        copied = true;
     }
-    copied
+    Ok(copied)
 }
 
 /// A file Claude Code is writing may be skipped with a warning, but the login
@@ -658,11 +665,16 @@ mod tests {
 
     #[test]
     fn credentials_are_detected_from_the_auth_list_json() {
-        assert!(has_credentials(
-            r#"[{"id":"github","connections":[{"id":"work"}]}]"#
-        ));
-        assert!(!has_credentials(r#"[{"id":"github","connections":[]}]"#));
-        assert!(!has_credentials("not json"));
-        assert!(!has_credentials(""));
+        assert_eq!(
+            credentials_state(r#"[{"id":"github","connections":[{"id":"work"}]}]"#),
+            Some(true)
+        );
+        assert_eq!(
+            credentials_state(r#"[{"id":"github","connections":[]}]"#),
+            Some(false)
+        );
+        // Unreadable output must not look like "no credentials".
+        assert_eq!(credentials_state("not json"), None);
+        assert_eq!(credentials_state(""), None);
     }
 }

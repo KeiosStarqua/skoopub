@@ -343,9 +343,17 @@ fn taskbar_autohide(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let desired = if disable { 0x02 } else { 0x03 };
-    let Some(settings) = reg_get_binary(TASKBAR_KEY, "Settings").ok().flatten() else {
-        println!("  taskbar: StuckRects3\\Settings not found - skipping");
-        return Ok(ExitCode::SUCCESS);
+    let settings = match reg_get_binary(TASKBAR_KEY, "Settings") {
+        Ok(Some(settings)) => settings,
+        Ok(None) => {
+            println!("  taskbar: StuckRects3\\Settings not found - skipping");
+            return Ok(ExitCode::SUCCESS);
+        }
+        // Still non-fatal, but a read error is not "not found".
+        Err(err) => {
+            println!("  taskbar: could not read StuckRects3\\Settings ({err}) - skipping");
+            return Ok(ExitCode::SUCCESS);
+        }
     };
     let Some(updated) = taskbar_settings(&settings, desired) else {
         if settings.len() <= 8 {

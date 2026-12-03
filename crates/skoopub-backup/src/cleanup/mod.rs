@@ -179,6 +179,7 @@ fn execute(options: &args::Options) -> ExitCode {
     }
 
     let mut remote_backups: Vec<String> = Vec::new();
+    let mut staging_removed = true;
     // A stale `profiles.ini` entry is dropped before staging, as the script did:
     // a profile without `prefs.js` is not a profile Firefox is using.
     let profiles: Vec<PathBuf> = if options.skip_backup {
@@ -233,11 +234,13 @@ fn execute(options: &args::Options) -> ExitCode {
                 return ExitCode::from(1);
             }
             log.line("remote backups verified - auth cleanup may proceed");
-            remove_path(&staging, true, false, &log);
+            // The staging copy holds sign-in tokens, so a failed delete is a
+            // failed cleanup, not a warning.
+            staging_removed = remove_path(&staging, true, false, &log);
         }
     }
 
-    let mut wiped = true;
+    let mut wiped = staging_removed;
     if options.backup_only {
         log.line("BackupOnly: skipping all auth removal");
     } else {
@@ -418,8 +421,12 @@ fn upload_all(
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "custom".to_string());
         if !custom.exists() {
-            log.line(format!("custom backup path missing: {}", custom.display()));
-            continue;
+            // An explicitly requested path that is not there is a failed backup,
+            // not something to skip while the auth wipe goes ahead.
+            return Err(format!(
+                "custom backup path not found: {}",
+                custom.display()
+            ));
         }
         let custom_root = staging.join(format!("custom-{leaf}"));
         stage::ensure_dir(&custom_root)?;
@@ -517,7 +524,7 @@ fn upload_all(
     if !options.no_ssh {
         let root = staging.join("ssh");
         let plan = App::Ssh.snapshot_plan(paths, stamp, &[]);
-        if stage::ssh(&plan, &root, log) {
+        if stage::ssh(&plan, &root, log)? {
             bundles.push(bundle(
                 App::Ssh,
                 &options.ssh_remote_path,
@@ -540,6 +547,11 @@ fn upload_all(
         }
     }
 
+    if bundles.is_empty() {
+        return Err(
+            "nothing was staged; refusing to remove auth without a verified backup".to_string(),
+        );
+    }
     match options.transport {
         Transport::Tailscale => {
             remote_backups.extend(upload::send_all(staging, stamp, &peer, &bundles, log)?);

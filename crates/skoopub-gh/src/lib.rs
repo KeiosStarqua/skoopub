@@ -157,9 +157,14 @@ fn setup(args: &[String]) -> Result<ExitCode, String> {
         }
     }
 
-    let account = stored_account(host)
-        .or_else(|| token_from(&gh, host))
-        .unwrap_or_else(|| "(token)".to_string());
+    let account = match stored_account(host).or_else(|| token_from(&gh, host)) {
+        Some(account) => account,
+        None => {
+            return Err(format!(
+                "gh auth login finished but no account is stored for {host} (run `gh auth login`)"
+            ))
+        }
+    };
     field("account", &account);
 
     let mut child = Command::new(&gh)

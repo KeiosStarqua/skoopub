@@ -98,10 +98,16 @@ pub(crate) fn run(args: &[String]) -> Result<ExitCode, String> {
             match options.action.as_str() {
                 "inspect" => Section::Inspect(inspect_rows(&devices)),
                 "stack" => Section::Stack(stack_rows(&devices)),
-                _ => Section::Integrity(integrity_rows(&devices, options.deep)),
+                _ => match integrity_rows(&devices, options.deep) {
+                    Ok(rows) => Section::Integrity(rows),
+                    Err(err) => return super::fail(&err),
+                },
             }
         }
-        "filters" => Section::Filters(filter_rows()),
+        "filters" => match filter_rows() {
+            Ok(rows) => Section::Filters(rows),
+            Err(err) => return super::fail(&err),
+        },
         "events" => match event_rows(options.days) {
             Ok(events) => Section::Events(events),
             Err(err) => return super::fail(&err),
@@ -344,12 +350,14 @@ impl FilterRow {
     }
 }
 
-pub(crate) fn filter_rows() -> Vec<FilterRow> {
+pub(crate) fn filter_rows() -> Result<Vec<FilterRow>, String> {
     let mut rows = Vec::new();
+    let mut read = 0;
     for (class, guid, allowed) in CLASSES {
         let Some(values) = wmi::class_filters(guid) else {
             continue;
         };
+        read += 1;
         for (kind, filters) in [("Upper", &values.upper), ("Lower", &values.lower)] {
             if filters.is_empty() {
                 rows.push(FilterRow {
@@ -370,7 +378,14 @@ pub(crate) fn filter_rows() -> Vec<FilterRow> {
             }
         }
     }
-    rows
+    if read == 0 {
+        // An empty table here reads as "no third-party filter", which is the
+        // one answer this command must never invent when the registry failed.
+        return Err(
+            "could not read the Mouse, HIDClass and USB class filters from the registry".to_string(),
+        );
+    }
+    Ok(rows)
 }
 
 /// A filter the class does not ship itself sits in the stack for any app that
@@ -411,9 +426,15 @@ impl IntegrityRow {
     }
 }
 
-fn integrity_rows(devices: &[wmi::Device], deep: bool) -> Vec<IntegrityRow> {
+fn integrity_rows(devices: &[wmi::Device], deep: bool) -> Result<Vec<IntegrityRow>, String> {
     let system_root = env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
     let services = wmi::driver_services();
+    if services.is_empty() {
+        // Every Windows machine has driver services; an empty list is the
+        // registry read failing, and an empty table would read as "nothing to
+        // check".
+        return Err("could not read the driver services from the registry".to_string());
+    }
     let mut images: Vec<(String, String)> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for service in &services {
@@ -459,7 +480,7 @@ fn integrity_rows(devices: &[wmi::Device], deep: bool) -> Vec<IntegrityRow> {
     if deep {
         rows.push(sfc_row());
     }
-    rows
+    Ok(rows)
 }
 
 fn push_image(
@@ -956,8 +977,14 @@ fn report(options: &Options) -> Result<ExitCode, String> {
     };
     let inspect = inspect_rows(&devices);
     let stack = stack_rows(&devices);
-    let filters = filter_rows();
-    let integrity = integrity_rows(&devices, options.deep);
+    let filters = match filter_rows() {
+        Ok(filters) => filters,
+        Err(err) => return super::fail(&err),
+    };
+    let integrity = match integrity_rows(&devices, options.deep) {
+        Ok(integrity) => integrity,
+        Err(err) => return super::fail(&err),
+    };
     let events = match event_rows(options.days) {
         Ok(events) => events,
         Err(err) => return super::fail(&err),
@@ -1110,6 +1137,15 @@ mod tests {
         assert!(third_party(allowed, "LogiLDA"));
         assert!(!third_party(CLASSES[2].2, "usbccgp"));
         assert!(third_party(CLASSES[1].2, "anything"));
+    }
+
+    /// The Windows-only readers yield nothing off Windows, which is exactly the
+    /// "registry unreadable" case: it must fail, not print an empty table.
+    #[cfg(not(windows))]
+    #[test]
+    fn an_unreadable_registry_is_an_error_not_an_empty_table() {
+        assert!(filter_rows().is_err());
+        assert!(integrity_rows(&[], false).is_err());
     }
 
     #[test]

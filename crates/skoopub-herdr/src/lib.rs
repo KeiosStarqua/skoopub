@@ -333,7 +333,13 @@ fn resolve_tailscale_cli() -> Option<PathBuf> {
         }
     }
     for root in scoop_roots() {
+        candidates.push(root.join("shims/tailscale.exe"));
         candidates.push(root.join("apps/tailscale/current/tailscale.exe"));
+    }
+    // A shell opened before the storage choice has no `$SCOOP`; the running
+    // daemon still names the package folder, and the CLI sits next to it.
+    for daemon in skoopub_windows::tailscaled_processes() {
+        candidates.push(std::path::Path::new(&daemon.path).with_file_name("tailscale.exe"));
     }
     candidates.into_iter().find(|path| path.is_file())
 }
