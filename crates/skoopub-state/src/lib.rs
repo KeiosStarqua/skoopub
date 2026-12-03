@@ -10,6 +10,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+/// The exe that reads and writes the state. A state.json from another version
+/// is not reused: its checkpoints describe a step list that exe no longer has.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// The marker filenames the installers actually write under `skoop\`.
 pub struct Markers;
 
@@ -62,8 +66,20 @@ impl State {
         self.markers.contains(name)
     }
 
+    /// What survives a version change: a `.done` marker records an app restored
+    /// on this machine, not a step some exe claimed to finish.
+    fn markers_only(self) -> State {
+        State {
+            completed: BTreeSet::new(),
+            failed: BTreeMap::new(),
+            markers: self.markers,
+        }
+    }
+
     fn to_json(&self) -> String {
-        let mut out = String::from("{\n  \"completed\": ");
+        let mut out = String::from("{\n  \"version\": ");
+        push_quoted(&mut out, VERSION);
+        out.push_str(",\n  \"completed\": ");
         push_string_array(&mut out, &self.completed);
         out.push_str(",\n  \"failed\": {");
         for (index, (name, reason)) in self.failed.iter().enumerate() {
@@ -114,6 +130,18 @@ impl State {
         }
         state
     }
+}
+
+/// The exe version recorded in a state document; a file without the field
+/// predates version scoping, so it never matches.
+fn document_version(fields: &[(String, json::Json)]) -> String {
+    fields
+        .iter()
+        .find_map(|(key, value)| match (key.as_str(), value) {
+            ("version", json::Json::Text(text)) => Some(text.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// Steps in the caller's order that have not been completed yet.
@@ -180,13 +208,18 @@ impl StateStore {
     }
 
     /// A missing, unreadable or corrupt file is an empty state: recovery must
-    /// never be blocked by the very file it is trying to repair.
+    /// never be blocked by the very file it is trying to repair. A state from
+    /// another version only keeps its `.done` markers, so an upgraded exe runs
+    /// its steps again instead of trusting checkpoints it no longer owns.
     pub fn load(&self) -> State {
         let Ok(text) = fs::read_to_string(&self.path) else {
             return State::default();
         };
         match json::parse(&text) {
-            Some(json::Json::Object(fields)) => State::from_json(&fields),
+            Some(json::Json::Object(fields)) if document_version(&fields) == VERSION => {
+                State::from_json(&fields)
+            }
+            Some(json::Json::Object(fields)) => State::from_json(&fields).markers_only(),
             _ => State::default(),
         }
     }
@@ -476,7 +509,10 @@ Usage:
 
 State lives in %LOCALAPPDATA%\\skoop\\state.json on Windows (the temp dir
 elsewhere) and is saved atomically: a killed writer leaves the old state
-intact, and a missing or corrupt file starts as an empty state.
+intact, and a missing or corrupt file starts as an empty state. The file
+records the exe version that wrote it: a state.json from another version keeps
+its markers but forgets completed and failed steps, so upgrading skoopub re-runs
+the steps instead of trusting old checkpoints.
 
 `mark` is idempotent and clears a prior failure for that step. `resume` reads
 the phase order from a phases.json, prints the first phase that has no
@@ -687,6 +723,7 @@ mod tests {
         assert_eq!(loaded, state);
         let json = fs::read_to_string(&path).unwrap();
         assert!(!json.starts_with('\u{feff}'), "state.json must have no BOM");
+        assert!(json.contains(&format!("\"version\": \"{VERSION}\"")));
         assert!(json.contains("core-terminal"));
         assert!(!temp_path(&path).exists(), "temp file must be renamed away");
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
@@ -730,9 +767,38 @@ mod tests {
         assert_eq!(store.load(), State::default());
 
         // Unknown fields are ignored; the known ones still load.
-        fs::write(&path, b"{\"version\": 2, \"completed\": [\"a\"]}").unwrap();
+        let text = format!("{{\"version\": \"{VERSION}\", \"future\": 1, \"completed\": [\"a\"]}}");
+        fs::write(&path, text).unwrap();
         let loaded = store.load();
         assert!(loaded.is_completed("a"));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn another_versions_state_keeps_markers_and_forgets_steps() {
+        let path = scratch("other-version");
+        let store = StateStore::new(path.clone());
+        fs::write(
+            &path,
+            b"{\"version\": \"0.0.1\", \"completed\": [\"apps\"], \
+              \"failed\": {\"apps\": \"network down\"}, \"markers\": [\"ssh-restore.done\"]}",
+        )
+        .unwrap();
+
+        let loaded = store.load();
+        assert!(!loaded.is_completed("apps"));
+        assert!(loaded.failed.is_empty());
+        assert!(loaded.has_marker("ssh-restore.done"));
+
+        // A file without a version (written before the field existed) is stale too.
+        fs::write(&path, b"{\"completed\": [\"apps\"]}").unwrap();
+        assert!(!store.load().is_completed("apps"));
+
+        // Saving again stamps the running version, so the next load keeps the step.
+        let mut state = State::default();
+        state.mark_completed("apps");
+        store.save(&state).unwrap();
+        assert!(store.load().is_completed("apps"));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

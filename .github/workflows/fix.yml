@@ -91,8 +91,9 @@ jobs:
         shell: bash
         run: cat "$RUNNER_TEMP/report/summary.md" 2>/dev/null || echo "no summary written"
 
+      # Not `always()`: a cancelled run must not commit or comment half-done work.
       - name: Open a pull request with the change
-        if: always()
+        if: always() && !cancelled()
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
