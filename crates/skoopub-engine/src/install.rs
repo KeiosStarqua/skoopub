@@ -82,8 +82,9 @@ Options:
 Every step runs one `skoopub <command>` child and is recorded in the log as
 `==> title` followed by its output. Each finished phase is checkpointed in
 %LOCALAPPDATA%\\skoop\\state.json (`skoopub state status`), so a re-run continues
-at the first phase without one. Exit codes: 0 all steps ran, 1 a step failed,
-2 bad usage.";
+at the first phase without one. A state.json written by another skoopub version
+is ignored (its `.done` markers are kept), so an upgrade runs the steps again.
+Exit codes: 0 all steps ran, 1 a step failed, 2 bad usage.";
 
 /// The menu choice and its effect on the options, as in `install.ps1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
