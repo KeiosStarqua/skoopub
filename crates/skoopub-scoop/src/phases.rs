@@ -286,7 +286,35 @@ fn run_phase(
         let mut finished: Vec<Imported> = Vec::new();
         if !prerequisites.is_empty() {
             match install_apps(plan, phase, &prerequisites, options, 1) {
-                Ok(mut results) => finished.append(&mut results),
+                Ok(mut results) => {
+                    // A 7zip/git failure here is almost always `msiexec`
+                    // refusing 7zip's MSI (`0x800300FD`), and every later
+                    // package needs 7z. Switch Scoop's extractor and retry once.
+                    let missing = retry_names(&results, roots);
+                    if !missing.is_empty() {
+                        println!(
+                            "    msiexec could not install {} - switching Scoop to lessmsi and retrying once",
+                            missing.join(", ")
+                        );
+                        if let Ok(scoop) = scoop_program(options) {
+                            let args = vec![
+                                "config".to_string(),
+                                "use_lessmsi".to_string(),
+                                "true".to_string(),
+                            ];
+                            let _ = run_child("scoop config use_lessmsi", &scoop, &args, None);
+                        }
+                        let refs: Vec<&str> = missing.iter().map(String::as_str).collect();
+                        match install_apps(plan, phase, &refs, options, 1) {
+                            Ok(mut again) => {
+                                results.retain(|result| !missing.contains(&result.name));
+                                results.append(&mut again);
+                            }
+                            Err(err) => phase_error(&mut exit, err),
+                        }
+                    }
+                    finished.append(&mut results);
+                }
                 Err(err) => phase_error(&mut exit, err),
             }
         }
@@ -438,6 +466,16 @@ fn prerequisites_first<'a>(pending: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) 
         }
     }
     (first, rest)
+}
+
+/// The prerequisite apps that did not install: a non-zero exit or a missing
+/// `current` link (Scoop exits 0 even when the child install failed).
+fn retry_names(results: &[Imported], roots: &[PathBuf]) -> Vec<String> {
+    results
+        .iter()
+        .filter(|result| result.exit != 0 || !app_present(&result.name, roots))
+        .map(|result| result.name.clone())
+        .collect()
 }
 
 struct Job {
@@ -949,6 +987,28 @@ mod tests {
         assert_eq!(rest, vec!["pwsh", "rio", "vicinae"]);
         let (first, rest) = prerequisites_first(&[]);
         assert!(first.is_empty() && rest.is_empty());
+    }
+
+    #[test]
+    fn a_failed_prerequisite_is_retried() {
+        let root = std::env::temp_dir().join(format!("skoop-prereq-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("apps").join("git").join("current")).unwrap();
+        let imported = |name: &str, exit: i32| Imported {
+            name: name.to_string(),
+            seconds: 0.0,
+            exit,
+            error: String::new(),
+        };
+
+        // Exit 0 with a `current` link means installed; anything else retries.
+        let results = vec![imported("git", 0), imported("7zip", 1)];
+        assert_eq!(retry_names(&results, &[root.clone()]), vec!["7zip"]);
+        // Scoop's fake success: exit 0 but the app never landed.
+        let results = vec![imported("7zip", 0)];
+        assert_eq!(retry_names(&results, &[root.clone()]), vec!["7zip"]);
+        assert!(retry_names(&[], &[root.clone()]).is_empty());
+
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
