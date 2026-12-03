@@ -3,6 +3,8 @@
 //! One `scoop bucket add` per bucket the phase needs, then one
 //! `scoop install <bucket>/<app>[@<version>]` per pending app - one child per
 //! app, so a phase installs several at a time - then the phase's winget ids.
+//! `git` and `7zip` install first and one at a time: `bucket add` needs git and
+//! two parallel installs race over Scoop's shared 7zip dependency.
 //! Every install is verified by the app's `current` directory, because a
 //! `scoop install` that prints an error can still exit 0. Manifests default to
 //! the repo checkout and fall back to the copies embedded in this binary, so
@@ -36,10 +38,14 @@ Usage:
                        [--root-only] [--plan-only]
   skoopub scoop --help
 
-The phase's buckets are added once (`scoop bucket add`), then every pending app
-is installed with `scoop install <bucket>/<app>[@<version>]`, one child per app,
-and its `current` directory is checked afterwards; the phase ends with the
-`package times:` table. A phase's Winget ids run after its Scoop apps:
+The phase's `git`/`7zip` install first, one at a time (Scoop needs git for
+`bucket add` and its own update, 7z for archives); then its buckets are added
+once (`scoop bucket add`) and every pending app is installed with
+`scoop install <bucket>/<app>[@<version>]`, one child per app, and its `current`
+directory is checked afterwards; the phase ends with the `package times:` table.
+A bucket that `scoop bucket add` exits 0 on without creating is an error: Scoop
+prints `Git is required for buckets` and still exits 0. A phase's Winget ids run
+after its Scoop apps:
 `winget list --id <id> --exact` skips an installed one, else
 `winget install -e --id <id> --accept-package-agreements
 --accept-source-agreements`; a missing winget fails the phase, not the run.
@@ -253,8 +259,8 @@ struct Imported {
     error: String,
 }
 
-/// One phase: buckets, then the pending apps, then the winget ids. Returns the
-/// phase exit code, its timing rows and how long the Scoop part took.
+/// One phase: prerequisites, buckets, the remaining apps, then the winget ids.
+/// Returns the phase exit code, its timing rows and how long the Scoop part took.
 fn run_phase(
     plan: &Plan,
     phase: &Phase,
@@ -273,50 +279,57 @@ fn run_phase(
         }
     } else {
         let started = Instant::now();
-        let imported = match ensure_buckets(plan, phase, options, roots) {
-            Ok(0) => install_apps(plan, phase, pending, options),
+        // `git` and `7zip` go first and one at a time: `bucket add` needs git,
+        // and two parallel installs raced over Scoop's shared 7zip dependency
+        // (one uninstalled the other's copy, so its MSI extraction failed).
+        let (prerequisites, remainder) = prerequisites_first(pending);
+        let mut finished: Vec<Imported> = Vec::new();
+        if !prerequisites.is_empty() {
+            match install_apps(plan, phase, &prerequisites, options, 1) {
+                Ok(mut results) => finished.append(&mut results),
+                Err(err) => phase_error(&mut exit, err),
+            }
+        }
+        match ensure_buckets(plan, phase, options, roots) {
+            Ok(0) => {
+                if !remainder.is_empty() {
+                    match install_apps(plan, phase, &remainder, options, options.throttle_limit) {
+                        Ok(mut results) => finished.append(&mut results),
+                        Err(err) => phase_error(&mut exit, err),
+                    }
+                }
+            }
+            // Buckets are what every non-main app installs from; without them
+            // the rest of the phase can only fail with "Couldn't find manifest".
             Ok(code) => {
-                exit = code;
-                Ok(Vec::new())
-            }
-            Err(err) => {
-                println!("    {err}");
-                exit = 1;
-                Ok(Vec::new())
-            }
-        };
-        match imported {
-            Ok(results) => {
-                for result in results {
-                    let mut ok = result.exit == 0;
-                    let mut error = result.error;
-                    // Scoop exits 0 even when the child install failed.
-                    if ok && !app_present(&result.name, roots) {
-                        ok = false;
-                        error = format!(
-                            "scoop install reported success but '{}' is not installed",
-                            result.name
-                        );
-                    }
-                    if !error.is_empty() {
-                        println!("    {error}");
-                    }
-                    if !ok && exit == 0 {
-                        exit = if result.exit != 0 { result.exit } else { 1 };
-                    }
-                    timings.push(Timing {
-                        name: result.name,
-                        seconds: result.seconds,
-                        ok,
-                    });
-                }
-            }
-            Err(err) => {
-                println!("    {err}");
                 if exit == 0 {
-                    exit = 1;
+                    exit = code;
                 }
             }
+            Err(err) => phase_error(&mut exit, err),
+        }
+        for result in finished {
+            let mut ok = result.exit == 0;
+            let mut error = result.error;
+            // Scoop exits 0 even when the child install failed.
+            if ok && !app_present(&result.name, roots) {
+                ok = false;
+                error = format!(
+                    "scoop install reported success but '{}' is not installed",
+                    result.name
+                );
+            }
+            if !error.is_empty() {
+                println!("    {error}");
+            }
+            if !ok && exit == 0 {
+                exit = if result.exit != 0 { result.exit } else { 1 };
+            }
+            timings.push(Timing {
+                name: result.name,
+                seconds: result.seconds,
+                ok,
+            });
         }
         elapsed = Some(started.elapsed().as_secs_f64());
     }
@@ -359,10 +372,7 @@ fn ensure_buckets(
 ) -> Result<i32, String> {
     let mut missing = Vec::new();
     for name in &phase.buckets {
-        if roots
-            .iter()
-            .any(|root| root.join("buckets").join(name).is_dir())
-        {
+        if bucket_present(name, roots) {
             continue;
         }
         let source = plan
@@ -387,8 +397,47 @@ fn ensure_buckets(
         if exit != 0 {
             return Ok(exit);
         }
+        // `scoop bucket add` prints "Git is required for buckets" and still
+        // exits 0, so the directory is the only proof the bucket exists.
+        if !bucket_present(&name, roots) {
+            return Err(format!(
+                "bucket '{name}' was not added (Scoop needs git for buckets: install `main/git` first)"
+            ));
+        }
     }
     Ok(0)
+}
+
+fn bucket_present(name: &str, roots: &[PathBuf]) -> bool {
+    roots
+        .iter()
+        .any(|root| root.join("buckets").join(name).is_dir())
+}
+
+/// Print a phase-level error and fail the phase; a specific exit code set
+/// earlier (`scoop bucket add`'s) is kept.
+fn phase_error(exit: &mut i32, error: String) {
+    println!("    {error}");
+    if *exit == 0 {
+        *exit = 1;
+    }
+}
+
+/// `git` and `7zip` first, the rest in manifest order. Scoop needs git for
+/// `bucket add` and its own update, and 7z for every archive, so they install
+/// one at a time before anything that triggers a shared dependency install.
+fn prerequisites_first<'a>(pending: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) {
+    const PREREQUISITES: [&str; 2] = ["git", "7zip"];
+    let mut first = Vec::new();
+    let mut rest = Vec::new();
+    for name in pending {
+        if PREREQUISITES.contains(name) {
+            first.push(*name);
+        } else {
+            rest.push(*name);
+        }
+    }
+    (first, rest)
 }
 
 struct Job {
@@ -403,6 +452,7 @@ fn install_apps(
     phase: &Phase,
     pending: &[&str],
     options: &Options,
+    limit: usize,
 ) -> Result<Vec<Imported>, String> {
     let scoop = scoop_program(options)?;
     let mut jobs = Vec::new();
@@ -427,8 +477,8 @@ fn install_apps(
             .collect::<Vec<_>>()
             .join(", ")
     );
-    Ok(if options.throttle_limit > 1 {
-        run_parallel(&jobs, &scoop, options.throttle_limit)
+    Ok(if limit > 1 {
+        run_parallel(&jobs, &scoop, limit)
     } else {
         run_sequential(&jobs, &scoop)
     })
@@ -889,6 +939,16 @@ mod tests {
         .unwrap();
         assert_eq!(options.from.as_deref(), Some("shell"));
         assert_eq!(options.stop_after.as_deref(), Some("tailscale"));
+    }
+
+    #[test]
+    fn git_and_7zip_install_before_the_parallel_batch() {
+        let pending = ["pwsh", "rio", "git", "vicinae", "7zip"];
+        let (first, rest) = prerequisites_first(&pending);
+        assert_eq!(first, vec!["git", "7zip"]);
+        assert_eq!(rest, vec!["pwsh", "rio", "vicinae"]);
+        let (first, rest) = prerequisites_first(&[]);
+        assert!(first.is_empty() && rest.is_empty());
     }
 
     #[test]
