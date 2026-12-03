@@ -74,17 +74,29 @@ pub fn failure(steps: &[String], log: Option<&Path>, mode: &str) -> Result<Strin
     let log_text = log.map(read_log).unwrap_or_default();
     let log_display = log
         .map(|path| issue::redact(&path.display().to_string(), home.as_deref()));
+    let disks = disk_facts();
     let facts = issue::Facts {
         version: VERSION,
         system: &system(),
         mode,
         steps,
         log: log_display.as_deref(),
+        disks: &disks,
     };
     let excerpt = issue::excerpt(&log_text, home.as_deref());
     let title = issue::title(VERSION, steps);
     let body = issue::body(&facts, &excerpt);
     post(&repo, &token, &title, &body)
+}
+
+/// The drives the failing machine has and the storage root it chose; a full or
+/// missing volume is the cause of an install failure often enough to publish it.
+fn disk_facts() -> String {
+    let root = skoopub_storage::StorageConfig::load()
+        .ok()
+        .flatten()
+        .map(|config| config.root.display().to_string());
+    issue::disks(&skoopub_windows::logical_volumes(), root.as_deref())
 }
 
 fn post(repo: &str, token: &str, title: &str, body: &str) -> Result<String, String> {
@@ -202,12 +214,14 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let log_display = log
         .as_deref()
         .map(|path| issue::redact(&path.display().to_string(), home.as_deref()));
+    let disks = disk_facts();
     let facts = issue::Facts {
         version: VERSION,
         system: &system(),
         mode: &mode,
         steps: &steps,
         log: log_display.as_deref(),
+        disks: &disks,
     };
     let excerpt = issue::excerpt(&log_text, home.as_deref());
     let title = issue::title(VERSION, &steps);

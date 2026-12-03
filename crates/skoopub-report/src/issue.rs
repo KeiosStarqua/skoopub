@@ -1,6 +1,8 @@
 //! Pure payload pieces: the log excerpt, its redaction and the JSON request.
 //! Nothing here touches the network, the filesystem or the environment.
 
+use skoopub_windows::VolumeInfo;
+
 const TAIL_LINES: usize = 120;
 const ERROR_LINES: usize = 15;
 /// GitHub caps an issue body at 64 KB; leave room for the facts and the fence.
@@ -169,6 +171,38 @@ pub fn title(version: &str, steps: &[String]) -> String {
     format!("install failed: {short} (v{version})")
 }
 
+/// `C:\ (system, 120.5 GB free); B:\ (0.4 GB free)` plus the persisted storage
+/// root. Volume discovery is Windows-only, so a report from elsewhere carries
+/// no disks rather than a fabricated zero.
+pub fn disks(volumes: &[VolumeInfo], storage_root: Option<&str>) -> String {
+    let mut parts: Vec<String> = volumes
+        .iter()
+        .map(|volume| {
+            let mut notes = Vec::new();
+            if volume.is_system {
+                notes.push("system".to_string());
+            }
+            if !volume.label.is_empty() {
+                notes.push(volume.label.clone());
+            }
+            notes.push(format!("{} GB free", free_gb(volume.free_bytes)));
+            format!("{} ({})", volume.path.display(), notes.join(", "))
+        })
+        .collect();
+    if parts.is_empty() {
+        parts.push("none reported".to_string());
+    }
+    if let Some(root) = storage_root {
+        parts.push(format!("storage root {root}"));
+    }
+    parts.join("; ")
+}
+
+fn free_gb(bytes: u64) -> String {
+    const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+    format!("{}", ((bytes as f64 / GIB) * 100.0).round() / 100.0)
+}
+
 /// The issue body. GitHub renders the fence even when the log contains
 /// backticks, so `~~~` keeps a broken fence out of the report.
 pub fn body(facts: &Facts, excerpt: &str) -> String {
@@ -180,6 +214,7 @@ pub fn body(facts: &Facts, excerpt: &str) -> String {
          - system: {system}\n\
          - mode: {mode}\n\
          - failed steps: {steps}\n\
+         - disks: {disks}\n\
          - log: {log}\n\
          \n\
          {excerpt}\n\
@@ -194,6 +229,7 @@ pub fn body(facts: &Facts, excerpt: &str) -> String {
             .map(|step| format!("`{step}`"))
             .collect::<Vec<_>>()
             .join(", "),
+        disks = facts.disks,
         log = facts.log.unwrap_or("(no log file)"),
     )
 }
@@ -204,6 +240,8 @@ pub struct Facts<'a> {
     pub mode: &'a str,
     pub steps: &'a [String],
     pub log: Option<&'a str>,
+    /// Rendered by [`disks`]: the drives plus the persisted storage root.
+    pub disks: &'a str,
 }
 
 /// `POST /repos/{repo}/issues` body. `labels` is `auto-report`, which the
@@ -269,6 +307,7 @@ mod tests {
             mode: "full",
             steps,
             log: Some(r"C:\Users\someone\AppData\Local\skoop\install-1.log"),
+            disks: r"B:\ (0.4 GB free); storage root B:\skoopub",
         }
     }
 
@@ -373,10 +412,45 @@ mod tests {
     }
 
     #[test]
-    fn the_body_names_the_steps_and_the_home_free_log_path() {
+    fn the_body_names_the_steps_the_disks_and_the_home_free_log_path() {
         let text = body(&facts(), "~~~text\nx\n~~~");
         assert!(text.contains("`apps`, `line`"));
         assert!(text.contains("0.8.49"));
+        assert!(text.contains("B:\\ (0.4 GB free); storage root B:\\skoopub"));
         assert!(text.contains("install-1.log"));
+    }
+
+    #[test]
+    fn disks_report_each_volume_and_the_storage_root() {
+        let volumes = vec![
+            VolumeInfo {
+                path: "C:\\".into(),
+                label: "Windows".into(),
+                free_bytes: 120 * 1024 * 1024 * 1024,
+                fixed: true,
+                ntfs: true,
+                healthy: true,
+                online: true,
+                is_system: true,
+                is_userdisk: false,
+            },
+            VolumeInfo {
+                path: "B:\\".into(),
+                label: String::new(),
+                free_bytes: 400 * 1024 * 1024,
+                fixed: true,
+                ntfs: true,
+                healthy: true,
+                online: true,
+                is_system: false,
+                is_userdisk: false,
+            },
+        ];
+        assert_eq!(
+            disks(&volumes, Some(r"B:\skoopub")),
+            r"C:\ (system, Windows, 120 GB free); B:\ (0.39 GB free); storage root B:\skoopub"
+        );
+        // A host without volume discovery says so instead of printing 0 GB.
+        assert_eq!(disks(&[], None), "none reported");
     }
 }

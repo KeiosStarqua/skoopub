@@ -8,3 +8,4 @@ publish = false
 [dependencies]
 skoopub-core = { workspace = true }
 skoopub-windows = { workspace = true }
+skoopub-storage = { workspace = true }
