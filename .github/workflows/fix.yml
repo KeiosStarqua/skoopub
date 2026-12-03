@@ -1,7 +1,7 @@
 name: Fix a reported install failure
 
 # `cancel-fix.yml` matches this name to stop the run when the issue is closed.
-run-name: Fix issue #${{ github.event.issue.number }}
+run-name: "Fix issue #${{ github.event.issue.number }}"
 
 # The installer files an issue with the `auto-report` label when a step fails on
 # a machine with no checkout. A maintainer can also add `opencode-fix` to any
