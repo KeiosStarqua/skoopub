@@ -7,6 +7,7 @@ GitHub Actions workflows for this repository.
 ## Ownership
 
 - `workflows/release.yml` - on `v*` tags (or `workflow_dispatch`) runs `cargo test --workspace --locked`, builds `skoopub-cli` and publishes `skoopub-x86_64-pc-windows-msvc.exe` + `.sha256`; `skoopub.ps1` consumes those assets.
+- `workflows/cancel-fix.yml` - on `issues: closed`, cancels the queued/running `fix.yml` run whose run name is `Fix issue #<n>` and comments once. It reads run names, so `fix.yml` must keep its `run-name:` line.
 - `workflows/fix.yml` - on an issue opened with `auto-report` (or any issue labelled `opencode-fix`): `npm install --global @opencode/cli`, `opencode run --standalone` on the issue body, then push `fix/issue-<n>` and `gh pr create`. It never merges; a run that changes nothing comments on the issue. The issue body is written to a file because a log tail breaks quoted arguments.
 - `workflows/ci.yml` - on every push, PR and `workflow_dispatch`: `cargo test --workspace --locked`, `tests/check-install.ps1`, a release build, `install.ps1 -DiagnoseStorage` (entry point without installing) and `scoop phases --plan-only` from a directory with no manifests (the piped-install state).
 - `workflows/mouse-release.yml` - builds `skoopub-mouse.exe` on `mouse-v*` tags (or `workflow_dispatch`) with the GNU toolchain and attaches it to the GitHub Release.

@@ -1,0 +1,45 @@
+name: Stop a fix run when its issue closes
+
+# A fix run can take minutes (the agent builds and tests the workspace). Closing
+# the issue is the way to say "stop": this cancels the queued or running fix
+# runs for that issue and leaves a comment saying why they stopped.
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  actions: write
+  issues: write
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel this issue's fix runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          # `fix.yml` names each run `Fix issue #<n>`, so the run is found
+          # without a run id being written into the issue.
+          ids=$(gh run list --repo "$REPO" --workflow fix.yml --limit 100 \
+            --json databaseId,displayTitle,status \
+            --jq ".[] | select(.displayTitle == \"Fix issue #$ISSUE\") | select(.status == \"in_progress\" or .status == \"queued\" or .status == \"pending\" or .status == \"waiting\") | .databaseId")
+          if [ -z "$ids" ]; then
+            echo "no queued or running fix run for issue #$ISSUE"
+            exit 0
+          fi
+          cancelled=0
+          for id in $ids; do
+            if gh run cancel "$id" --repo "$REPO"; then
+              echo "cancelled run $id"
+              cancelled=$((cancelled + 1))
+            fi
+          done
+          if [ "$cancelled" -gt 0 ]; then
+            gh issue comment "$ISSUE" --repo "$REPO" \
+              --body "Issue closed, so the fix run was cancelled." || true
+          fi
