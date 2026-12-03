@@ -154,17 +154,19 @@ fn is_secret_char(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-' || byte == b'.'
 }
 
-/// `install failed: apps, line` - the step ids the engine reported.
-pub fn title(steps: &[String]) -> String {
-    if steps.is_empty() {
-        return "install failed".to_string();
-    }
+/// `install failed: apps, line (v0.8.53)` - the step ids the engine reported,
+/// plus the exe version so an upgraded build files its own issue instead of
+/// being deduplicated against an older one.
+pub fn title(version: &str, steps: &[String]) -> String {
     let joined = steps.join(", ");
     let mut short: String = joined.chars().take(80).collect();
     if joined.chars().count() > 80 {
         short.push_str("...");
     }
-    format!("install failed: {short}")
+    if short.is_empty() {
+        return format!("install failed (v{version})");
+    }
+    format!("install failed: {short} (v{version})")
 }
 
 /// The issue body. GitHub renders the fence even when the log contains
@@ -357,9 +359,17 @@ mod tests {
     }
 
     #[test]
-    fn the_title_names_the_failed_steps() {
-        assert_eq!(title(&["apps".into(), "line".into()]), "install failed: apps, line");
-        assert_eq!(title(&[]), "install failed");
+    fn the_title_names_the_failed_steps_and_the_version() {
+        assert_eq!(
+            title("0.8.53", &["apps".into(), "line".into()]),
+            "install failed: apps, line (v0.8.53)"
+        );
+        assert_eq!(title("0.8.53", &[]), "install failed (v0.8.53)");
+        // A newer exe is a different title, so dedupe cannot match the old issue.
+        assert_ne!(title("0.8.53", &["apps".into()]), title("0.8.54", &["apps".into()]));
+        let long: Vec<String> = vec!["x".repeat(100)];
+        let short = title("1.0.0", &long);
+        assert!(short.ends_with("... (v1.0.0)"));
     }
 
     #[test]

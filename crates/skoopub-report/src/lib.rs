@@ -82,7 +82,7 @@ pub fn failure(steps: &[String], log: Option<&Path>, mode: &str) -> Result<Strin
         log: log_display.as_deref(),
     };
     let excerpt = issue::excerpt(&log_text, home.as_deref());
-    let title = issue::title(steps);
+    let title = issue::title(VERSION, steps);
     let body = issue::body(&facts, &excerpt);
     post(&repo, &token, &title, &body)
 }
@@ -210,7 +210,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         log: log_display.as_deref(),
     };
     let excerpt = issue::excerpt(&log_text, home.as_deref());
-    let title = issue::title(&steps);
+    let title = issue::title(VERSION, &steps);
     let body = issue::body(&facts, &excerpt);
 
     if dry_run {
