@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use skoopub_core::{find_program, path_dirs, scoop_root_with};
@@ -110,9 +110,17 @@ fn set_default_browser(root: &Path) {
             }
         }
     };
-    match Command::new(&exe).arg("--setDefaultBrowser").status() {
-        Ok(status) if status.success() => println!("Firefox set as the default browser"),
-        Ok(status) => println!("warning: firefox --setDefaultBrowser exited {status} (non-fatal)"),
+    // A fresh Firefox keeps running after `--setDefaultBrowser`, so waiting on
+    // it would hold the install until the browser is closed. The request is
+    // best-effort: start it, report it, move on.
+    match Command::new(&exe)
+        .arg("--setDefaultBrowser")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(_) => println!("Firefox set as the default browser"),
         Err(err) => {
             println!("warning: could not start firefox --setDefaultBrowser: {err} (non-fatal)")
         }

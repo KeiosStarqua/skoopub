@@ -346,6 +346,9 @@ pub(crate) struct InstallStep {
     /// Ask the operator a question: inherit the console instead of piping the
     /// output into the log, otherwise a picker cannot draw or be read.
     pub interactive: bool,
+    /// Start detached and let the run continue: for a step that can sit in a
+    /// UI for a long time without the rest of the flow depending on it.
+    pub background: bool,
     /// Phases recorded in the state file once this step succeeded.
     pub checkpoints: Vec<String>,
     pub action: Action,
@@ -371,6 +374,7 @@ fn cmd(id: &str, title: &str, argv: &[&str]) -> InstallStep {
         title: title.to_string(),
         fatal: false,
         interactive: false,
+        background: false,
         checkpoints: Vec::new(),
         action: Action::Command {
             argv: argv.iter().map(|s| (*s).to_string()).collect(),
@@ -384,6 +388,7 @@ fn cmd_v(id: &str, title: &str, argv: Vec<String>) -> InstallStep {
         title: title.to_string(),
         fatal: false,
         interactive: false,
+        background: false,
         checkpoints: Vec::new(),
         action: Action::Command { argv },
     }
@@ -395,6 +400,7 @@ fn inline(id: &str, title: &str, kind: Inline) -> InstallStep {
         title: title.to_string(),
         fatal: false,
         interactive: false,
+        background: false,
         checkpoints: Vec::new(),
         action: Action::Inline(kind),
     }
@@ -407,6 +413,11 @@ fn fatal(mut step: InstallStep) -> InstallStep {
 
 fn live(mut step: InstallStep) -> InstallStep {
     step.interactive = true;
+    step
+}
+
+fn detached(mut step: InstallStep) -> InstallStep {
+    step.background = true;
     step
 }
 
@@ -702,6 +713,7 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                         .to_string(),
                     fatal: true,
                     interactive: false,
+                    background: false,
                     checkpoints: Vec::new(),
                     action: Action::Phases {
                         from: phases[start].clone(),
@@ -750,6 +762,7 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                 title: "Installing the Tailscale phase".to_string(),
                 fatal: false,
                 interactive: false,
+                background: false,
                 checkpoints: Vec::new(),
                 action: Action::Phases {
                     from,
@@ -867,6 +880,7 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                     title: "Installing the remaining phases".to_string(),
                     fatal: false,
                     interactive: false,
+                    background: false,
                     checkpoints: Vec::new(),
                     action: Action::Phases {
                         from,
@@ -917,11 +931,11 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
         "Writing the Firefox policy and making it the default browser",
         &["firefox", "policy"],
     ));
-    steps.push(cmd(
+    steps.push(detached(cmd(
         "default-browser",
         "Making Firefox the default browser",
         &["default", "browser", "firefox"],
-    ));
+    )));
     steps.push(cmd(
         "tailscale-again",
         "Starting Tailscale and tagging this device again",
@@ -1237,6 +1251,37 @@ impl Ctx {
         result.map(|code| (lines, code))
     }
 
+    /// A step that must not hold the run. The Settings UI can sit in its own
+    /// process for a minute, so the child starts detached (own log, no pipes)
+    /// and the flow moves on; a step that writes into this run's log would keep
+    /// the reader threads alive until it exits.
+    pub(crate) fn background(&self, argv: &[String], id: &str) -> Result<String, String> {
+        let exe = env::current_exe().map_err(|err| format!("cannot locate skoopub.exe: {err}"))?;
+        let base = env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(env::temp_dir);
+        let log = base.join("skoop").join(format!("background-{id}.log"));
+        if let Some(parent) = log.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let out = File::create(&log)
+            .map_err(|err| format!("could not write {}: {err}", log.display()))?;
+        let err = out
+            .try_clone()
+            .map_err(|err| format!("could not write {}: {err}", log.display()))?;
+        let mut command = Command::new(&exe);
+        command
+            .args(argv)
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(out))
+            .stderr(Stdio::from(err));
+        let pid = skoopub_windows::spawn_detached(&mut command)?;
+        Ok(format!(
+            "started in the background (pid {pid}); its output is in {}",
+            log.display()
+        ))
+    }
+
     /// A child process this step drives directly (pwsh, cmd, git).
     pub(crate) fn run(&self, program: &str, args: &[String]) -> Result<i32, String> {
         let label = args.iter().take(2).cloned().collect::<Vec<_>>().join(" ");
@@ -1464,6 +1509,9 @@ pub fn install(args: &[String]) -> Result<ExitCode, String> {
         }
         sink.lock().unwrap().step(&step.title);
         let result = match &step.action {
+            Action::Command { argv } if step.background => {
+                ctx.background(argv, &step.id)
+            }
             Action::Command { argv } if step.interactive => ctx.command_live(argv).map(|_| String::new()),
             Action::Command { argv } => ctx.command(argv).map(|_| String::new()),
             Action::Phases { from, stop_after } => {
@@ -1940,6 +1988,18 @@ mod tests {
             assert!(at >= previous, "`{id}` is out of order");
             previous = at;
         }
+    }
+
+    #[test]
+    fn the_default_browser_step_never_holds_the_run() {
+        let steps = build_steps(&opts(), &State::default(), &phases());
+        let detached: Vec<&str> = steps
+            .iter()
+            .filter(|step| step.background)
+            .map(|step| step.id.as_str())
+            .collect();
+        // The Settings UI can sit there for a minute; the flow must not wait.
+        assert_eq!(detached, vec!["default-browser"]);
     }
 
     #[test]
