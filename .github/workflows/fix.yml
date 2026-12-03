@@ -18,7 +18,12 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: fix-issue-${{ github.event.issue.number }}
+  # The action is part of the group: `skoopub report` creates the issue with
+  # its label, so GitHub fires `opened` and `labeled` and both create a run.
+  # Only `opened` (or a maintainer's `opencode-fix` label) passes the job `if`;
+  # with one shared group the other run sat `pending` behind it for minutes
+  # instead of skipping at once.
+  group: fix-issue-${{ github.event.issue.number }}-${{ github.event.action }}
   cancel-in-progress: false
 
 jobs:

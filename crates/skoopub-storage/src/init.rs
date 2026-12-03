@@ -20,6 +20,7 @@ use crate::{path_map, StorageConfig};
 
 /// The shim files `Copy-ScoopCliToRoot` considers, in its order.
 const SHIM_ORDER: [&str; 3] = ["scoop.cmd", "scoop.ps1", "scoop"];
+const GIB: u64 = 1024 * 1024 * 1024;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct InitOptions {
@@ -352,7 +353,12 @@ pub(crate) fn run_init(args: &[String]) -> Result<ExitCode, String> {
 
 enum Chosen {
     Volume(Scored),
-    Manual { drive: String, root: PathBuf },
+    Manual {
+        drive: String,
+        root: PathBuf,
+        /// Measured at the drive root; `None` when discovery is unavailable.
+        free_bytes: Option<u64>,
+    },
 }
 
 impl Chosen {
@@ -375,9 +381,22 @@ impl Chosen {
                 },
                 free_gb(scored.volume.free_bytes)
             ),
-            Chosen::Manual { drive, .. } => format!("{drive} (manual override) (0 GB free)"),
+            Chosen::Manual {
+                drive,
+                free_bytes,
+                ..
+            } => match free_bytes {
+                Some(bytes) => format!("{drive} (manual override) ({} GB free)", free_gb(*bytes)),
+                None => format!("{drive} (manual override) (free space unknown)"),
+            },
         }
     }
+}
+
+/// A manual root needs room on its drive. Unknown free space (volume discovery
+/// is Windows-only) is accepted; a measured shortage is not.
+pub(crate) fn has_room(free_bytes: Option<u64>, min_free_gb: u64) -> bool {
+    free_bytes.map_or(true, |free| free >= min_free_gb.saturating_mul(GIB))
 }
 
 /// `[math]::Round(bytes / 1GB, 2)` printed the way PowerShell prints a number.
@@ -401,9 +420,26 @@ fn choose(target: &Target, options: &InitOptions) -> Result<Option<Chosen>, Stri
                 );
                 return Ok(None);
             }
+            // The override skipped the ranking, so the free-space floor has to
+            // be applied here: a full drive fails later as an unexplained
+            // msiexec/7zip extraction error.
+            let free_bytes = discover()
+                .into_iter()
+                .find(|volume| volume.path == drive_dir)
+                .map(|volume| volume.free_bytes);
+            if !has_room(free_bytes, options.min_free_gb) {
+                println!(
+                    "    storage root {} has {} GB free (minimum {}) - pass `--min-free-gb <n>` to accept it",
+                    drive_of(&drive_dir),
+                    free_gb(free_bytes.unwrap_or_default()),
+                    options.min_free_gb
+                );
+                return Ok(None);
+            }
             Ok(Some(Chosen::Manual {
                 drive: drive_of(&drive_dir),
                 root,
+                free_bytes,
             }))
         }
         Target::Discover => {
@@ -637,6 +673,17 @@ mod tests {
 
     fn existing() -> Option<PathBuf> {
         Some(PathBuf::from("C:\\Users\\me\\scoop"))
+    }
+
+    #[test]
+    fn a_manual_root_needs_room_on_its_drive() {
+        assert!(has_room(Some(40 * GIB), 30));
+        assert!(!has_room(Some(29 * GIB), 30));
+        assert!(!has_room(Some(0), 30));
+        // Discovery is Windows-only; without a measurement the override stands.
+        assert!(has_room(None, 30));
+        // Raising the floor rejects a root the default accepted.
+        assert!(!has_room(Some(40 * GIB), 50));
     }
 
     #[test]

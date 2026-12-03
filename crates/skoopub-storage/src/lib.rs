@@ -118,6 +118,22 @@ fn select(args: &[String]) -> Result<ExitCode, String> {
                 eprintln!("storage root drive is not writable: {}", drive.display());
                 return Ok(ExitCode::from(1));
             }
+            // The override skipped the ranking, so apply its free-space floor
+            // here too: a full drive only fails later, as an unexplained
+            // msiexec/7zip extraction error.
+            let free_bytes = discover()
+                .into_iter()
+                .find(|volume| volume.path == drive)
+                .map(|volume| volume.free_bytes);
+            if !init::has_room(free_bytes, options.min_free_gb) {
+                eprintln!(
+                    "storage root {} has {} GB free (minimum {}) - pass `--min-free-gb <n>` to accept it",
+                    drive.display(),
+                    free_bytes.unwrap_or_default() / (1024 * 1024 * 1024),
+                    options.min_free_gb
+                );
+                return Ok(ExitCode::from(1));
+            }
             root
         }
         None => {
