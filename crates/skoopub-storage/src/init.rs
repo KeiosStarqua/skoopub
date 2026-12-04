@@ -537,8 +537,10 @@ fn config_cache_path(scoop_root: &Path, cache: &Path) {
         .arg("cache_path")
         .arg(cache)
         .status();
-    if let Err(err) = status {
-        println!("    could not set the Scoop cache path (non-fatal): {err}");
+    match status {
+        Ok(status) if status.success() => {}
+        Ok(status) => println!("    could not set the Scoop cache path (non-fatal): {status}"),
+        Err(err) => println!("    could not set the Scoop cache path (non-fatal): {err}"),
     }
 }
 

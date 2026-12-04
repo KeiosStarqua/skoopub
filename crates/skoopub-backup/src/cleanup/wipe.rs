@@ -108,10 +108,23 @@ pub(crate) fn github(log: &Log, dry_run: bool) -> bool {
             if dry_run {
                 log.line(format!("DRYRUN git config --global --unset-all {key}"));
             } else {
-                let _ = Command::new(&git)
+                match Command::new(&git)
                     .args(["config", "--global", "--unset-all", key])
-                    .output();
-                log.line(format!("unset git config: {key}"));
+                    .output()
+                {
+                    Ok(output) if output.status.success() => {
+                        log.line(format!("unset git config: {key}"))
+                    }
+                    Ok(output) => {
+                        ok = false;
+                        log_output(&format!("git config --unset-all {key}"), &output, log);
+                        log.warn(format!("could not unset git config: {key}"));
+                    }
+                    Err(err) => {
+                        ok = false;
+                        log.warn(format!("could not unset git config {key}: {err}"));
+                    }
+                }
             }
         }
     }
@@ -122,10 +135,27 @@ pub(crate) fn github(log: &Log, dry_run: bool) -> bool {
             if dry_run {
                 log.line(format!("DRYRUN cmdkey /delete:{target}"));
             } else {
-                let _ = Command::new(&cmdkey)
+                match Command::new(&cmdkey)
                     .arg(format!("/delete:{target}"))
-                    .output();
-                log.line(format!("removed credential manager entry: {target}"));
+                    .output()
+                {
+                    Ok(output) if output.status.success() => {
+                        log.line(format!("removed credential manager entry: {target}"))
+                    }
+                    Ok(output) => {
+                        ok = false;
+                        log_output(&format!("cmdkey /delete:{target}"), &output, log);
+                        log.warn(format!(
+                            "could not remove credential manager entry: {target}"
+                        ));
+                    }
+                    Err(err) => {
+                        ok = false;
+                        log.warn(format!(
+                            "could not remove credential manager entry {target}: {err}"
+                        ));
+                    }
+                }
             }
         }
     }
@@ -162,21 +192,26 @@ pub(crate) fn ssh(log: &Log, dry_run: bool) -> bool {
     let mut ok = true;
     let ssh_dir = paths.ssh_dir();
     if ssh_dir.is_dir() {
-        let mut names: Vec<String> = fs::read_dir(&ssh_dir)
-            .map(|entries| {
-                entries
-                    .flatten()
-                    .filter(|entry| {
-                        entry
-                            .file_type()
-                            .map(|kind| kind.is_file())
-                            .unwrap_or(false)
-                    })
-                    .map(|entry| entry.file_name().to_string_lossy().to_string())
-                    .filter(|name| is_ssh_key_material(name))
-                    .collect()
-            })
-            .unwrap_or_default();
+        // A directory that cannot be listed must not look like "no keys":
+        // the wipe would report a clean machine with the keys still there.
+        let mut names: Vec<String> = match fs::read_dir(&ssh_dir) {
+            Ok(entries) => entries
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .file_type()
+                        .map(|kind| kind.is_file())
+                        .unwrap_or(false)
+                })
+                .map(|entry| entry.file_name().to_string_lossy().to_string())
+                .filter(|name| is_ssh_key_material(name))
+                .collect(),
+            Err(err) => {
+                ok = false;
+                log.warn(format!("could not read {}: {err}", ssh_dir.display()));
+                Vec::new()
+            }
+        };
         names.sort();
         for name in names {
             ok &= remove_path(&ssh_dir.join(name), false, dry_run, log);
