@@ -299,9 +299,16 @@ fn execute(options: &args::Options) -> ExitCode {
             &host,
         );
         if let Some(parent) = marker.parent() {
-            let _ = fs::create_dir_all(parent);
+            if let Err(err) = fs::create_dir_all(parent) {
+                log.warn(format!("could not create {}: {err}", parent.display()));
+            }
         }
-        let _ = fs::write(&marker, body);
+        if let Err(err) = fs::write(&marker, body) {
+            log.warn(format!(
+                "could not write the last-cleanup stamp {}: {err}",
+                marker.display()
+            ));
+        }
         log.line(format!("last cleanup stamp: {}", marker.display()));
 
         let history = base_dir.join(guard::HISTORY);
@@ -402,9 +409,13 @@ fn upload_all(
     stage::ensure_dir(&firefox_root)?;
     let firefox = App::Firefox.snapshot_plan(paths, stamp, profiles);
     stage::firefox(&firefox, &firefox_root, log)?;
+    let firefox_files = stage::count_files(&firefox_root).unwrap_or_else(|err| {
+        log.warn(err);
+        0
+    });
     log.line(format!(
         "local staging complete: {} files, {:.1} MB",
-        stage::count_files(&firefox_root),
+        firefox_files,
         stage::dir_size(&firefox_root) as f64 / 1_048_576.0
     ));
     bundles.push(bundle(
@@ -440,11 +451,15 @@ fn upload_all(
         } else {
             stage::copy_entry(custom, &custom_root.join(&leaf), log);
         }
+        let custom_files = stage::count_files(&custom_root).unwrap_or_else(|err| {
+            log.warn(err);
+            0
+        });
         log.line(format!(
             "staged custom path: {} -> {} ({} files)",
             custom.display(),
             custom_root.display(),
-            stage::count_files(&custom_root)
+            custom_files
         ));
         bundles.push(upload::Bundle {
             folder: format!("custom-{leaf}"),

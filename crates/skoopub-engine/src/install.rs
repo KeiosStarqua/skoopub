@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use skoopub_state::{phase_names, State, StateStore};
 
@@ -1196,6 +1197,19 @@ impl Sink {
     }
 }
 
+/// `SKOOP_STEP_TIMEOUT` (whole seconds): how long one captured step child may
+/// run before `run` kills it. Absent, empty, `0` or unparsable means no limit.
+fn step_timeout() -> Option<Duration> {
+    env::var("SKOOP_STEP_TIMEOUT")
+        .ok()
+        .and_then(|text| parse_step_timeout(&text))
+}
+
+fn parse_step_timeout(text: &str) -> Option<Duration> {
+    let seconds: u64 = text.trim().parse().ok()?;
+    (seconds > 0).then(|| Duration::from_secs(seconds))
+}
+
 /// Everything a step needs: the options, the checkout and the log sink.
 pub(crate) struct Ctx {
     pub(crate) opts: Options,
@@ -1311,7 +1325,20 @@ impl Ctx {
             .stderr
             .take()
             .map(|s| forward(s, Arc::clone(&self.sink)));
-        let status = skoopub_core::progress::wait(&mut child, &label).map_err(|e| e.to_string())?;
+        let limit = step_timeout();
+        let status = match skoopub_core::progress::wait_or_timeout(&mut child, &label, limit)
+            .map_err(|e| e.to_string())?
+        {
+            Some(status) => status,
+            None => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "{label} timed out after {}s (SKOOP_STEP_TIMEOUT)",
+                    limit.unwrap_or_default().as_secs()
+                ));
+            }
+        };
         if let Some(handle) = out {
             let _ = handle.join();
         }
@@ -2432,6 +2459,20 @@ mod tests {
             Some("G:\\skoopub\\cargo")
         );
         assert_eq!(env.len(), 2);
+    }
+
+    #[test]
+    fn the_step_timeout_is_opt_in_and_parsed_in_seconds() {
+        // Unset is read as an empty value, which means no limit, like `0`.
+        for text in ["", "0", "abc", "-5", "  "] {
+            assert_eq!(
+                parse_step_timeout(text),
+                None,
+                "`{text}` must mean no limit"
+            );
+        }
+        assert_eq!(parse_step_timeout("30"), Some(Duration::from_secs(30)));
+        assert_eq!(parse_step_timeout(" 45 "), Some(Duration::from_secs(45)));
     }
 
     #[test]

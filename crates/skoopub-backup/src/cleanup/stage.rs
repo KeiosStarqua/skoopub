@@ -26,20 +26,22 @@ pub(crate) fn ensure_dir(path: &Path) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|err| format!("could not create {}: {err}", path.display()))
 }
 
-pub(crate) fn count_files(root: &Path) -> usize {
-    let Ok(entries) = fs::read_dir(root) else {
-        return 0;
-    };
+/// `Ok(0)` means the folder is empty; `Err` means it (or a subfolder) could not
+/// be read, so an unreadable snapshot is never counted as "nothing to save".
+pub(crate) fn count_files(root: &Path) -> Result<usize, String> {
+    let entries =
+        fs::read_dir(root).map_err(|err| format!("could not read {}: {err}", root.display()))?;
     let mut count = 0;
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("could not read {}: {err}", root.display()))?;
         let path = entry.path();
         if path.is_dir() {
-            count += count_files(&path);
+            count += count_files(&path)?;
         } else if path.is_file() {
             count += 1;
         }
     }
-    count
+    Ok(count)
 }
 
 pub(crate) fn dir_size(root: &Path) -> u64 {
@@ -187,11 +189,17 @@ pub(crate) fn vicinae(source: &Path, dest: &Path, log: &Log) -> bool {
         }
         None => log.line("Vicinae master key not in Windows Credential Manager; nothing to stage"),
     }
-    if count_files(dest) < 1 {
-        log.line("Vicinae data had no files to back up; no snapshot will be uploaded");
-        return false;
+    match count_files(dest) {
+        Ok(0) => {
+            log.line("Vicinae data had no files to back up; no snapshot will be uploaded");
+            false
+        }
+        Ok(_) => true,
+        Err(err) => {
+            log.warn(err);
+            false
+        }
     }
-    true
 }
 
 pub(crate) fn atuin(home: &Path, dest: &Path, log: &Log) -> bool {
@@ -265,14 +273,16 @@ pub(crate) fn pear(paths: &LocalPaths, dest: &Path, log: &Log) -> Result<bool, S
                 ));
             }
         }
-        if count_files(&target) < 1 {
-            log.line(format!(
-                "Pear Desktop data at {} had no files to back up",
-                source.display()
-            ));
-            continue;
+        match count_files(&target)? {
+            0 => {
+                log.line(format!(
+                    "Pear Desktop data at {} had no files to back up",
+                    source.display()
+                ));
+                continue;
+            }
+            _ => copied += 1,
         }
-        copied += 1;
     }
     Ok(copied > 0)
 }
@@ -373,7 +383,7 @@ pub(crate) fn opencode(paths: &LocalPaths, dest: &Path, log: &Log) -> Result<boo
         let target = dest.join(name);
         ensure_dir(&target)?;
         copy_tree(&source, &target, rules, log);
-        if count_files(&target) > 0 {
+        if count_files(&target)? > 0 {
             copied = true;
         }
     }
@@ -460,7 +470,7 @@ pub(crate) fn claude(plan: &SnapshotPlan, dest: &Path, log: &Log) -> Result<bool
             ));
         }
     }
-    Ok(count_files(dest) > 0)
+    Ok(count_files(dest)? > 0)
 }
 
 /// LINE's `LINE.exe` and its call/media plugins hold the chat database open
@@ -523,7 +533,7 @@ fn line_copy(source: &Path, dest: &Path, log: &Log) -> Result<bool, String> {
         }
         None => log.line("LINE has no chat database yet; only settings will be backed up"),
     }
-    Ok(count_files(dest) > 0)
+    Ok(count_files(dest)? > 0)
 }
 
 pub(crate) fn repos(plan: &SnapshotPlan, dest: &Path, log: &Log) -> bool {
@@ -577,8 +587,17 @@ mod tests {
         assert!(target.join("Local State").is_file());
         assert!(!target.join("Code Cache").exists());
         assert!(!target.join("lockfile").exists());
-        assert_eq!(count_files(&target), 2);
+        assert_eq!(count_files(&target).unwrap(), 2);
         assert!(dir_size(&target) >= 4);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn count_files_separates_an_empty_folder_from_an_unreadable_one() {
+        let root = scratch("count");
+        assert_eq!(count_files(&root).unwrap(), 0);
+        // A folder that cannot be read is an error, not "no files to back up".
+        assert!(count_files(&root.join("missing")).is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 

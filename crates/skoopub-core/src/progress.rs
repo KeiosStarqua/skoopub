@@ -10,11 +10,30 @@ const INTERVAL: Duration = Duration::from_secs(2);
 /// Wait for a child, printing an elapsed line every two seconds so a long
 /// command is never silent in the terminal. Returns within one interval of exit.
 pub fn wait(child: &mut Child, label: &str) -> io::Result<ExitStatus> {
+    match wait_or_timeout(child, label, None)? {
+        Some(status) => Ok(status),
+        // No limit was passed, so the polling loop cannot report a timeout.
+        None => unreachable!("a wait without a limit never times out"),
+    }
+}
+
+/// [`wait`] with an optional limit, so a hung child cannot freeze a caller
+/// forever. Same two-second elapsed line. `Ok(None)` means `limit` expired
+/// while the child was still running - the child is **not** killed here, so the
+/// caller decides and then reaps it.
+pub fn wait_or_timeout(
+    child: &mut Child,
+    label: &str,
+    limit: Option<Duration>,
+) -> io::Result<Option<ExitStatus>> {
     let started = Instant::now();
     let mut last = Instant::now();
     loop {
         if let Some(status) = child.try_wait()? {
-            return Ok(status);
+            return Ok(Some(status));
+        }
+        if limit.is_some_and(|limit| started.elapsed() >= limit) {
+            return Ok(None);
         }
         if last.elapsed() >= INTERVAL {
             last = Instant::now();
@@ -71,5 +90,21 @@ mod tests {
         let mut child = Command::new("sh").args(["-c", "exit 7"]).spawn().unwrap();
         let status = wait(&mut child, "probe").unwrap();
         assert_eq!(status.code(), Some(7));
+    }
+
+    #[test]
+    fn a_long_child_times_out_and_can_be_killed() {
+        #[cfg(unix)]
+        let mut child = Command::new("sleep").args(["5"]).spawn().unwrap();
+        #[cfg(windows)]
+        let mut child = Command::new("cmd")
+            .args(["/c", "ping -n 6 127.0.0.1 > NUL"])
+            .spawn()
+            .unwrap();
+        let waited =
+            wait_or_timeout(&mut child, "probe", Some(Duration::from_millis(100))).unwrap();
+        assert!(waited.is_none(), "a 5 s child must exceed a 100 ms limit");
+        child.kill().unwrap();
+        let _ = child.wait();
     }
 }

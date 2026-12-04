@@ -431,7 +431,7 @@ fn restore(options: &Options) -> ExitCode {
         }
         match apps::restore(*app, &stage, &stamp, &merge, &log) {
             Ok(()) => {
-                write_marker(*app);
+                write_marker(*app, &log);
                 log.line(format!("{} restore finished", app.label()));
             }
             Err(err) => {
@@ -529,15 +529,22 @@ fn local_appdata() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn write_marker(app: App) {
+fn write_marker(app: App, log: &Log) {
     let Some(name) = app.restore_marker() else {
         return;
     };
     let path = marker_path(name);
     if let Some(dir) = path.parent() {
-        let _ = fs::create_dir_all(dir);
+        if let Err(err) = fs::create_dir_all(dir) {
+            log.warn(format!("could not create {}: {err}", dir.display()));
+        }
     }
-    let _ = fs::write(path, local_stamp());
+    if let Err(err) = fs::write(&path, local_stamp()) {
+        log.warn(format!(
+            "could not write the restore marker {}: {err}",
+            path.display()
+        ));
+    }
 }
 
 fn resolve_user(options: &Options, log: &Log) -> Option<String> {
@@ -579,9 +586,16 @@ fn resolve_user(options: &Options, log: &Log) -> Option<String> {
     }
     let path = backup_user_path(&markers_dir());
     if let Some(dir) = path.parent() {
-        let _ = fs::create_dir_all(dir);
+        if let Err(err) = fs::create_dir_all(dir) {
+            log.warn(format!("could not create {}: {err}", dir.display()));
+        }
     }
-    let _ = fs::write(&path, answer);
+    if let Err(err) = fs::write(&path, answer) {
+        log.warn(format!(
+            "could not cache the SSH user in {}: {err}",
+            path.display()
+        ));
+    }
     Some(answer.to_string())
 }
 

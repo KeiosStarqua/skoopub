@@ -27,6 +27,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const POLL: Duration = Duration::from_millis(250);
+/// A malformed or cyclic UI Automation tree must not spin this walk forever.
+const MAX_SIBLINGS: usize = 4096;
 
 pub fn set_default(app_names: &[&str], row_id: &str) -> Result<(), String> {
     restart_settings()?;
@@ -171,7 +173,12 @@ fn find_by_id(
         return Some(found);
     }
     let mut next = child;
+    let mut siblings = 0;
     while let Ok(sibling) = walker.get_next_sibling(&next) {
+        if siblings >= MAX_SIBLINGS {
+            break;
+        }
+        siblings += 1;
         if let Some(found) = find_by_id(walker, &sibling, automation_id, depth + 1) {
             return Some(found);
         }
@@ -206,7 +213,12 @@ fn find_matching(
         return Some(found);
     }
     let mut next = child;
+    let mut siblings = 0;
     while let Ok(sibling) = walker.get_next_sibling(&next) {
+        if siblings >= MAX_SIBLINGS {
+            break;
+        }
+        siblings += 1;
         if let Some(found) = find_matching(walker, &sibling, names, depth + 1) {
             return Some(found);
         }

@@ -179,6 +179,20 @@ fn run_daemons(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `0` would mean "no deadline at all" and the loop could never end while the
+/// `tailscale up --qr` child stays alive, so it is rejected.
+fn parse_timeout(raw: &str) -> Result<u64, String> {
+    let seconds: u64 = raw
+        .parse()
+        .map_err(|_| format!("`--timeout` needs seconds, got `{raw}`"))?;
+    if seconds == 0 {
+        return Err(format!(
+            "`--timeout` needs a positive number of seconds (got `{raw}`)"
+        ));
+    }
+    Ok(seconds)
+}
+
 /// `tailscale up --qr` in this console, then poll `status --json` until the
 /// node is online. Polling (instead of waiting on a QR process started in
 /// another terminal) removes the startup race that made the PowerShell version
@@ -195,9 +209,7 @@ fn sign_in(args: &[String]) -> Result<ExitCode, String> {
             "--timeout" => {
                 index += 1;
                 let raw = args.get(index).ok_or("`--timeout` needs a value")?;
-                timeout = raw
-                    .parse()
-                    .map_err(|_| format!("`--timeout` needs seconds, got `{raw}`"))?;
+                timeout = parse_timeout(raw)?;
             }
             other => {
                 return Err(format!(
@@ -236,7 +248,7 @@ fn sign_in(args: &[String]) -> Result<ExitCode, String> {
         .spawn()
         .map_err(|err| format!("could not run `{}` up --qr: {err}", cli.display()))?;
 
-    let deadline = (timeout > 0).then(|| Instant::now() + Duration::from_secs(timeout));
+    let deadline = Instant::now() + Duration::from_secs(timeout);
     let mut next_report = Instant::now() + Duration::from_secs(20);
     loop {
         if connected(&cli) {
@@ -260,19 +272,14 @@ fn sign_in(args: &[String]) -> Result<ExitCode, String> {
             );
             return Ok(ExitCode::from(1));
         }
-        if deadline.is_some_and(|end| Instant::now() >= end) {
+        if Instant::now() >= deadline {
             stop(&mut child);
             println!("    Tailscale sign-in timed out - run `tailscale up --qr` later.");
             return Ok(ExitCode::from(1));
         }
         if Instant::now() >= next_report {
-            match deadline {
-                Some(end) => {
-                    let left = end.saturating_duration_since(Instant::now()).as_secs();
-                    println!("    waiting for the Tailscale sign-in ({left}s left)");
-                }
-                None => println!("    waiting for the Tailscale sign-in"),
-            }
+            let left = deadline.saturating_duration_since(Instant::now()).as_secs();
+            println!("    waiting for the Tailscale sign-in ({left}s left)");
             next_report = Instant::now() + Duration::from_secs(20);
         }
         sleep(Duration::from_secs(2));
@@ -709,6 +716,15 @@ mod tests {
         let active = Path::new(r"B:\skoopub\scoop");
         assert_eq!(keeper_index(&daemons, None, Some(active)), Some(0));
         assert_eq!(keeper_index(&[], None, None), None);
+    }
+
+    #[test]
+    fn a_timeout_must_be_a_positive_number_of_seconds() {
+        assert_eq!(parse_timeout("600"), Ok(600));
+        assert!(parse_timeout("0")
+            .unwrap_err()
+            .contains("positive number of seconds"));
+        assert!(parse_timeout("soon").unwrap_err().contains("needs seconds"));
     }
 
     #[test]

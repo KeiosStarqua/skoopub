@@ -32,10 +32,17 @@ fn log_output(label: &str, output: &Output, log: &Log) {
     }
 }
 
-fn stdout_of(exe: &Path, args: &[&str]) -> String {
+fn stdout_of(exe: &Path, args: &[&str], log: &Log) -> String {
     match Command::new(exe).args(args).output() {
         Ok(output) => String::from_utf8_lossy(&output.stdout).to_string(),
-        Err(_) => String::new(),
+        Err(err) => {
+            log.warn(format!(
+                "could not run `{} {}`: {err}",
+                exe.display(),
+                args.join(" ")
+            ));
+            String::new()
+        }
     }
 }
 
@@ -95,7 +102,7 @@ pub(crate) fn github(log: &Log, dry_run: bool) -> bool {
         return ok;
     };
     for key in GIT_CONFIG_KEYS {
-        let values = stdout_of(&git, &["config", "--global", "--get-all", key]);
+        let values = stdout_of(&git, &["config", "--global", "--get-all", key], log);
         for value in values
             .lines()
             .map(str::trim)
@@ -130,7 +137,7 @@ pub(crate) fn github(log: &Log, dry_run: bool) -> bool {
     }
 
     if let Some(cmdkey) = find_program("cmdkey", &path_dirs()) {
-        let list = stdout_of(&cmdkey, &["/list"]);
+        let list = stdout_of(&cmdkey, &["/list"], log);
         for target in credential_targets(&list) {
             if dry_run {
                 log.line(format!("DRYRUN cmdkey /delete:{target}"));
@@ -367,9 +374,9 @@ pub(crate) fn opencode(log: &Log, dry_run: bool) -> bool {
             log.line("DRYRUN would log out all opencode credentials");
         } else {
             let mut targets =
-                opencode_targets(&stdout_of(&exe, &["auth", "list", "--format", "json"]));
+                opencode_targets(&stdout_of(&exe, &["auth", "list", "--format", "json"], log));
             if targets.is_empty() {
-                targets = table_targets(&stdout_of(&exe, &["auth", "list"]));
+                targets = table_targets(&stdout_of(&exe, &["auth", "list"], log));
             }
             for (integration, credential) in targets {
                 match Command::new(&exe)
