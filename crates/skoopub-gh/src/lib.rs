@@ -24,10 +24,11 @@ as \"not logged in\" - the installer then asks for a login that already exists.
 Config lookup: GH_CONFIG_DIR, then %AppData%\\GitHub CLI (XDG_CONFIG_HOME/gh or
 ~/.config/gh elsewhere). When hosts.yml names no user, `gh auth token` decides.
 
-setup is the whole `git push` fix: turn on refreshable tokens, log in with
-`gh auth login` only when no account is stored, run `gh auth setup-git` and
-check that credential.https://github.com.helper is wired. --skip-login stops
-before the interactive login (the installer passes it when there is no console),
+setup is the whole `git push` fix: install gh with Scoop when it is missing, turn
+on refreshable tokens, log in with `gh auth login` only when no account is
+stored, run `gh auth setup-git` and check that
+credential.https://github.com.helper is wired. --skip-login stops before the
+interactive login (the installer passes it when there is no console),
 --force-login logs in again on top of a stored account.
 
 Exit codes: 0 ok / an account is stored, 1 not logged in or a step failed,
@@ -115,7 +116,7 @@ fn setup(args: &[String]) -> Result<ExitCode, String> {
     }
 
     let host = DEFAULT_HOST;
-    let gh = find_gh().ok_or("gh not found on PATH or in a Scoop root (run `scoop install gh`)")?;
+    let gh = ensure_gh()?;
     // Best effort, like before: gh refreshes these tokens on its own and an
     // older gh may not know the key.
     let _ = Command::new(&gh)
@@ -199,6 +200,36 @@ fn find_gh() -> Option<PathBuf> {
         dirs.push(root.join("apps").join("gh").join("current").join("bin"));
     }
     find_program("gh", &dirs)
+}
+
+/// The installer runs `skoopub gh setup` before any checkout exists, so gh may
+/// not be installed yet: install it with Scoop instead of failing the step.
+fn ensure_gh() -> Result<PathBuf, String> {
+    if let Some(gh) = find_gh() {
+        return Ok(gh);
+    }
+    let provider = skoopub_scoop::detect().ok_or(
+        "gh is not installed and Scoop was not found (install Scoop, then `scoop install gh`)",
+    )?;
+    println!("  installing gh with Scoop");
+    // The shim is a .cmd, so it needs cmd /c. `--no-update-scoop` keeps this
+    // install from racing Scoop's own self-update.
+    let mut child = Command::new("cmd")
+        .arg("/c")
+        .arg(&provider.shim)
+        .args(gh_install_args())
+        .spawn()
+        .map_err(|err| format!("could not start {}: {err}", provider.shim.display()))?;
+    let status = skoopub_core::progress::wait(&mut child, "scoop install gh")
+        .map_err(|err| format!("could not wait for scoop install gh: {err}"))?;
+    if !status.success() {
+        return Err("scoop install gh failed".to_string());
+    }
+    find_gh().ok_or_else(|| "scoop installed gh but gh is not in the Scoop shims".to_string())
+}
+
+fn gh_install_args() -> [&'static str; 3] {
+    ["install", "gh", "--no-update-scoop"]
 }
 
 fn git_helper() -> String {
@@ -353,6 +384,11 @@ github.com:
             "--force-login".into()
         ])
         .is_err());
+    }
+
+    #[test]
+    fn a_missing_gh_is_installed_without_a_scoop_self_update() {
+        assert_eq!(gh_install_args(), ["install", "gh", "--no-update-scoop"]);
     }
 
     #[test]

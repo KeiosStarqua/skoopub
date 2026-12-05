@@ -359,11 +359,34 @@ fn shim_path() -> Result<String, String> {
     let joined = env::join_paths(entries).map_err(|err| format!("bad PATH: {err}"))?;
     env::set_var("PATH", joined);
     let mut detail = format!("shims: {}", shims.display());
+    let dir = shims.display().to_string();
+    match persist_user_path(&dir) {
+        Ok(true) => detail.push_str(&format!("; added {dir} to the user PATH")),
+        Ok(false) => detail.push_str(&format!("; {dir} is already on the user PATH")),
+        Err(err) => detail.push_str(&format!(
+            "; adding the shims to the user PATH failed (non-fatal): {err}"
+        )),
+    }
     match cli_on_path() {
         Ok(line) => detail.push_str(&format!("; {line}")),
         Err(err) => detail.push_str(&format!("; skoopub on PATH failed (non-fatal): {err}")),
     }
     Ok(detail)
+}
+
+/// Put `dir` on the persisted user PATH so a shell started after this run finds
+/// the Scoop shims: a fresh machine's user PATH never holds them, and a process
+/// cannot change the environment of the shells it was started from. Returns
+/// true when the registry changed.
+fn persist_user_path(dir: &str) -> Result<bool, String> {
+    const KEY: &str = "HKCU\\Environment";
+    let current = reg_get_string(KEY, "Path").unwrap_or_default();
+    let Some(next) = path_with_entry(&current, dir) else {
+        return Ok(false);
+    };
+    reg_set_expand_string(KEY, "Path", &next)?;
+    let _ = skoopub_windows::system::broadcast_setting_change("Environment");
+    Ok(true)
 }
 
 /// `skoopub` itself: the exe lives in `%LOCALAPPDATA%\skoopub\bin`, which is not
@@ -384,15 +407,10 @@ fn cli_on_path() -> Result<String, String> {
         let joined = env::join_paths(entries).map_err(|err| format!("bad PATH: {err}"))?;
         env::set_var("PATH", joined);
     }
-    const KEY: &str = "HKCU\\Environment";
-    let current = reg_get_string(KEY, "Path").unwrap_or_default();
-    match path_with_entry(&current, &dir) {
-        Some(next) => {
-            reg_set_expand_string(KEY, "Path", &next)?;
-            let _ = skoopub_windows::system::broadcast_setting_change("Environment");
-            Ok(format!("added {dir} to the user PATH"))
-        }
-        None => Ok(format!("skoopub is already on PATH ({dir})")),
+    match persist_user_path(&dir) {
+        Ok(true) => Ok(format!("added {dir} to the user PATH")),
+        Ok(false) => Ok(format!("skoopub is already on PATH ({dir})")),
+        Err(err) => Err(err),
     }
 }
 

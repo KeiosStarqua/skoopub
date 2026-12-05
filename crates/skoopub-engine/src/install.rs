@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs::{self, File};
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex};
@@ -839,11 +839,24 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
                 &["vicinae", "autostart"],
             ));
             if !opts.skip_gh_login {
-                steps.push(cmd(
+                // `gh auth login` draws a device code and reads the answer, so it
+                // needs the console: a captured child gets EOF and the user stays
+                // logged out. Without a console the step only wires up git and
+                // names the manual command.
+                let gh = cmd(
                     "gh",
                     "Setting up GitHub authentication before cloning repos",
                     &["gh", "setup"],
-                ));
+                );
+                steps.push(if std::io::stdin().is_terminal() {
+                    live(gh)
+                } else {
+                    cmd(
+                        "gh",
+                        "Setting up GitHub authentication before cloning repos",
+                        &["gh", "setup", "--skip-login"],
+                    )
+                });
             }
             steps.push(inline(
                 "skoop-clone",
@@ -2385,6 +2398,24 @@ mod tests {
         // The QR is also drawn on the console.
         assert_eq!(live("tailscale-signin"), Some(true));
         assert_eq!(live("tailscale"), Some(false));
+    }
+
+    #[test]
+    fn the_gh_login_needs_the_console_or_it_is_skipped() {
+        let steps = build_steps(&opts(), &State::default(), &phases());
+        let gh = steps
+            .iter()
+            .find(|step| step.id == "gh")
+            .expect("the gh step");
+        if std::io::stdin().is_terminal() {
+            // `gh auth login` prints a device code and reads the answer.
+            assert!(gh.interactive);
+        } else {
+            assert!(matches!(
+                &gh.action,
+                Action::Command { argv } if argv == &["gh", "setup", "--skip-login"]
+            ));
+        }
     }
 
     #[test]

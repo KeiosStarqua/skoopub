@@ -7,3 +7,4 @@ publish = false
 
 [dependencies]
 skoopub-core = { workspace = true }
+skoopub-scoop = { workspace = true }

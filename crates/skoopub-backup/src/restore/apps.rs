@@ -319,26 +319,24 @@ fn opencode(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(),
             Some(opencode) => {
                 log.line("importing opencode credentials");
                 let mut imported = false;
-                for standalone in [false, true] {
-                    let mut line = format!("\"{}\" ", opencode.display());
-                    if standalone {
-                        line.push_str("--standalone ");
-                    }
-                    line.push_str(&format!("auth import \"{}\" 2>nul", export.display()));
-                    let status = Command::new("cmd")
+                let mut failure = String::new();
+                for standalone in [true, false] {
+                    let line = import_line(&opencode, &export, standalone);
+                    let output = Command::new("cmd")
                         .args(["/d", "/c", &line])
-                        .stdout(Stdio::null())
-                        .status()
+                        .output()
                         .map_err(|err| format!("could not run opencode auth import: {err}"))?;
-                    if status.success() {
+                    if output.status.success() {
                         imported = true;
                         break;
                     }
+                    failure = output_detail(&output.stdout, &output.stderr);
+                    log.warn(format!("{line} failed ({}): {failure}", output.status));
                 }
                 if !imported {
-                    return Err(
-                        "opencode auth import failed (run it manually with the snapshot auth/export.json)".to_string(),
-                    );
+                    return Err(format!(
+                        "opencode auth import failed ({failure}); run it manually with the snapshot auth/export.json"
+                    ));
                 }
                 log.line("opencode credentials imported");
             }
@@ -358,6 +356,36 @@ fn opencode(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(),
         copy::restore_file(&src, &target, stamp, true, log)?;
     }
     Ok(())
+}
+
+/// `cmd /c` line for one import attempt. `--standalone` goes first: the restore
+/// has just replaced the OpenCode config and database, so a background server
+/// that is still running holds the pre-restore state.
+fn import_line(opencode: &Path, export: &Path, standalone: bool) -> String {
+    let mut line = format!("\"{}\" ", opencode.display());
+    if standalone {
+        line.push_str("--standalone ");
+    }
+    line.push_str(&format!("auth import \"{}\"", export.display()));
+    line
+}
+
+/// The last non-empty stderr (or stdout) line, so a failed import names its
+/// reason in the install log instead of silently exiting 1.
+fn output_detail(stdout: &[u8], stderr: &[u8]) -> String {
+    let stderr = String::from_utf8_lossy(stderr);
+    let stdout = String::from_utf8_lossy(stdout);
+    let text = if stderr.trim().is_empty() {
+        stdout.as_ref()
+    } else {
+        stderr.as_ref()
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .last()
+        .map(|line| line.chars().take(200).collect())
+        .unwrap_or_else(|| "no output".to_string())
 }
 
 fn ssh_keys(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(), String> {
@@ -408,4 +436,36 @@ fn repos(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(), St
     copy::restore_file(&src, &target, stamp, options.no_backup, log)?;
     log.line(format!("restore repos/repos.json -> {}", target.display()));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_import_tries_the_private_server_first() {
+        let exe = Path::new(r"C:\scoop\shims\opencode.exe");
+        let export = Path::new(r"C:\tmp\export.json");
+        assert_eq!(
+            import_line(exe, export, true),
+            r#""C:\scoop\shims\opencode.exe" --standalone auth import "C:\tmp\export.json""#
+        );
+        assert_eq!(
+            import_line(exe, export, false),
+            r#""C:\scoop\shims\opencode.exe" auth import "C:\tmp\export.json""#
+        );
+    }
+
+    #[test]
+    fn a_failed_import_names_its_reason() {
+        assert_eq!(
+            output_detail(b"", b"\n  database is locked \n"),
+            "database is locked"
+        );
+        assert_eq!(
+            output_detail(b"Imported 0 credentials\n", b""),
+            "Imported 0 credentials"
+        );
+        assert_eq!(output_detail(b"", b""), "no output");
+    }
 }
