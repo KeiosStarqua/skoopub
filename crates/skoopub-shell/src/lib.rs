@@ -15,9 +15,13 @@ skoopub shell - hook the repo profile and allow local PowerShell scripts
 
 Usage:
   skoopub shell hook [--repo <dir>] [--current-profile <file>] [--dry-run]
+  skoopub shell verify
   skoopub shell policy [--dry-run]
   skoopub shell --help
 
+verify starts a fresh pwsh (falling back to powershell.exe) with the profiles
+loaded and fails when the profile reports an error, so `skoopub install` files
+it as an issue instead of leaving it for the next shell.
 hook writes the marker + dot-source line into both PowerShell profile targets
 (5.1 Documents\\WindowsPowerShell and 7 Documents\\PowerShell), replacing any
 stale hook we installed before - even when the repo folder was renamed or the
@@ -224,6 +228,7 @@ pub fn execution_policy_decision(current: Option<&str>) -> PolicyDecision {
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("hook") => hook(&args[1..]),
+        Some("verify") => verify(&args[1..]),
         Some("policy") => policy(&args[1..]),
         Some("-h" | "--help") | None => {
             println!("{SHELL_HELP}");
@@ -349,6 +354,51 @@ fn all_targets(current: Option<&Path>, documents: Option<&Path>) -> Vec<PathBuf>
         }
     }
     targets
+}
+
+/// A fresh shell loading the profiles is the only real test of the hook. A
+/// profile that fails still lets PowerShell start, so `$Error` is what tells
+/// the truth; exit 1 makes `skoopub install` report the error as an issue.
+fn verify(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        println!("{SHELL_HELP}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Some(bad) = args.first() {
+        return Err(format!(
+            "unknown argument `{bad}` for `skoopub shell verify` (try `skoopub shell --help`)"
+        ));
+    }
+    const CHECK: &str = "if ($Error.Count) { $Error[0] | Out-String | Write-Output; exit 1 }";
+    let run = |exe: &str| {
+        Command::new(exe)
+            .args(["-NoLogo", "-NonInteractive", "-Command", CHECK])
+            .output()
+    };
+    let output = run("pwsh")
+        .or_else(|_| run("powershell.exe"))
+        .map_err(|err| format!("could not start PowerShell: {err}"))?;
+    let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !stderr.is_empty() {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&stderr);
+    }
+    let message = verify_result(output.status.success(), &text)?;
+    println!("{message}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn verify_result(ok: bool, text: &str) -> Result<String, String> {
+    if ok {
+        return Ok("the PowerShell profile loads cleanly".to_string());
+    }
+    if text.is_empty() {
+        return Err("the PowerShell profile exits with an error (no message)".to_string());
+    }
+    Err(format!("the PowerShell profile fails to load:\n{text}"))
 }
 
 fn policy(args: &[String]) -> Result<ExitCode, String> {
@@ -546,6 +596,17 @@ mod tests {
         let existing = ". \"C:\\other\\profile.ps1\"\r\n";
         let plan = plan_hook(existing, r"C:\repos\skoopub\shell\profile.ps1", ".");
         assert!(plan.desired.starts_with(". \"C:\\other\\profile.ps1\""));
+    }
+
+    #[test]
+    fn a_failed_profile_check_is_reported_with_its_text() {
+        assert_eq!(
+            verify_result(true, "").unwrap(),
+            "the PowerShell profile loads cleanly"
+        );
+        let failed = verify_result(false, "AuthorizationManager check failed").unwrap_err();
+        assert!(failed.contains("AuthorizationManager check failed"));
+        assert!(verify_result(false, "  ").is_err());
     }
 
     #[test]

@@ -644,6 +644,11 @@ pub(crate) fn build_steps(opts: &Options, state: &State, phases: &[String]) -> V
             repo.display().to_string(),
         ],
     ));
+    steps.push(cmd(
+        "shell-verify",
+        "Checking the PowerShell profile loads",
+        &["shell", "verify"],
+    ));
 
     // --- 2b. Mouse DPI before the slow phase installs -----------------------
     steps.push(cmd(
