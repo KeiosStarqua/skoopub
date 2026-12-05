@@ -21,9 +21,11 @@ Usage:
 hook writes the marker + dot-source line into both PowerShell profile targets
 (5.1 Documents\\WindowsPowerShell and 7 Documents\\PowerShell), replacing any
 stale hook we installed before - even when the repo folder was renamed or the
-old line was the cwd-relative `.\\shell\\profile.ps1`. The dot-source is always
-absolute: a relative --repo is resolved first, and the command fails when
-shell\\profile.ps1 is missing instead of hooking a path that cannot load.
+old line was the cwd-relative `.\\shell\\profile.ps1` - and drops any dot-source
+of a profile.ps1 that no longer exists, so a machine broken by an older version
+is repaired on the next run. The dot-source is always absolute: a relative
+--repo is resolved first, and the command fails when shell\\profile.ps1 is
+missing instead of hooking a path that cannot load.
 The file is written as UTF-8 without a BOM and only when its text actually
 changes.
 policy sets CurrentUser to RemoteSigned unless it is already RemoteSigned,
@@ -158,6 +160,40 @@ fn plain_path(path: &str) -> String {
     }
 }
 
+/// Drop dot-sources of a `profile.ps1` that no longer exists on disk: an old
+/// install or a moved repo left one behind and every new shell fails on it.
+/// Anything containing `$` cannot be resolved here and is kept.
+fn without_broken_profile_hooks(existing: &str) -> String {
+    existing
+        .lines()
+        .filter(|line| !is_missing_profile_hook(line))
+        .collect::<Vec<_>>()
+        .join("\r\n")
+}
+
+fn is_missing_profile_hook(line: &str) -> bool {
+    if !is_quoted_dot_source(line) {
+        return false;
+    }
+    let Some(path) = quoted_path(line) else {
+        return false;
+    };
+    if path.contains('$') {
+        return false;
+    }
+    let path = path.replace('/', "\\");
+    let exists = Path::new(&path).is_file() || Path::new(&path.replace('\\', "/")).is_file();
+    path.to_lowercase().ends_with("profile.ps1") && !exists
+}
+
+fn quoted_path(line: &str) -> Option<String> {
+    let start = line.find(['\'', '"'])?;
+    let quote = line[start..].chars().next()?;
+    let rest = &line[start + 1..];
+    let end = rest.find(quote)?;
+    Some(rest[..end].to_string())
+}
+
 fn is_quoted_dot_source(line: &str) -> bool {
     let trimmed = line.trim_start();
     let rest = trimmed.strip_prefix('.').unwrap_or(trimmed);
@@ -229,7 +265,10 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
         Some(repo) => PathBuf::from(repo),
         None => PathBuf::from(env::var("SKOOP_REPO").unwrap_or_default()),
     };
-    let repo_root = if repo_root.as_os_str().is_empty() {
+    // A piped install has no checkout and the engine passes an empty --repo:
+    // there is nothing to hook, so skip instead of failing the step.
+    let bare = repo_root.as_os_str().is_empty();
+    let repo_root = if bare {
         PathBuf::from(".")
     } else {
         repo_root
@@ -244,6 +283,10 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
         .or_else(|_| std::path::absolute(&profile_script))
         .unwrap_or_else(|_| profile_script.clone());
     if !resolved.is_file() {
+        if bare {
+            println!("no repo checkout to hook - skipped");
+            return Ok(ExitCode::SUCCESS);
+        }
         return Err(format!(
             "no shell\\profile.ps1 under {} - pass --repo <repo root>",
             repo_root.display()
@@ -269,8 +312,9 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(err) => return Err(format!("could not read {}: {err}", target.display())),
         };
-        let plan = plan_hook(&existing, &profile_script, &repo_root.to_string_lossy());
-        if !plan.changed {
+        let cleaned = without_broken_profile_hooks(&existing);
+        let plan = plan_hook(&cleaned, &profile_script, &repo_root.to_string_lossy());
+        if normalize(&existing) == normalize(&plan.desired) {
             println!("already present in {}", target.display());
             continue;
         }
@@ -502,6 +546,34 @@ mod tests {
         let existing = ". \"C:\\other\\profile.ps1\"\r\n";
         let plan = plan_hook(existing, r"C:\repos\skoopub\shell\profile.ps1", ".");
         assert!(plan.desired.starts_with(". \"C:\\other\\profile.ps1\""));
+    }
+
+    #[test]
+    fn a_dot_source_of_a_missing_profile_is_dropped() {
+        // An old install or a moved repo: the profile names a file that is
+        // gone, so every new shell fails until it is removed.
+        assert!(is_missing_profile_hook(
+            r#". "C:\gone\repos\skoopub\shell\profile.ps1""#
+        ));
+        assert!(is_missing_profile_hook(". './shell/profile.ps1'"));
+        // Not our hook, or not resolvable here: leave it alone.
+        assert!(!is_missing_profile_hook(r#". "C:\gone\other.ps1""#));
+        assert!(!is_missing_profile_hook(
+            r#". "$env:USERPROFILE\repos\skoopub\shell\profile.ps1""#
+        ));
+        assert!(!is_missing_profile_hook(r#"Import-Module psreadline"#));
+
+        let dir = std::env::temp_dir().join("skoopub-shell-missing-hook-test");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("profile.ps1");
+        fs::write(&file, "").unwrap();
+        assert!(!is_missing_profile_hook(&format!(". \"{}\"", file.display())));
+
+        let kept = format!("Set-Location C:\\\r\n. \"C:\\gone\\profile.ps1\"\r\n");
+        assert_eq!(
+            without_broken_profile_hooks(&kept),
+            "Set-Location C:\\"
+        );
     }
 
     #[test]
