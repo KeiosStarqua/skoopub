@@ -19,6 +19,13 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Cache cargo dependencies and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          # Same key as the release workflow, so a release restores what CI
+          # built instead of starting from an empty target directory.
+          shared-key: workspace
+
       - name: Test the workspace
         run: cargo test --workspace --locked
 

@@ -25,6 +25,14 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Cache cargo dependencies and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace
+          # A tag build restores the cache main's CI saved; saving a fresh
+          # tag-scoped copy on every release only uploads it again.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Test
         run: cargo test --workspace --locked
 
