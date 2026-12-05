@@ -29,7 +29,9 @@ Usage:
 
 Defaults: --min-free-gb 30. Only fixed NTFS, healthy, online and writable
 volumes qualify; game-labelled volumes are excluded unless allowed. A volume
-off the system disk or named `userdisk` scores higher. The choice is cached in
+off the system disk or named `userdisk` scores higher, but only while it has at
+least as much free space as the system drive - a smaller one never wins. The
+choice is cached in
 %LOCALAPPDATA%\\skoop\\storage.json so the disk never changes mid-install.
 
 `init` reuses an existing Scoop (no --migrate/--partial-migrate), starts a fresh

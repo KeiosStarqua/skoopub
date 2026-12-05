@@ -49,17 +49,27 @@ impl Volume {
 /// volume gets the +40 different-disk and +20 different-letter bonuses `select.ps1`
 /// grants (the volume has no disk id, so it stands in for both), a `userdisk`
 /// gets +50, and free space adds up to +20. Highest score wins, then free space.
+///
+/// The bonuses only apply while the volume has at least as much free space as
+/// the system drive: a smaller `userdisk` used to win outright and put a public
+/// PC's whole install on a diskless volume that can vanish between boots.
 pub fn score_volumes(
     candidates: &[Volume],
     min_free_gb: u64,
     allow_game_drives: bool,
 ) -> Vec<Scored> {
+    let system_free = candidates
+        .iter()
+        .find(|volume| volume.is_system)
+        .map(|volume| volume.free_bytes);
     let mut ranked: Vec<Scored> = candidates
         .iter()
         .filter(|volume| volume.eligible(min_free_gb, allow_game_drives))
         .map(|volume| {
-            let mut score = if volume.is_system { 0 } else { 40 + 20 };
-            if volume.is_userdisk {
+            let prefer_elsewhere = !volume.is_system
+                && system_free.map_or(true, |system| volume.free_bytes >= system);
+            let mut score = if prefer_elsewhere { 40 + 20 } else { 0 };
+            if prefer_elsewhere && volume.is_userdisk {
                 score += 50;
             }
             score += (volume.free_bytes / GIB).min(20);
@@ -151,10 +161,10 @@ mod tests {
     }
 
     #[test]
-    fn scoring_prefers_userdisk_then_other_disk_then_system_and_caps_free_space() {
+    fn scoring_prefers_a_bigger_other_disk_and_caps_free_space() {
         let mut system = volume("C:\\", "Windows", 500);
         system.is_system = true;
-        let mut userdisk = volume("E:\\", "userdisk", 31);
+        let mut userdisk = volume("E:\\", "userdisk", 600);
         userdisk.is_userdisk = true;
         let other = volume("D:\\", "Data", 900);
 
@@ -170,6 +180,25 @@ mod tests {
         // userdisk 130, other disk 60 + capped 20, system 0 + capped 20.
         assert_eq!(scores, vec![("E:\\", 130), ("D:\\", 80), ("C:\\", 20)]);
         assert_eq!(ranked[0].root, userdisk.path.join("skoopub"));
+    }
+
+    #[test]
+    fn a_smaller_other_drive_never_beats_the_roomier_system_drive() {
+        // The install-failure report that prompted this: B: is a `userdisk`
+        // with 88 GB free, C: is the system drive with 116 GB free, and the
+        // install landed on B: (a diskless volume that disappeared later).
+        let mut system = volume("C:\\", "Windows", 116);
+        system.is_system = true;
+        let mut userdisk = volume("B:\\", "userdisk", 88);
+        userdisk.is_userdisk = true;
+
+        let ranked = score_volumes(&[system, userdisk], 30, false);
+        let scores: Vec<(&str, u64)> = ranked
+            .iter()
+            .map(|s| (s.volume.path.to_str().unwrap(), s.score))
+            .collect();
+        assert_eq!(scores, vec![("C:\\", 20), ("B:\\", 20)]);
+        assert_eq!(ranked[0].root, PathBuf::from("C:\\").join("skoopub"));
     }
 
     #[test]

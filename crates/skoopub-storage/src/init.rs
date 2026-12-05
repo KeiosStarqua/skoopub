@@ -15,7 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use crate::selection::{discover, probe_write, score_volumes, Scored, PROBE_BYTES};
+use crate::selection::{discover, probe_write, score_volumes, Scored, Volume, PROBE_BYTES};
 use crate::{path_map, StorageConfig};
 
 /// The shim files `Copy-ScoopCliToRoot` considers, in its order.
@@ -284,11 +284,16 @@ pub(crate) fn run_init(args: &[String]) -> Result<ExitCode, String> {
         return crate::diagnose_table(options.min_free_gb, options.allow_game_drives);
     }
 
-    let existing_root = detect_existing_root();
+    let volumes = discover();
+    // A diskless/`userdisk` volume that shrank must not keep the whole install
+    // off a roomier system drive just because an earlier run persisted it.
+    let existing_root = detect_existing_root().filter(|root| root_is_roomy(root, &volumes));
     // A corrupt config is swallowed, as `try { ... } catch { }` does.
     let config = StorageConfig::load().ok().flatten();
     let config_root_writable = config.as_ref().is_some_and(|config| {
-        config.root.is_dir() && probe_write(&config.root, PROBE_BYTES).is_ok()
+        config.root.is_dir()
+            && probe_write(&config.root, PROBE_BYTES).is_ok()
+            && root_is_roomy(&config.root, &volumes)
     });
     let env_scoop = env::var_os("SCOOP")
         .filter(|value| !value.is_empty())
@@ -651,6 +656,23 @@ fn detect_existing_root() -> Option<PathBuf> {
     first_with_shim(&candidates, has_shim)
 }
 
+/// A persisted/existing root is trusted only while its non-system drive has at
+/// least as much free space as the system drive - the same rule as the ranking.
+/// A root on a volume `discover` does not see is left to the writability probe.
+fn root_is_roomy(root: &Path, volumes: &[Volume]) -> bool {
+    let Some(system) = volumes.iter().find(|volume| volume.is_system) else {
+        return true;
+    };
+    let drive = drive_of(root);
+    match volumes
+        .iter()
+        .find(|volume| drive_of(&volume.path).eq_ignore_ascii_case(&drive))
+    {
+        Some(own) => own.is_system || own.free_bytes >= system.free_bytes,
+        None => true,
+    }
+}
+
 /// `D:` for `D:\`, and the first two characters of a manual root, as the
 /// PowerShell version does.
 fn drive_of(path: &Path) -> String {
@@ -800,6 +822,39 @@ mod tests {
                 target: Target::Discover
             }
         );
+    }
+
+    #[test]
+    fn a_persisted_userdisk_must_be_at_least_as_roomy_as_the_system_drive() {
+        let volume = |path: &str, free_gb: u64| Volume {
+            path: PathBuf::from(path),
+            label: String::new(),
+            free_bytes: free_gb * GIB,
+            fixed: true,
+            ntfs: true,
+            healthy: true,
+            online: true,
+            is_system: false,
+            is_userdisk: false,
+        };
+        let mut system = volume("C:\\", 116);
+        system.is_system = true;
+        let mut smaller = volume("B:\\", 88);
+        smaller.is_userdisk = true;
+        let mut bigger = volume("B:\\", 200);
+        bigger.is_userdisk = true;
+
+        assert!(!root_is_roomy(
+            Path::new("B:\\skoopub"),
+            &[system.clone(), smaller]
+        ));
+        assert!(root_is_roomy(
+            Path::new("B:\\skoopub"),
+            &[system.clone(), bigger]
+        ));
+        assert!(root_is_roomy(Path::new("C:\\skoopub"), &[system]));
+        // A volume discovery cannot see is left to the writability probe.
+        assert!(root_is_roomy(Path::new("Z:\\skoopub"), &[]));
     }
 
     #[test]

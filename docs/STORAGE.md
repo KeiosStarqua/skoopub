@@ -7,8 +7,9 @@ A fresh install does not have to land on `C:`. Before logging or downloading any
 - Fixed NTFS volumes only, with at least `-MinFreeGB` free (default 30).
 - A real 64 KB write probe, not just a free-space reading.
 - Unhealthy, offline and game-labelled volumes are excluded.
-- A different physical disk or a `userdisk` volume scores higher than the system disk.
+- A different physical disk or a `userdisk` volume scores higher than the system disk, but only when it has at least as much free space. A smaller drive never wins, so `C:` with 100+ GB free keeps the install even if a `userdisk` exists.
 - The winner is persisted and reused, so the disk never changes between the pwsh handoff and resumed runs.
+- A persisted or previously installed root is re-checked against the free-space rule. If its drive no longer has at least as much free space as the system drive (for example a diskless `B:` volume that shrank), selection re-runs and moves to the roomier drive instead of reusing it.
 
 ## What is redirected
 
