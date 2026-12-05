@@ -274,6 +274,16 @@ pub(crate) fn extract_local(
     Ok(())
 }
 
+/// Decompress on the remote, extract the one app folder into a temp dir, and
+/// stream that folder back. `... | tar -cf - <app>` would create an archive
+/// from a path in the remote home - which is empty - instead of reading the
+/// package, so every app failed on a machine without a local `zstd`.
+fn remote_extract_command(file: &str, app: &str) -> String {
+    format!(
+        "d=$(mktemp -d) && zstd -dc --long=27 '{file}' | tar -xf - -C \"$d\" '{app}' && tar -cf - -C \"$d\" '{app}'; rc=$?; rm -rf \"$d\"; exit $rc"
+    )
+}
+
 /// Decompress on the remote and fetch just one app folder, for a machine with no
 /// local zstd during the first install.
 pub(crate) fn extract_remote(
@@ -283,7 +293,7 @@ pub(crate) fn extract_remote(
     app: App,
     log: &Log,
 ) -> Result<(), String> {
-    let command = format!("zstd -dc --long=27 '{file}' | tar -cf - {}", app.dir_name());
+    let command = remote_extract_command(file, app.dir_name());
     log.line(format!("remote extract: ssh {} {command}", ssh_argv(peer).join(" ")));
     let output = Command::new("ssh")
         .args(ssh_argv(peer))
@@ -397,6 +407,20 @@ mod tests {
         assert!(!valid_stamp("20261202-000338"));
         assert!(!valid_stamp("2026-12-02-00033x"));
         assert!(!valid_stamp(""));
+    }
+
+    #[test]
+    fn remote_extraction_unpacks_the_app_before_streaming_it_back() {
+        let command = remote_extract_command("/home/keios/skoop-backups/x.tar.zst", "firefox");
+        assert!(
+            command.contains("tar -xf - -C \"$d\" 'firefox'"),
+            "{command}"
+        );
+        assert!(
+            command.contains("tar -cf - -C \"$d\" 'firefox'"),
+            "{command}"
+        );
+        assert!(!command.contains("| tar -cf - firefox"), "{command}");
     }
 
     #[test]
