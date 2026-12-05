@@ -202,6 +202,46 @@ pub(crate) fn is_saved(output: &str, target: &str) -> bool {
     saved_targets(output).iter().any(|saved| saved == target)
 }
 
+/// The machine picked last time: `%LOCALAPPDATA%\skoop\herdr-peer` keeps the
+/// `user@host` and the Herdr label, so a re-run does not ask again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CachedPeer {
+    pub target: String,
+    pub label: String,
+}
+
+/// Two `key=value` lines. A truncated or hand-edited file falls back to the
+/// picker instead of failing; an explicit empty answer is not a machine.
+pub(crate) fn parse_peer_cache(text: &str) -> Option<CachedPeer> {
+    let mut target = String::new();
+    let mut label = String::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(value) = line.strip_prefix("target=") {
+            target = value.trim().to_string();
+        } else if let Some(value) = line.strip_prefix("label=") {
+            label = value.trim().to_string();
+        }
+    }
+    if !target.contains('@') {
+        return None;
+    }
+    if label.is_empty() {
+        label = target
+            .split_once('@')
+            .map(|(_, host)| host)
+            .unwrap_or("")
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .to_string();
+    }
+    Some(CachedPeer { target, label })
+}
+
+pub(crate) fn format_peer_cache(target: &str, label: &str) -> String {
+    format!("target={target}\nlabel={label}\n")
+}
+
 pub(crate) fn tailscale_status_args() -> [&'static str; 2] {
     ["status", "--json"]
 }
@@ -311,6 +351,26 @@ mod tests {
         );
         assert!(is_saved(output, "keios@box"));
         assert!(!is_saved(output, "nobody@box"));
+    }
+
+    #[test]
+    fn a_cached_machine_round_trips_and_falls_back_safely() {
+        let text = format_peer_cache("keios@muse.tail.example", "muse");
+        assert_eq!(
+            parse_peer_cache(&text),
+            Some(CachedPeer {
+                target: "keios@muse.tail.example".to_string(),
+                label: "muse".to_string(),
+            })
+        );
+        // A missing label is derived from the host, and junk is not a machine.
+        assert_eq!(
+            parse_peer_cache("target=u@box.tail\n").unwrap().label,
+            "box"
+        );
+        assert_eq!(parse_peer_cache(""), None);
+        assert_eq!(parse_peer_cache("target=box\nlabel=box\n"), None);
+        assert_eq!(parse_peer_cache("label=only\n"), None);
     }
 
     #[test]

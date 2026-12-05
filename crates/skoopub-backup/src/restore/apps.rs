@@ -321,9 +321,9 @@ fn opencode(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(),
                 let mut imported = false;
                 let mut failure = String::new();
                 for standalone in [true, false] {
-                    let line = import_line(&opencode, &export, standalone);
-                    let output = Command::new("cmd")
-                        .args(["/d", "/c", &line])
+                    let args = import_args(standalone, &export);
+                    let output = Command::new(&opencode)
+                        .args(&args)
                         .output()
                         .map_err(|err| format!("could not run opencode auth import: {err}"))?;
                     if output.status.success() {
@@ -331,7 +331,12 @@ fn opencode(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(),
                         break;
                     }
                     failure = output_detail(&output.stdout, &output.stderr);
-                    log.warn(format!("{line} failed ({}): {failure}", output.status));
+                    log.warn(format!(
+                        "{} {} failed ({}): {failure}",
+                        opencode.display(),
+                        args.join(" "),
+                        output.status
+                    ));
                 }
                 if !imported {
                     return Err(format!(
@@ -358,16 +363,23 @@ fn opencode(stage: &Path, stamp: &str, options: &Merge, log: &Log) -> Result<(),
     Ok(())
 }
 
-/// `cmd /c` line for one import attempt. `--standalone` goes first: the restore
-/// has just replaced the OpenCode config and database, so a background server
-/// that is still running holds the pre-restore state.
-fn import_line(opencode: &Path, export: &Path, standalone: bool) -> String {
-    let mut line = format!("\"{}\" ", opencode.display());
+/// Arguments for one import attempt. `--standalone` goes first: the restore has
+/// just replaced the OpenCode config and database, so a background server that
+/// is still running holds the pre-restore state.
+///
+/// The program is spawned directly instead of through `cmd /c "<line>"`: Rust
+/// quotes the whole line for `CreateProcess`, and `cmd` does not understand the
+/// backslash-escaped quotes, so every attempt died with "not recognized as an
+/// internal or external command".
+fn import_args(standalone: bool, export: &Path) -> Vec<String> {
+    let mut args = Vec::new();
     if standalone {
-        line.push_str("--standalone ");
+        args.push("--standalone".to_string());
     }
-    line.push_str(&format!("auth import \"{}\"", export.display()));
-    line
+    args.push("auth".to_string());
+    args.push("import".to_string());
+    args.push(export.display().to_string());
+    args
 }
 
 /// The last non-empty stderr (or stdout) line, so a failed import names its
@@ -444,15 +456,14 @@ mod tests {
 
     #[test]
     fn the_import_tries_the_private_server_first() {
-        let exe = Path::new(r"C:\scoop\shims\opencode.exe");
         let export = Path::new(r"C:\tmp\export.json");
         assert_eq!(
-            import_line(exe, export, true),
-            r#""C:\scoop\shims\opencode.exe" --standalone auth import "C:\tmp\export.json""#
+            import_args(true, export),
+            ["--standalone", "auth", "import", r"C:\tmp\export.json"]
         );
         assert_eq!(
-            import_line(exe, export, false),
-            r#""C:\scoop\shims\opencode.exe" auth import "C:\tmp\export.json""#
+            import_args(false, export),
+            ["auth", "import", r"C:\tmp\export.json"]
         );
     }
 

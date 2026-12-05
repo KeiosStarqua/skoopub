@@ -375,9 +375,13 @@ fn verify(args: &[String]) -> Result<ExitCode, String> {
             .args(["-NoLogo", "-NonInteractive", "-Command", CHECK])
             .output()
     };
-    let output = run("pwsh")
-        .or_else(|_| run("powershell.exe"))
-        .map_err(|err| format!("could not start PowerShell: {err}"))?;
+    let output = match run("pwsh").or_else(|_| run("powershell.exe")) {
+        Ok(output) => output,
+        Err(err) => {
+            println!("the PowerShell profile could not be checked: {err}");
+            return Ok(ExitCode::from(1));
+        }
+    };
     let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     if !stderr.is_empty() {
@@ -386,9 +390,18 @@ fn verify(args: &[String]) -> Result<ExitCode, String> {
         }
         text.push_str(&stderr);
     }
-    let message = verify_result(output.status.success(), &text)?;
-    println!("{message}");
-    Ok(ExitCode::SUCCESS)
+    // A profile that fails to load is a failed check (exit 1), not bad usage
+    // (exit 2): the installer reports the step that way instead of "bad usage".
+    match verify_result(output.status.success(), &text) {
+        Ok(message) => {
+            println!("{message}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(message) => {
+            println!("{message}");
+            Ok(ExitCode::from(1))
+        }
+    }
 }
 
 fn verify_result(ok: bool, text: &str) -> Result<String, String> {

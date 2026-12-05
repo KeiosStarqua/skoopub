@@ -11,7 +11,7 @@ The shared PowerShell profile fragment that both PowerShell editions dot-source.
 ## Local Contracts
 
 - Dot-sourced from Windows PowerShell 5.1 and PowerShell 7+ profiles; keep it 5.1 compatible.
-- Guard optional commands with `Get-Command ... -ErrorAction SilentlyContinue`; a missing tool must not break the shell.
+- Guard optional commands with `Get-Command ... -ErrorAction Ignore`; a missing tool must not break the shell. `SilentlyContinue` still records the error in `$Error`, which `skoopub shell verify` reads and would report as a broken profile.
 - Never print output, prompt, or change the working directory at load time.
 - No secrets.
 

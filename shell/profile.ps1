@@ -11,7 +11,7 @@ function Clear-HerdrEnv {
         'HERDR_ENV', 'HERDR_PANE_ID', 'HERDR_TAB_ID',
         'HERDR_WORKSPACE_ID', 'HERDR_SOCKET_PATH', 'HERDR_BIN_PATH'
     )) {
-        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+        Remove-Item "Env:$name" -ErrorAction Ignore
     }
 }
 
@@ -20,10 +20,10 @@ if ($env:HERDR_ENV -eq '1') {
     # and its markers are genuine. A terminal (Rio, WezTerm, Windows
     # Terminal, cmd, Explorer) that was itself launched from a Herdr pane passes
     # the same variables on; drop them for shells started inside such a terminal.
-    $self = Get-CimInstance Win32_Process -Filter "ProcessId = $PID" -ErrorAction SilentlyContinue
+    $self = Get-CimInstance Win32_Process -Filter "ProcessId = $PID" -ErrorAction Ignore
     $parentName = ''
     if ($self) {
-        $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($self.ParentProcessId)" -ErrorAction SilentlyContinue
+        $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($self.ParentProcessId)" -ErrorAction Ignore
         if ($parent) { $parentName = $parent.Name }
     }
     if ($parentName -match '^(rio|wezterm-gui|wezterm|WindowsTerminal|wt|cmd|conhost|explorer)\.exe$') {
@@ -32,15 +32,15 @@ if ($env:HERDR_ENV -eq '1') {
 }
 
 # zoxide: smarter `cd` — `z <query>`, `z ..`, `z -`
-if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+if (Get-Command zoxide -ErrorAction Ignore) {
     Invoke-Expression (& { (zoxide init powershell | Out-String) })
 }
 
 # atuin: shell history with search (Ctrl+R)
-if (Get-Command atuin -ErrorAction SilentlyContinue) {
+if (Get-Command atuin -ErrorAction Ignore) {
     # atuin's init checks for a *loaded* PSReadLine, so import it first.
     if (-not (Get-Module PSReadLine -ErrorAction Ignore)) {
-        Import-Module PSReadLine -ErrorAction SilentlyContinue
+        Import-Module PSReadLine -ErrorAction Ignore
     }
     if (Get-Module PSReadLine -ErrorAction Ignore) {
         Invoke-Expression (& { (atuin init powershell | Out-String) })
@@ -49,17 +49,17 @@ if (Get-Command atuin -ErrorAction SilentlyContinue) {
 
 # Nushell: `n` starts Nushell from PowerShell; the `nu` shim also works directly.
 # Guarded so a machine without nu (or with its own `n` alias) stays untouched.
-if (Get-Command nu -ErrorAction SilentlyContinue) {
-    if (-not (Get-Alias -Name n -ErrorAction SilentlyContinue)) {
+if (Get-Command nu -ErrorAction Ignore) {
+    if (-not (Get-Alias -Name n -ErrorAction Ignore)) {
         Set-Alias -Name n -Value nu -Scope Global
     }
 }
 
 # btop-lhm installs the `btop` binary, so expose the package name as a command
 # too (`btop-lhm` / `btop-lh` both start btop). Guarded for machines without it.
-if (Get-Command btop -ErrorAction SilentlyContinue) {
+if (Get-Command btop -ErrorAction Ignore) {
     foreach ($aliasName in @('btop-lhm', 'btop-lh')) {
-        if (-not (Get-Alias -Name $aliasName -ErrorAction SilentlyContinue)) {
+        if (-not (Get-Alias -Name $aliasName -ErrorAction Ignore)) {
             Set-Alias -Name $aliasName -Value btop -Scope Global
         }
     }
@@ -68,9 +68,9 @@ if (Get-Command btop -ErrorAction SilentlyContinue) {
 # Starship prompt for PowerShell (cmd.exe uses the same config through Clink).
 # Skip when the prompt is already Starship, so sourcing this file twice in one
 # session does not stack initialisations.
-$starshipPrompt = @(Get-Command prompt -CommandType Function -ErrorAction SilentlyContinue) |
+$starshipPrompt = @(Get-Command prompt -CommandType Function -ErrorAction Ignore) |
     Select-Object -First 1
-if ((Get-Command starship -ErrorAction SilentlyContinue) -and
+if ((Get-Command starship -ErrorAction Ignore) -and
     (-not $starshipPrompt -or $starshipPrompt.Source -ne 'starship')) {
     Invoke-Expression (& { (starship init powershell | Out-String) })
 }
@@ -79,7 +79,7 @@ if ((Get-Command starship -ErrorAction SilentlyContinue) -and
 # verifies it, then clears local sign-ins. -BackupOnly uploads without wiping.
 function skoop-cleanup {
     param([switch]$BackupOnly, [switch]$DryRun)
-    $native = @(Get-Command skoopub -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+    $native = @(Get-Command skoopub -CommandType Application -ErrorAction Ignore) | Select-Object -First 1
     if (-not $native) {
         Write-Host 'skoop-cleanup: skoopub not found on PATH' -ForegroundColor Red
         return

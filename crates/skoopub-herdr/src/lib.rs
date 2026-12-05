@@ -5,6 +5,7 @@ mod json;
 mod logic;
 
 use std::env;
+use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
@@ -17,13 +18,16 @@ const HERDR_HELP: &str = "\
 skoopub herdr - save a Tailnet machine in Herdr over Tailscale SSH
 
 Usage:
-  skoopub herdr setup-ssh [--peer <ip|name|user@name>] [--user <name>] [--force]
+  skoopub herdr setup-ssh [--peer <ip|name|user@name>] [--user <name>] [--force] [--forget]
   skoopub herdr --help
 
 setup-ssh lists `tailscale status --json` peers (or accepts --peer), silently
 probes which Tailscale SSH user is permitted, then runs `herdr machine add` so
-the machine appears in every Herdr sidebar. An already-saved machine is left
-alone unless --force is set. Use --user to skip auto-detection.";
+the machine appears in every Herdr sidebar. The chosen machine is cached in
+%LOCALAPPDATA%\\skoop\\herdr-peer and reused on the next run, so the picker only
+appears once; --force picks again and --forget drops the cache. An
+already-saved machine is left alone unless --force is set. Use --user to skip
+auto-detection.";
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
@@ -46,6 +50,7 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
     let mut peer_arg: Option<String> = None;
     let mut user_arg: Option<String> = None;
     let mut force = false;
+    let mut forget = false;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -66,6 +71,7 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
                 );
             }
             "--force" => force = true,
+            "--forget" => forget = true,
             other => {
                 return Err(format!(
                     "unknown argument `{other}` for `skoopub herdr setup-ssh` (try `skoopub herdr --help`)"
@@ -75,10 +81,33 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
         index += 1;
     }
 
+    if forget {
+        match peer_cache_path() {
+            Some(path) => match fs::remove_file(&path) {
+                Ok(()) => println!("Forgot the saved Herdr machine ({})", path.display()),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                    println!("No saved Herdr machine to forget")
+                }
+                Err(err) => return Err(format!("could not remove {}: {err}", path.display())),
+            },
+            None => println!("No saved Herdr machine to forget"),
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
     let herdr = find_program("herdr", &path_dirs());
 
+    // The machine picked last time is reused without the picker; --force asks
+    // again. This also covers a Herdr that cannot list its machines yet.
+    let cached = if peer_arg.is_none() && !force {
+        load_cached_peer()
+    } else {
+        None
+    };
+    let used_cache = cached.is_some();
+
     // Re-runs must not show the picker again once a machine is already saved.
-    if peer_arg.is_none() && !force {
+    if peer_arg.is_none() && !force && !used_cache {
         if let Some(exe) = &herdr {
             if let Ok(output) = Command::new(exe).args(logic::herdr_list_args()).output() {
                 if output.status.success() {
@@ -95,9 +124,18 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
         }
     }
 
-    let selected = match peer_arg {
-        Some(target) => Some(logic::parse_target(&target)),
-        None => select_from_tailnet()?,
+    let (selected, cached_label) = match peer_arg {
+        Some(target) => (Some(logic::parse_target(&target)), None),
+        None => match cached {
+            Some(saved) => {
+                println!(
+                    "Using the Herdr machine saved last time: {} (--force picks another, --forget clears it)",
+                    saved.target
+                );
+                (Some(logic::parse_target(&saved.target)), Some(saved.label))
+            }
+            None => (select_from_tailnet()?, None),
+        },
     };
     let Some(peer) = selected else {
         println!("Skipping the Herdr remote setup.");
@@ -141,25 +179,32 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
             "On that machine run: tailscale set --ssh=true  (and check the tailnet SSH policy)."
         );
         println!("Or re-run this command with --user <name>.");
+        if used_cache {
+            println!("The saved machine may be offline; re-run with --force to choose another.");
+        }
         return Ok(ExitCode::SUCCESS);
     };
     println!("Tailscale SSH works as {ssh_user}@{host}");
 
+    let target = format!("{ssh_user}@{host}");
+    let label = cached_label.unwrap_or_else(|| {
+        if peer.alias.is_empty() {
+            host.clone()
+        } else {
+            peer.alias.clone()
+        }
+    });
+
     let Some(exe) = herdr else {
         println!(
-            "herdr is not on PATH - add the machine manually with: herdr machine add {ssh_user}@{host} --label {host}"
+            "herdr is not on PATH - add the machine manually with: herdr machine add {target} --label {label}"
         );
+        save_peer(&target, &label);
         return Ok(ExitCode::SUCCESS);
     };
 
     // `herdr machine add` prepares the remote server and keeps the profile in
     // the sidebar; it works from inside a Herdr pane too (`herdr --remote` does not).
-    let target = format!("{ssh_user}@{host}");
-    let label = if peer.alias.is_empty() {
-        host
-    } else {
-        &peer.alias
-    };
     println!("Adding {host} to Herdr");
     let list = Command::new(&exe)
         .args(logic::herdr_list_args())
@@ -170,11 +215,12 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
         .unwrap_or_default();
     if logic::is_saved(&list, &target) {
         println!("already saved as {target} - leaving the Herdr profile alone");
+        save_peer(&target, &label);
         return Ok(ExitCode::SUCCESS);
     }
 
     let output = Command::new(&exe)
-        .args(logic::herdr_add_args(&target, label))
+        .args(logic::herdr_add_args(&target, &label))
         .output();
     match output {
         Ok(output) => {
@@ -185,6 +231,7 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
             }
             if output.status.success() {
                 println!("saved as {label} - open Herdr and pick it from the sidebar");
+                save_peer(&target, &label);
             } else {
                 println!(
                     "herdr machine add failed (non-fatal); retry with: herdr machine add {target} --label \"{label}\""
@@ -194,6 +241,35 @@ fn setup_ssh(args: &[String]) -> Result<ExitCode, String> {
         Err(err) => println!("could not start herdr: {err}"),
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn peer_cache_path() -> Option<PathBuf> {
+    env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("skoop").join("herdr-peer"))
+}
+
+fn load_cached_peer() -> Option<logic::CachedPeer> {
+    let path = peer_cache_path()?;
+    let text = fs::read_to_string(path).ok()?;
+    logic::parse_peer_cache(&text)
+}
+
+/// Remember the machine so the next run skips the picker. A cache failure must
+/// never fail the setup itself.
+fn save_peer(target: &str, label: &str) {
+    let Some(path) = peer_cache_path() else {
+        return;
+    };
+    let text = logic::format_peer_cache(target, label);
+    if fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+        return;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    match fs::write(&path, text) {
+        Ok(()) => println!("cached {target} for the next run ({})", path.display()),
+        Err(err) => println!("could not cache the Herdr machine (non-fatal): {err}"),
+    }
 }
 
 fn select_from_tailnet() -> Result<Option<Peer>, String> {
