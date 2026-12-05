@@ -105,6 +105,9 @@ fn repair(args: &[String]) -> Result<ExitCode, String> {
         println!("no broken apps");
         return Ok(ExitCode::SUCCESS);
     }
+    for note in repair_runner(&scoop_roots()) {
+        println!("{note}");
+    }
     let scoop = scoop_exe().ok_or("scoop.cmd not found in the Scoop roots' shims or on PATH")?;
 
     let mut failed = 0;
@@ -121,6 +124,8 @@ fn repair(args: &[String]) -> Result<ExitCode, String> {
             .arg(&scoop)
             .arg("install")
             .arg(name)
+            // A repair must not trigger Scoop's own self-update.
+            .arg("--no-update-scoop")
             .spawn()
             .map_err(|err| format!("could not start {}: {err}", scoop.display()))?;
         let status = skoopub_core::progress::wait(&mut child, name)
@@ -264,6 +269,49 @@ fn version_dir_has_content(app_dir: &Path) -> bool {
     })
 }
 
+/// `apps\scoop\current` is the runner every `scoop` shim points at. A
+/// `scoop update` that dies after renaming `current` to `old` but before `new`
+/// becomes `current` - what a phase leaves when several parallel installs
+/// self-update at once - makes every later call fail with
+/// `...\lib\core.ps1 is not recognized`. Promote the complete `new` clone (or
+/// the previous `old`) back to `current` instead of failing the whole run.
+pub(crate) fn repair_runner(roots: &[PathBuf]) -> Vec<String> {
+    roots
+        .iter()
+        .filter_map(|root| repair_runner_in(root))
+        .collect()
+}
+
+fn repair_runner_in(root: &Path) -> Option<String> {
+    let apps = root.join("apps").join("scoop");
+    let current = apps.join("current");
+    if runner_healthy(&current) {
+        return None;
+    }
+    for candidate in ["new", "old"] {
+        let dir = apps.join(candidate);
+        if !runner_healthy(&dir) {
+            continue;
+        }
+        // A broken `current` (a reparse point to a half-deleted version) has to
+        // go before the rename; a healthy one never reaches here.
+        if current.exists() && fs::remove_dir_all(&current).is_err() {
+            continue;
+        }
+        if fs::rename(&dir, &current).is_ok() {
+            return Some(format!(
+                "repaired the Scoop runner from `{candidate}`: {}",
+                current.display()
+            ));
+        }
+    }
+    None
+}
+
+fn runner_healthy(dir: &Path) -> bool {
+    dir.join("bin").join("scoop.ps1").is_file() && dir.join("lib").join("core.ps1").is_file()
+}
+
 /// The Scoop installation the rest of the engine talks to: a root and the
 /// `.cmd` shim that must be started through `cmd /c`.
 pub struct Provider {
@@ -312,6 +360,9 @@ fn install(args: &[String]) -> Result<ExitCode, String> {
         println!("would install {spec}");
         return Ok(ExitCode::SUCCESS);
     }
+    for note in repair_runner(&scoop_roots()) {
+        println!("{note}");
+    }
     let provider = detect().ok_or("scoop.cmd not found in the Scoop roots or on PATH")?;
     println!("installing {spec}");
     // The shim is a .cmd, so it needs cmd /c. Pass the path as its own
@@ -321,6 +372,9 @@ fn install(args: &[String]) -> Result<ExitCode, String> {
         .arg(&provider.shim)
         .arg("install")
         .arg(&spec)
+        // Scoop's own self-update is skipped so one install cannot rename
+        // `apps\scoop\current` out from under another.
+        .arg("--no-update-scoop")
         .spawn()
         .map_err(|err| format!("could not start {}: {err}", provider.shim.display()))?;
     let status = skoopub_core::progress::wait(&mut child, &spec)
@@ -437,6 +491,46 @@ mod tests {
         .unwrap();
 
         assert_eq!(broken_apps_in(&root), vec!["kbots".to_string()]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_missing_scoop_runner_is_promoted_from_the_leftover_clone() {
+        let root = scratch("runner");
+        let apps = root.join("apps").join("scoop");
+        let write_runner = |dir: &Path| {
+            fs::create_dir_all(dir.join("bin")).unwrap();
+            fs::create_dir_all(dir.join("lib")).unwrap();
+            fs::write(dir.join("bin").join("scoop.ps1"), b"x").unwrap();
+            fs::write(dir.join("lib").join("core.ps1"), b"x").unwrap();
+        };
+
+        // A healthy runner is left alone.
+        write_runner(&apps.join("current"));
+        assert!(repair_runner_in(&root).is_none());
+        fs::remove_dir_all(apps.join("current")).unwrap();
+
+        // The failed update: `current` renamed to `old`, `new` cloned but never
+        // promoted. The complete `new` wins and becomes `current`.
+        write_runner(&apps.join("old"));
+        write_runner(&apps.join("new"));
+        let note = repair_runner_in(&root).expect("the runner should be repaired");
+        assert!(note.contains("`new`"), "{note}");
+        assert!(runner_healthy(&apps.join("current")));
+        assert!(!apps.join("new").exists());
+
+        // Only the previous `old` is left: it is promoted instead.
+        fs::remove_dir_all(apps.join("current")).unwrap();
+        let note = repair_runner_in(&root).expect("the previous runner should be repaired");
+        assert!(note.contains("`old`"), "{note}");
+        assert!(runner_healthy(&apps.join("current")));
+
+        // An incomplete clone is not promoted and nothing else is touched.
+        fs::rename(apps.join("current"), apps.join("new")).unwrap();
+        fs::remove_file(apps.join("new").join("lib").join("core.ps1")).unwrap();
+        assert!(repair_runner_in(&root).is_none());
+        assert!(!apps.join("current").exists());
+
         fs::remove_dir_all(&root).unwrap();
     }
 
