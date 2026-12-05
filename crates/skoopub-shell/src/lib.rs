@@ -20,8 +20,12 @@ Usage:
 
 hook writes the marker + dot-source line into both PowerShell profile targets
 (5.1 Documents\\WindowsPowerShell and 7 Documents\\PowerShell), replacing any
-stale hook we installed before - even when the repo folder was renamed. The
-file is written as UTF-8 without a BOM and only when its text actually changes.
+stale hook we installed before - even when the repo folder was renamed or the
+old line was the cwd-relative `.\\shell\\profile.ps1`. The dot-source is always
+absolute: a relative --repo is resolved first, and the command fails when
+shell\\profile.ps1 is missing instead of hooking a path that cannot load.
+The file is written as UTF-8 without a BOM and only when its text actually
+changes.
 policy sets CurrentUser to RemoteSigned unless it is already RemoteSigned,
 Unrestricted or Bypass; both steps are idempotent and non-fatal.";
 
@@ -105,6 +109,7 @@ pub fn plan_hook(existing: &str, profile_script: &str, repo_root: &str) -> HookP
         }
         if line.contains("$skoopProfile")
             || line.contains(profile_script)
+            || is_shell_profile_dot_source(line)
             || (!repo_root.is_empty()
                 && repo_root != "."
                 && is_quoted_dot_source(line)
@@ -133,6 +138,13 @@ pub fn plan_hook(existing: &str, profile_script: &str, repo_root: &str) -> HookP
 /// The repo fragment the hook dot-sources: `<repo>\shell\profile.ps1`.
 fn profile_script_path(repo_root: &Path) -> PathBuf {
     repo_root.join("shell").join(PROFILE_SCRIPT)
+}
+
+/// A dot-source of this repo fragment whatever the spelling: the relative
+/// `.\shell\profile.ps1` an old install left behind (it resolves against the
+/// shell's cwd and fails to load), or an absolute one under a renamed repo.
+fn is_shell_profile_dot_source(line: &str) -> bool {
+    is_quoted_dot_source(line) && line.replace('/', "\\").contains(r"shell\profile.ps1")
 }
 
 /// `fs::canonicalize` returns a verbatim `\\?\` path on Windows, and PowerShell
@@ -223,7 +235,20 @@ fn hook(args: &[String]) -> Result<ExitCode, String> {
         repo_root
     };
     let profile_script = profile_script_path(&repo_root);
-    let resolved = profile_script.canonicalize().unwrap_or(profile_script);
+    // A relative --repo or SKOOP_REPO (".") must not reach the profile: ".\\shell\\..."
+    // resolves against whatever cwd the shell starts in and never loads. The
+    // absolute form also drops `..` and symlinks, so both profile editions get
+    // the same path.
+    let resolved = profile_script
+        .canonicalize()
+        .or_else(|_| std::path::absolute(&profile_script))
+        .unwrap_or_else(|_| profile_script.clone());
+    if !resolved.is_file() {
+        return Err(format!(
+            "no shell\\profile.ps1 under {} - pass --repo <repo root>",
+            repo_root.display()
+        ));
+    }
     let profile_script = plain_path(&resolved.to_string_lossy());
     let current = current.map(PathBuf::from);
     let documents = my_documents_dir();
@@ -396,14 +421,10 @@ mod tests {
 
     #[test]
     fn the_hook_dot_sources_shell_profile_ps1() {
-        assert_eq!(
-            profile_script_path(Path::new(r"C:\repos\skoopub")),
-            Path::new(r"C:\repos\skoopub\shell\profile.ps1")
-        );
-        assert!(
-            hook_text(&profile_script_path(Path::new(r"C:\repos\skoopub")).to_string_lossy())
-                .ends_with(r#". "C:\repos\skoopub\shell\profile.ps1""#)
-        );
+        let repo = Path::new(r"C:\repos\skoopub");
+        let script = repo.join("shell").join("profile.ps1");
+        assert_eq!(profile_script_path(repo), script);
+        assert!(hook_text(&script.to_string_lossy()).ends_with(&format!(". \"{}\"", script.display())));
     }
 
     #[test]
@@ -481,6 +502,23 @@ mod tests {
         let existing = ". \"C:\\other\\profile.ps1\"\r\n";
         let plan = plan_hook(existing, r"C:\repos\skoopub\shell\profile.ps1", ".");
         assert!(plan.desired.starts_with(". \"C:\\other\\profile.ps1\""));
+    }
+
+    #[test]
+    fn a_relative_shell_profile_hook_is_replaced_by_the_absolute_one() {
+        // An old install wrote a cwd-relative dot-source; it must be dropped
+        // even without the marker comment, or every new shell keeps failing.
+        let existing = ". \".\\shell\\profile.ps1\"\r\n";
+        let plan = plan_hook(
+            existing,
+            r"C:\repos\skoopub\shell\profile.ps1",
+            r"C:\repos\skoopub",
+        );
+        assert_eq!(
+            normalize(&plan.desired),
+            hook_text(r"C:\repos\skoopub\shell\profile.ps1")
+        );
+        assert!(plan.changed);
     }
 
     #[test]
